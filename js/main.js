@@ -42,7 +42,7 @@ const camera = new THREE.PerspectiveCamera(68, 1, reversed ? .12 : .35, 160000);
 
 const subs = {};
 const ctx = {
-  THREE, scene, camera, renderer, U, q, gpu, canvas, problems: [], shot: SHOT, params: Q, originX: 0,
+  THREE, scene, camera, renderer, U, q, gpu, canvas, problems: [], skip: {}, shot: SHOT, params: Q, originX: 0,
   /** absolute X -> render-space x */ rx: X => X - ctx.originX,
   on: (e, f) => { (subs[e] ??= []).push(f); }, emit: (e, ...a) => { for (const f of subs[e] || []) f(...a); },
   systems: {},
@@ -85,7 +85,7 @@ async function boot() {
     const n = +(Q.get('frames') || 3), dt = +(Q.get('dt') || 1 / 30);
     for (let i = 0; i < n; i++) frame(dt, i === 0);
     const inf = renderer.info; window.__shot = { calls: inf.render.calls, tris: inf.render.triangles, geoms: inf.memory.geometries, textures: inf.memory.textures, problems, reversed };
-  } else { requestAnimationFrame(loop); ctx.speedTest = () => { ctx.testing = true; return import('./bench.js').then(m => m.run(ctx)); }; if (Q.has('bench') || location.hash === '#speed-test') ctx.speedTest(); }
+  } else { requestAnimationFrame(loop); ctx.speedTest = only => { ctx.testing = true; return import('./bench.js').then(m => m.run(ctx, only)); }; if (Q.has('bench') || location.hash === '#speed-test') ctx.speedTest(); else if (location.hash === '#speed-breakdown') ctx.speedTest('breakdown'); }
 }
 /** Compile shaders behind the title, not on first sight of each thing. Then one real frame for shadows and the picture passes. */
 async function warm() {
@@ -113,7 +113,7 @@ function frame(dt, first) {
   U.uTime.value += dt; const p = ctx.player;
   p.update(dt); rebase(false);
   ctx.chunks.update(p.X, SHOT ? 1e9 : 5);
-  for (const [n, s] of updaters) try { s.update(dt, ctx); } catch (e) { if (problems.length < 20) { problems.push(n + ' update: ' + e.message); console.error(n, e); } }
+  if (!ctx.skip.updates) for (const [n, s] of updaters) try { s.update(dt, ctx); } catch (e) { if (problems.length < 20) { problems.push(n + ' update: ' + e.message); console.error(n, e); } }
   const bob = p.mode === 'walk' ? Math.sin(p.bob * 4.2) * .018 * Math.min(1, p.speed) : 0;
   camera.position.set(p.X - ctx.originX, p.y + p.eye + bob, p.z); camera.rotation.set(p.pitch, -p.yaw - Math.PI / 2, 0); camera.updateMatrixWorld();
   const inX = Math.min(1, Math.max(0, (p.X - X_WEST + 60) / 60)) * Math.min(1, Math.max(0, (X_EAST + 60 - p.X) / 60)), y = p.y + p.eye;
@@ -123,7 +123,7 @@ function frame(dt, first) {
   const vis = 1 - inside * (.86 - .70 * Math.exp(-Math.max(500 - y, 0) / 170)), art = inside * Math.max(ctx.env.night, 1 - THREE.MathUtils.smoothstep(y, 90, 330));
   const lum = (sky + sun) * vis + .16 * art + .012, target = .62 / Math.pow(lum, .82);
   expo = first || !expo ? target : expo + (Math.min(target, 9) - expo) * (1 - Math.exp(-dt * 1.6)); ctx.pipeline.exposure = Math.min(expo, 9) * (ctx.exposureBias || 1);
-  camera.getWorldDirection(vdir); ctx.shadows.update(camera.position, vdir, first); ctx.chunks.shadowPass(ctx.shadows.lights[0].shadow.needsUpdate);
+  camera.getWorldDirection(vdir); if (!ctx.skip.shadows) { ctx.shadows.update(camera.position, vdir, first); ctx.chunks.shadowPass(ctx.shadows.lights[0].shadow.needsUpdate); }
   ctx.ui.update?.(dt); renderer.info.reset(); const back = ctx.chunks.putAway(); ctx.pipeline.render(dt); back();
 }
 ctx.frame = frame;                                       // lets the test tools step time by hand

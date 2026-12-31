@@ -14,8 +14,8 @@ function probe({ THREE, renderer }) {
   return `negative power ${out[0] > 127 ? 'ok' : 'BAD'}, falling smoothstep ${out[1] > 127 ? 'ok' : 'BAD'}`;
 }
 
-export async function run(ctx) {
-  if (document.getElementById('speed')) return; const Q = ctx.params, gl = ctx.renderer.getContext(), px = new Uint8Array(4), hold = +(Q.get('hold') ?? 300), shots = +(Q.get('n') ?? 45);
+export async function run(ctx, only) {
+  if (document.getElementById('speed')) return; const Q = ctx.params, gl = ctx.renderer.getContext(), px = new Uint8Array(4), hold = only ? 0 : +(Q.get('hold') ?? 300), shots = +(Q.get('n') ?? 45);
   const box = document.createElement('div'), pre = document.createElement('textarea'), copy = document.createElement('button'), say = document.createElement('p');
   box.id = 'speed'; box.style.cssText = 'position:fixed;z-index:99;left:16px;top:16px;width:min(680px,calc(100vw - 32px));padding:16px;box-sizing:border-box;background:#14191af2;color:#e8eceb;font:14px/1.45 ui-monospace,Menlo,monospace;border-radius:8px';
   pre.readOnly = true; pre.setAttribute('aria-label', 'Speed test results'); pre.style.cssText = 'width:100%;height:320px;box-sizing:border-box;background:#0c1011;color:inherit;border:1px solid #3a4547;font:12px/1.45 inherit;font-family:inherit;padding:8px';
@@ -26,7 +26,7 @@ export async function run(ctx) {
 
   ctx.paused = true; ctx.scale = 1; ctx.resize();
   // Reading one pixel back makes the CPU wait for the GPU, so this is the whole cost of a frame.
-  const timed = dt => { const t = performance.now(); ctx.frame(dt, false); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+  let cpu = 0; const timed = dt => { const t = performance.now(); ctx.frame(dt, false); cpu = performance.now() - t; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
   const go = async id => {
     const a = PLACES.find(p => p.id === id); if (!a) return false;
     Object.assign(ctx.player, { X: a.X, y: a.y, z: a.z, yaw: a.yaw * R, pitch: a.pitch * R, mode: a.mode || 'walk' }); ctx.setHour(a.hour);
@@ -39,7 +39,7 @@ export async function run(ctx) {
   line(`${s.width}x${s.height} drawn, window ${innerWidth}x${innerHeight} at ${devicePixelRatio}x, ${navigator.hardwareConcurrency} cores`); line('');
   line(`depth reversed ${ctx.renderer.capabilities.reversedDepthBuffer}, texture units ${ctx.renderer.capabilities.maxTextures}, ${probe(ctx)}`); line('');
   line('place        median   p95 ms   Mtris  calls   load s  worst build ms');
-  for (const id of Q.get('stops')?.split(',') || STOPS) {
+  for (const id of only ? [] : Q.get('stops')?.split(',') || STOPS) {
     say.textContent = `Testing ${id}. Leave this window in front.`; await nap(30);
     try {
       const g = await go(id); if (!g) { line(id.padEnd(12) + ' missing'); continue; }
@@ -48,6 +48,23 @@ export async function run(ctx) {
       const r = ctx.renderer.info.render;
       line(id.padEnd(12) + pick(ms, .5).toFixed(1).padStart(7) + pick(ms, .95).toFixed(1).padStart(9) + (r.triangles / 1e6).toFixed(2).padStart(8) + String(r.calls).padStart(7) + g.load.toFixed(1).padStart(9) + g.worst.toFixed(0).padStart(10));
     } catch (e) { line(`${id.padEnd(12)} failed: ${e.message}`); }
+  }
+  // Where the time goes: the same view again with one thing changed each time. "cpu" is the part spent before the GPU is asked to finish.
+  const P = ctx.pipeline.skip, S = ctx.skip, main = ctx.pipeline.main, scale = k => { ctx.scale = k; ctx.resize(); }, aa = n => { main.samples = n; main.dispose(); };
+  const CASES = [['as shipped'], ['half the pixels', () => scale(.707), () => scale(1)], ['quarter of the pixels', () => scale(.5), () => scale(1)], ['no edge smoothing (MSAA)', () => aa(0), () => aa(ctx.q.msaa || 0)],
+    ['no ambient shading', () => { P.ao = 1; }, () => { P.ao = 0; }], ['no light shafts', () => { P.shafts = 1; }, () => { P.shafts = 0; }], ['no bloom', () => { P.bloom = 1; }, () => { P.bloom = 0; }],
+    ['no finishing passes at all', () => { P.post = 1; }, () => { P.post = 0; }], ['shadow maps frozen', () => { S.shadows = 1; }, () => { S.shadows = 0; }], ['moving things frozen', () => { S.updates = 1; }, () => { S.updates = 0; }],
+    ['empty scene, finishing passes only', () => { ctx.scene.visible = false; }, () => { ctx.scene.visible = true; }], ['empty scene, nothing drawn', () => { ctx.scene.visible = false; P.post = 1; }, () => { ctx.scene.visible = true; P.post = 0; }], ['as shipped, again']];
+  for (const id of Q.get('split')?.split(',') || ['boulevard', 'desert']) {
+    say.textContent = `Taking ${id} apart. Leave this window in front.`; await nap(30);
+    try {
+      if (!await go(id)) continue; line(''); line(`${id}: one change at a time      median   p95 ms   cpu ms  pixels drawn`);
+      for (const [name, on, off] of CASES) {
+        on?.(); for (let i = 0; i < 10; i++) { timed(1 / 60); await nap(0); }
+        const ms = [], c = []; for (let i = 0; i < 30; i++) { ms.push(timed(1 / 60)); c.push(cpu); if (i % 6 === 5) await nap(0); }
+        line(name.padEnd(36) + pick(ms, .5).toFixed(1).padStart(7) + pick(ms, .95).toFixed(1).padStart(9) + pick(c, .5).toFixed(1).padStart(9) + `${s.width}x${s.height}`.padStart(13)); off?.();
+      }
+    } catch (e) { line(`${id} failed: ${e.message}`); Object.keys(P).forEach(k => { P[k] = 0; }); Object.keys(S).forEach(k => { S[k] = 0; }); ctx.scene.visible = true; scale(1); }
   }
   if (hold > 0) {
     say.textContent = `Holding one view for ${hold} seconds to see if the machine slows as it warms.`; await go('boulevard');

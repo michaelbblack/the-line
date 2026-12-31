@@ -135,15 +135,15 @@ export function createPipeline(renderer, scene, camera, q) {
     bl.forEach((r, i) => r.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)))); up.forEach((r, i) => r.setSize(bl[i].width, bl[i].height));   // no cut: exposure carries on through a change of resolution
   }
   function render(dt) {
-    const shaftsOn = shafts && U.uInside.value > .01 && U.uCamY.value > -8 && U.uNight.value < .98; U.uVol.value = shaftsOn ? 1 : 0;
-    renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
+    const shaftsOn = shafts && !skip.shafts && U.uInside.value > .01 && U.uCamY.value > -8 && U.uNight.value < .98; U.uVol.value = shaftsOn ? 1 : 0;
+    renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); if (skip.post) { renderer.setRenderTarget(null); return; }   // skip.*: the speed test times the picture with one stage left out
     uPI.value.copy(camera.projectionMatrixInverse); uCW.value.copy(camera.matrixWorld);
-    if (q.ao) { aoM.uniforms.uPx.value.set(1 / W, 1 / H); aoM.uniforms.uProj.value = .5 * camera.projectionMatrix.elements[5]; aoM.uniforms.uAsp.value = W / H; pass(aoM, aoA); smooth2(aoA, aoB, 3); }
-    if (shaftsOn) { volM.uniforms.uFrame.value = 0; pass(volM, volA); smooth2(volA, volB, 3); }
+    if (q.ao && !skip.ao) { aoM.uniforms.uPx.value.set(1 / W, 1 / H); aoM.uniforms.uProj.value = .5 * camera.projectionMatrix.elements[5]; aoM.uniforms.uAsp.value = W / H; pass(aoM, aoA); smooth2(aoA, aoB, 3); }
+    if (shaftsOn && !skip.shafts) { volM.uniforms.uFrame.value = 0; pass(volM, volA); smooth2(volA, volB, 3); }
     compM.uniforms.uA.value.set(1 / aoA.width, 1 / aoA.height); compM.uniforms.uV.value.set(1 / volA.width, 1 / volA.height); compM.uniforms.uVolOn.value = shaftsOn ? 1 : 0; compM.uniforms.tExp.value = ex0.texture;
     pass(compM, comp);
-    let src = comp; bl.forEach((r, i) => { down.uniforms.t.value = src.texture; down.uniforms.uPx.value.set(1 / src.width, 1 / src.height); down.uniforms.uFirst.value = i ? 0 : 1; pass(down, r); src = r; });
-    for (let i = 5; i >= 0; i--) { upM.uniforms.t.value = i === 5 ? bl[6].texture : up[i + 1].texture; upM.uniforms.tB.value = bl[i].texture; upM.uniforms.uPx.value.set(1 / bl[i + 1].width, 1 / bl[i + 1].height); pass(upM, up[i]); }
+    let src = comp; if (!skip.bloom) bl.forEach((r, i) => { down.uniforms.t.value = src.texture; down.uniforms.uPx.value.set(1 / src.width, 1 / src.height); down.uniforms.uFirst.value = i ? 0 : 1; pass(down, r); src = r; });
+    if (!skip.bloom) for (let i = 5; i >= 0; i--) { upM.uniforms.t.value = i === 5 ? bl[6].texture : up[i + 1].texture; upM.uniforms.tB.value = bl[i].texture; upM.uniforms.uPx.value.set(1 / bl[i + 1].width, 1 / bl[i + 1].height); pass(upM, up[i]); }
     // a jump in place or time is a cut: expose for the new view at once
     const cut = fresh || dt <= 0 || lastPos.distanceTo(camera.position) > 60 && lastPos.distanceTo(camera.position) < 1300 || sunWas.distanceTo(U.uSunDir.value) > .03 || tick < 2;
     fresh = false; tick++; lastPos.copy(camera.position); sunWas.copy(U.uSunDir.value);
@@ -153,6 +153,6 @@ export function createPipeline(renderer, scene, camera, q) {
     final.uniforms.tExp.value = ex0.texture; pass(final, ldr);
     fxaa.uniforms.uPx.value.set(1 / W, 1 / H); fxaa.uniforms.uT.value = (U.uTime.value * 60) % 1000; pass(fxaa, null);
   }
-  const api = { resize, render, exposure: .4, main };
+  const skip = {}, api = { resize, render, exposure: .4, main, skip };
   return api;
 }
