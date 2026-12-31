@@ -85,7 +85,7 @@ async function boot() {
     const n = +(Q.get('frames') || 3), dt = +(Q.get('dt') || 1 / 30);
     for (let i = 0; i < n; i++) frame(dt, i === 0);
     const inf = renderer.info; window.__shot = { calls: inf.render.calls, tris: inf.render.triangles, geoms: inf.memory.geometries, textures: inf.memory.textures, problems, reversed };
-  } else { requestAnimationFrame(loop); ctx.speedTest = only => { ctx.testing = true; return import('./bench.js').then(m => m.run(ctx, only)); }; if (Q.has('bench') || location.hash === '#speed-test') ctx.speedTest(); else if (location.hash === '#speed-breakdown') ctx.speedTest('breakdown'); }
+  } else { requestAnimationFrame(loop); ctx.speedTest = only => { ctx.testing = true; return import('./bench.js').then(m => m.run(ctx, only)); }; if (Q.has('bench') || location.hash === '#speed-test') ctx.speedTest(); else if (location.hash === '#speed-breakdown') ctx.speedTest('breakdown'); else if (location.hash === '#speed-hold') ctx.speedTest('hold'); }
 }
 /** Compile shaders behind the title, not on first sight of each thing. Then one real frame for shadows and the picture passes. */
 async function warm() {

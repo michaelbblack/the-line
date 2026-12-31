@@ -1,5 +1,5 @@
 // Speed test: the button in the settings, or #speed-test (or ?bench=1) in the address. Visits the main places, times real frames (CPU and GPU together),
-// then holds one view for five minutes to see how far a fanless machine slows down. Nothing is sent anywhere.
+// then takes two of them apart. #speed-hold holds one view for fifteen minutes to see how far a fanless machine slows down. Nothing is sent anywhere.
 import { PLACES } from './places.js';
 const STOPS = ['boulevard', 'floor', 'roof', 'quay', 'gateway', 'desert', 'garden', 'park', 'falls', 'night', 'station', 'gale'];
 const R = Math.PI / 180, nap = ms => new Promise(r => setTimeout(r, ms));
@@ -15,7 +15,7 @@ function probe({ THREE, renderer }) {
 }
 
 export async function run(ctx, only) {
-  if (document.getElementById('speed')) return; const Q = ctx.params, gl = ctx.renderer.getContext(), px = new Uint8Array(4), hold = only ? 0 : +(Q.get('hold') ?? 300), shots = +(Q.get('n') ?? 45);
+  if (document.getElementById('speed')) return; const Q = ctx.params, gl = ctx.renderer.getContext(), px = new Uint8Array(4), hold = only === 'hold' ? 900 : +(Q.get('hold') ?? 0), shots = +(Q.get('n') ?? 45);
   const box = document.createElement('div'), pre = document.createElement('textarea'), copy = document.createElement('button'), say = document.createElement('p');
   box.id = 'speed'; box.style.cssText = 'position:fixed;z-index:99;left:16px;top:16px;width:min(680px,calc(100vw - 32px));padding:16px;box-sizing:border-box;background:#14191af2;color:#e8eceb;font:14px/1.45 ui-monospace,Menlo,monospace;border-radius:8px';
   pre.readOnly = true; pre.setAttribute('aria-label', 'Speed test results'); pre.style.cssText = 'width:100%;height:320px;box-sizing:border-box;background:#0c1011;color:inherit;border:1px solid #3a4547;font:12px/1.45 inherit;font-family:inherit;padding:8px';
@@ -55,7 +55,7 @@ export async function run(ctx, only) {
     ['no ambient shading', () => { P.ao = 1; }, () => { P.ao = 0; }], ['no light shafts', () => { P.shafts = 1; }, () => { P.shafts = 0; }], ['no bloom', () => { P.bloom = 1; }, () => { P.bloom = 0; }],
     ['no finishing passes at all', () => { P.post = 1; }, () => { P.post = 0; }], ['shadow maps frozen', () => { S.shadows = 1; }, () => { S.shadows = 0; }], ['moving things frozen', () => { S.updates = 1; }, () => { S.updates = 0; }],
     ['empty scene, finishing passes only', () => { ctx.scene.visible = false; }, () => { ctx.scene.visible = true; }], ['empty scene, nothing drawn', () => { ctx.scene.visible = false; P.post = 1; }, () => { ctx.scene.visible = true; P.post = 0; }], ['as shipped, again']];
-  for (const id of Q.get('split')?.split(',') || ['boulevard', 'desert']) {
+  for (const id of only === 'hold' ? [] : Q.get('split')?.split(',') || ['boulevard', 'desert']) {
     say.textContent = `Taking ${id} apart. Leave this window in front.`; await nap(30);
     try {
       if (!await go(id)) continue; line(''); line(`${id}: one change at a time      median   p95 ms   cpu ms  pixels drawn`);

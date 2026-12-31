@@ -34,9 +34,10 @@ affiliated with NEOM.
 ## Speed test
 
 Open the page with `#speed-test` at the end of the address, or use the button
-in the settings. It visits twelve places, takes two of them apart to show
-where the time goes, and then holds one view for five minutes. `#speed-breakdown`
-runs only the middle part. Nothing is sent anywhere.
+in the settings. It visits twelve places, then takes two of them apart to show
+where the time goes. `#speed-breakdown` runs only the second part, and
+`#speed-hold` holds one view for fifteen minutes to check for slowing as the
+machine warms. Nothing is sent anywhere.
 
 ## For developers
 
