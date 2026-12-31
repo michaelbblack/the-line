@@ -125,6 +125,7 @@ export function createPipeline(renderer, scene, camera, q) {
       return textureLod(t,u+st*o,0.).rgb; }
     void main(){ vec3 c=aa(vUv); float n=fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.9898,78.233)))*43758.5453); gl_FragColor=vec4(c+(n-.5)/150.,1.); }`, { t: { value: ldr.texture }, uPx: v2(), uT: { value: 0 } });
 
+  const copyM = mat(/* glsl */`varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor=vec4(texture2D(t,vUv).rgb,1.); }`, { t: { value: main.texture } });
   const pass = (m, rt) => { quad.material = m; renderer.setRenderTarget(rt); renderer.render(qs, qc); };
   const smooth2 = (a, b, r) => { blur.defines.RAD = r; blur.uniforms.t.value = a.texture; blur.uniforms.uD.value.set(1 / a.width, 0); pass(blur, b); blur.uniforms.t.value = b.texture; blur.uniforms.uD.value.set(0, 1 / a.height); pass(blur, a); };
   let W = 0, H = 0, tick = 0, fresh = true; const lastPos = new THREE.Vector3(1e9, 0, 0), sunWas = new THREE.Vector3();
@@ -136,7 +137,7 @@ export function createPipeline(renderer, scene, camera, q) {
   }
   function render(dt) {
     const shaftsOn = shafts && !skip.shafts && U.uInside.value > .01 && U.uCamY.value > -8 && U.uNight.value < .98; U.uVol.value = shaftsOn ? 1 : 0;
-    renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); if (skip.post) { renderer.setRenderTarget(null); return; }   // skip.*: the speed test times the picture with one stage left out
+    renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); if (skip.post) { pass(copyM, null); return; }   // skip.*: the speed test times the picture with one stage left out
     uPI.value.copy(camera.projectionMatrixInverse); uCW.value.copy(camera.matrixWorld);
     if (q.ao && !skip.ao) { aoM.uniforms.uPx.value.set(1 / W, 1 / H); aoM.uniforms.uProj.value = .5 * camera.projectionMatrix.elements[5]; aoM.uniforms.uAsp.value = W / H; pass(aoM, aoA); smooth2(aoA, aoB, 3); }
     if (shaftsOn && !skip.shafts) { volM.uniforms.uFrame.value = 0; pass(volM, volA); smooth2(volA, volB, 3); }

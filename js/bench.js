@@ -26,7 +26,8 @@ export async function run(ctx, only) {
 
   ctx.paused = true; ctx.scale = 1; ctx.resize();
   // Reading one pixel back makes the CPU wait for the GPU, so this is the whole cost of a frame.
-  let cpu = 0; const timed = dt => { const t = performance.now(); ctx.frame(dt, false); cpu = performance.now() - t; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+  let cpu = 0, twice = false; const grey = new ctx.THREE.MeshBasicMaterial({ color: 0x808080 }); const timed = dt => { if (twice) return both(dt); const t = performance.now(); ctx.frame(dt, false); cpu = performance.now() - t; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+  const both = dt => { const t = performance.now(); ctx.frame(dt, false); ctx.frame(dt, false); cpu = (performance.now() - t) / 2; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t) / 2; };
   const go = async id => {
     const a = PLACES.find(p => p.id === id); if (!a) return false;
     Object.assign(ctx.player, { X: a.X, y: a.y, z: a.z, yaw: a.yaw * R, pitch: a.pitch * R, mode: a.mode || 'walk' }); ctx.setHour(a.hour);
@@ -53,18 +54,20 @@ export async function run(ctx, only) {
   const P = ctx.pipeline.skip, S = ctx.skip, main = ctx.pipeline.main, scale = k => { ctx.scale = k; ctx.resize(); }, aa = n => { main.samples = n; main.dispose(); };
   const CASES = [['as shipped'], ['half the pixels', () => scale(.707), () => scale(1)], ['quarter of the pixels', () => scale(.5), () => scale(1)], ['no edge smoothing (MSAA)', () => aa(0), () => aa(ctx.q.msaa || 0)],
     ['no ambient shading', () => { P.ao = 1; }, () => { P.ao = 0; }], ['no light shafts', () => { P.shafts = 1; }, () => { P.shafts = 0; }], ['no bloom', () => { P.bloom = 1; }, () => { P.bloom = 0; }],
-    ['no finishing passes at all', () => { P.post = 1; }, () => { P.post = 0; }], ['shadow maps frozen', () => { S.shadows = 1; }, () => { S.shadows = 0; }], ['moving things frozen', () => { S.updates = 1; }, () => { S.updates = 0; }],
-    ['empty scene, finishing passes only', () => { ctx.scene.visible = false; }, () => { ctx.scene.visible = true; }], ['empty scene, nothing drawn', () => { ctx.scene.visible = false; P.post = 1; }, () => { ctx.scene.visible = true; P.post = 0; }], ['as shipped, again']];
+    ['finishing passes swapped for a plain copy', () => { P.post = 1; }, () => { P.post = 0; }], ['shadow maps frozen', () => { S.shadows = 1; }, () => { S.shadows = 0; }], ['moving things frozen', () => { S.updates = 1; }, () => { S.updates = 0; }],
+    ['empty scene, finishing passes only', () => { ctx.scene.visible = false; }, () => { ctx.scene.visible = true; }], ['empty scene, plain copy only', () => { ctx.scene.visible = false; P.post = 1; }, () => { ctx.scene.visible = true; P.post = 0; }],
+    ['everything drawn in flat grey', () => { ctx.scene.overrideMaterial = grey; }, () => { ctx.scene.overrideMaterial = null; }], ['flat grey and a plain copy', () => { ctx.scene.overrideMaterial = grey; P.post = 1; }, () => { ctx.scene.overrideMaterial = null; P.post = 0; }],
+    ['two pictures per reading, halved', () => { twice = true; }, () => { twice = false; }], ['as shipped, again']];
   for (const id of only === 'hold' ? [] : Q.get('split')?.split(',') || ['boulevard', 'desert']) {
     say.textContent = `Taking ${id} apart. Leave this window in front.`; await nap(30);
     try {
-      if (!await go(id)) continue; line(''); line(`${id}: one change at a time      median   p95 ms   cpu ms  pixels drawn`);
+      if (!await go(id)) continue; line(''); line(`${id}: one change at a time            median   p95 ms   cpu ms  pixels drawn`);
       for (const [name, on, off] of CASES) {
         on?.(); for (let i = 0; i < 10; i++) { timed(1 / 60); await nap(0); }
         const ms = [], c = []; for (let i = 0; i < 30; i++) { ms.push(timed(1 / 60)); c.push(cpu); if (i % 6 === 5) await nap(0); }
-        line(name.padEnd(36) + pick(ms, .5).toFixed(1).padStart(7) + pick(ms, .95).toFixed(1).padStart(9) + pick(c, .5).toFixed(1).padStart(9) + `${s.width}x${s.height}`.padStart(13)); off?.();
+        line(name.padEnd(42) + pick(ms, .5).toFixed(1).padStart(7) + pick(ms, .95).toFixed(1).padStart(9) + pick(c, .5).toFixed(1).padStart(9) + `${s.width}x${s.height}`.padStart(13)); off?.();
       }
-    } catch (e) { line(`${id} failed: ${e.message}`); Object.keys(P).forEach(k => { P[k] = 0; }); Object.keys(S).forEach(k => { S[k] = 0; }); ctx.scene.visible = true; scale(1); }
+    } catch (e) { line(`${id} failed: ${e.message}`); Object.keys(P).forEach(k => { P[k] = 0; }); Object.keys(S).forEach(k => { S[k] = 0; }); ctx.scene.visible = true; ctx.scene.overrideMaterial = null; twice = false; scale(1); }
   }
   if (hold > 0) {
     say.textContent = `Holding one view for ${hold} seconds to see if the machine slows as it warms.`; await go('boulevard');
