@@ -5,16 +5,19 @@
 import * as THREE from 'three';
 import { RAIL_Y, HARBOUR_BAYS } from '../config.js';
 import { RU } from './rail-materials.js';
-import { buildStation, stationGround, stationSolid, TRACKS, ESC, escY, HALL, DOORS, DEPTH } from './rail-station.js';
+import { buildStation, stationGround, stationSolid, TRACKS, ESC, escY, HALL, DOORS, DEPTH, QUEUE } from './rail-station.js';
 import { makeTrain } from './rail-train.js';
 import { buildTunnels } from './rail-tunnel.js';
 import { loadPeople } from './rail-people.js';
 import { stationSigns, stationName, cabinDisplay } from './rail-signs.js';
 import { STATIONS, journey, clockText, kmh, CRUISE, PROMISE } from './rail-journey.js';
+import { rail as railDemand, railAt, RAIL } from './demand.js';
 
 const LAST = STATIONS.length - 1, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = x => x * x * (3 - 2 * x);
 const EXPOSURE = .60;
-const PERIOD = [140, 170, 170, 140], STAND = 45;          // ambient service: seconds between trains, seconds at the platform
+const STAND = RAIL.stand;                                 // seconds a train stands at the platform; the time between trains comes from demand.js
+const PHASE = [.29, .70, .05, .90];                       // where in its headway each track is when the traveller comes down
+const SEAT_SHARE = 1 / RAIL.seats, STAND_PLACES = 110;     // figures a car can show: every seat, and 110 places to stand
 
 export async function create(ctx) {
   const P = ctx.player, scene = ctx.scene, signs = stationSigns(), screen = cabinDisplay(), people = await loadPeople().catch(() => null);
@@ -23,6 +26,8 @@ export async function create(ctx) {
   const place = new THREE.Group(); place.position.y = RAIL_Y; place.add(station.hall, station.shaft); scene.add(place);
 
   const clock = [35, -40, 6, -12];                       // per track: seconds since the train stopped here (negative: approaching)
+  const period = [120, 150, 150, 120], svc = TRACKS.map(() => ({})), few = ctx.q.name === 'low' ? .5 : 1;      // per track: seconds between trains, and the service for the hour
+  let svcHour = -1, svcStation = -1;
   const hold = [false, false, false, false], gap = [0, 0, 0, 0], pos = [1e6, 1e6, 1e6, 1e6];
   let sn = 0, ride = null, steps = null, time = 0, bias = 1, signClock = 0, wasDown = false;
 
@@ -33,6 +38,25 @@ export async function create(ctx) {
   const harbour = n => STATIONS[n].bay < HARBOUR_BAYS;
   /** Station-local coordinates folded onto the modelled half (z > 0). */
   const fold = (X, z) => { const n = nearestStation(X), s = z < 0 ? -1 : 1; return { n, s, x: (X - STATIONS[n].X) * s, z: z * s }; };
+
+  /** Headways, loads and queues for this hour at this station (demand.js). Trains on z < 0 run to the coast. */
+  function service(n) {
+    const h = ctx.env.hour; if (Math.abs(h - svcHour) < 2e-4 && n === svcStation) return; svcHour = h; svcStation = n;
+    // a train's load depends on how far it has come: it leaves its first station with that station's riders only
+    for (let k = 0; k < 4; k++) { const d = heading(n, k), runKm = Math.abs(STATIONS[n].X - STATIONS[d > 0 ? 0 : LAST].X) / 1000; railAt(h, isExpressTrack(k), d < 0, STATIONS[n].express, svc[k], runKm, n === 0 || n === LAST); period[k] = svc[k].headway; }
+  }
+  const startClocks = () => { for (let k = 0; k < 4; k++) { const t = PHASE[k] * period[k]; clock[k] = t > STAND + 36 ? t - period[k] : t; } };
+  /** How much of its full queue waits at a track's doors now: it grows between trains and boards while the doors are open. */
+  function waiting(k) {
+    const s = svc[k], t = clock[k], per = period[k];
+    if (ride?.k === k) { const q = ride.s; return ride.t < 0 || !q ? .1 : q.phase === 'dwell' ? clamp((q.wait - 12) / 30, s.left, 1) : q.phase === 'run' ? .9 : .1; }
+    if (t >= 0 && t < STAND) return t < 9 ? 1 : Math.max(s.left, 1 - (t - 9) / (STAND - 17));      // people get off first
+    const since = t >= STAND ? t - STAND : t + per - STAND; return Math.min(1, s.left + (1 - s.left) * (.06 + .94 * since / Math.max(30, per - STAND)));
+  }
+  function crowds() {
+    const c = station.crowd; if (!c) return; c.level(0, (.12 + .88 * Math.min(1, railDemand(ctx.env.hour))) * few);
+    for (let k = 0; k < 4; k++) c.level(1 + k, !stopsHere(sn, k) ? 0 : waiting(k) * few * (isExpressTrack(k) ? svc[k].perDoor / QUEUE.express : svc[k].perDoor / 2 / QUEUE.local));
+  }
 
   /* ---------- walking ---------- */
   ctx.chunks.extraGround.push((X, z, ymax) => {
@@ -132,11 +156,11 @@ export async function create(ctx) {
 
   /* ---------- trains that others ride ---------- */
   function ambient(dt, X) {
-    const n = sn, near = Math.abs(X - STATIONS[n].X) < 900;
+    const n = sn, near = Math.abs(X - STATIONS[n].X) < 900; service(n);
     for (let k = 0; k < 4; k++) {
       const g = trains[k]; gap[k] = 0; if (ride?.k === k) continue;
       if (!hold[k] || clock[k] < 0 || clock[k] > STAND - 8) clock[k] += dt; if (hold[k]) clock[k] = Math.min(clock[k], STAND - 8);
-      const d = heading(n, k), t = clock[k], halts = stopsHere(n, k); if (t > (halts ? STAND + 36 : 12)) clock[k] -= PERIOD[k];
+      const d = heading(n, k), t = clock[k], halts = stopsHere(n, k); if (t > (halts ? STAND + 36 : 12)) clock[k] -= period[k];
       const x = halts ? (t < 0 ? -d * t * t / 2 : t < STAND ? 0 : d * (t - STAND) ** 2 / 2) : d * (t + 6) * CRUISE.direct;
       pos[k] = STATIONS[n].X + x; g.visible = near && Math.abs(x) < 640; g.dir = d; if (halts && t > 0) gap[k] = Math.min(clamp((t - 1.5) / 2.2, 0, 1), clamp((STAND - 2 - t) / 2.2, 0, 1));
     }
@@ -154,7 +178,7 @@ export async function create(ctx) {
     sn = nearestStation(X); const S = STATIONS[sn], nearEntrance = Math.abs(local) < 420 && P.y < 140;
     root.visible = down || inShaft; place.visible = (down || inShaft || nearEntrance) && Math.abs(local) < 900;
     if (!root.visible && !place.visible) { release(dt, false); wasDown = false; return; }
-    if (down && !wasDown && !ride) { clock[0] = 35; clock[1] = -40; clock[2] = 6; clock[3] = -12; } wasDown = down || inShaft;
+    if (down && !wasDown && !ride) { service(sn); startClocks(); } wasDown = down || inShaft;
     place.position.x = ctx.rx(S.X); RU.uStn.value = place.position.x;
     station.hall.visible = down || (inShaft && P.y < -14); station.shaft.visible = !harbour(sn) && (nearEntrance || inShaft || down); station.lidMesh.visible = harbour(sn);
     station.pav.visible = !down || inShaft; RU.uMode.value = inShaft && P.y > -21 ? 2 : P.y > -20 ? 1 : 0;
@@ -163,15 +187,15 @@ export async function create(ctx) {
     if (root.visible) {
       ambient(dt, X);
       if (ride) { pos[ride.k] = ride.X; gap[ride.k] = ride.open; trains[ride.k].visible = true; }
-      for (let k = 0; k < 4; k++) { const g = trains[k], mine = ride?.k === k; g.position.set(ctx.rx(pos[k]), 0, TRACKS[k]); if (!g.visible) continue; const o = gap[k]; g.doors(k === 2 ? 0 : o, k === 1 ? 0 : o); g.riders?.focus(X - pos[k], P.z - TRACKS[k]); g.detail(mine || ctx.q.name !== 'low' && down && !ride && Math.abs(TRACKS[k] - P.z) < 14 && Math.abs(pos[k] - X) < 130 ? 2 : Math.abs(pos[k] - X) < 260 && Math.abs(TRACKS[k] - P.z) < 26 ? 1 : 0); }
+      for (let k = 0; k < 4; k++) { const g = trains[k], mine = ride?.k === k; g.position.set(ctx.rx(pos[k]), 0, TRACKS[k]); if (!g.visible) continue; const o = gap[k]; g.doors(k === 2 ? 0 : o, k === 1 ? 0 : o); if (g.riders) { const s = svc[k]; g.riders.level(0, s.seated * SEAT_SHARE * (few < 1 ? .6 : 1)); g.riders.level(1, s.standing / STAND_PLACES * few); g.riders.focus(X - pos[k], P.z - TRACKS[k], mine ? .8 : 0); } g.detail(mine || ctx.q.name !== 'low' && down && !ride && Math.abs(TRACKS[k] - P.z) < 14 && Math.abs(pos[k] - X) < 130 ? 2 : Math.abs(pos[k] - X) < 260 && Math.abs(TRACKS[k] - P.z) < 26 ? 1 : 0); }
       const u = RU.uTrk.value; u.set(pos[0] - S.X, pos[1] - S.X, pos[2] - S.X, pos[3] - S.X); all.forEach(k => { if (!trains[k].visible) u.setComponent(k, 1e6); });
       const v = ride ? ride.s?.v || 0 : 0; RU.uBlur.value = v * (ride ? ride.rate : 0) / 60; const inHall = ride ? 1 - ease(clamp((Math.abs(local) - HALL + 6) / 12, 0, 1)) : 0; RU.uHall.value = inHall * .55;
       const cars = station.hall.visible && Math.abs(local) < 420; if (ride && !cars) { single[0] = ride.k; tunnels.update(ctx.rx(X), isExpressTrack(ride.k) ? pair : single, 3, place.position.x); } else if (ride) { tunnels.update(ctx.rx(X), all, 4, place.position.x); } else tunnels.update(place.position.x, all, 4, place.position.x);
       if (ride) panel(ride, dt);
     }
     if (station.hall.visible || station.shaft.visible) {
-      station.update(time, gap); station.crowd?.focus(local, P.z); const slow = !ride || (ride.s?.v || 0) < 60 || ride.s.next === S; if (slow && Math.abs(local) < 900) signs.draw(sn);
-      if (slow && (signClock -= dt) < 0) { signClock = 5; signs.departures(sn, all.map(k => { const d = heading(sn, k), ex = isExpressTrack(k), to = stationName(d > 0 ? LAST : 0), t = clock[k], stop = stopsHere(sn, k), w = t < 0 ? -t : t < STAND ? 0 : PERIOD[k] - t; return { label: `${k + 1}  ${ex ? 'Express' : 'Local'}: ${to.en}`, ar: to.ar, due: !stop ? 'does not stop' : w < 1 ? 'now' : w < 60 ? 'under 1 min' : `${Math.round(w / 60)} min` }; })); }
+      station.update(time, gap); crowds(); station.crowd?.focus(local, P.z); const slow = !ride || (ride.s?.v || 0) < 60 || ride.s.next === S; if (slow && Math.abs(local) < 900) signs.draw(sn);
+      if (slow && (signClock -= dt) < 0) { signClock = 5; signs.departures(sn, all.map(k => { const d = heading(sn, k), ex = isExpressTrack(k), to = stationName(d > 0 ? LAST : 0), t = clock[k], stop = stopsHere(sn, k), w = t < 0 ? -t : t < STAND ? 0 : period[k] - t; return { label: `${k + 1}  ${ex ? 'Express' : 'Local'}: ${to.en}`, ar: to.ar, due: !stop ? 'does not stop' : w < 1 ? 'now' : w < 60 ? 'under 1 min' : `${Math.round(w / 60)} min`, load: stop ? `${svc[k].word}: ${Math.round(svc[k].perCar)} a car, every ${clockText(period[k])}` : '' }; })); }
     }
     release(dt, down || inShaft);
   }
@@ -204,5 +228,7 @@ export async function create(ctx) {
     /** Start a run from the nearest station without the chooser: 'direct' | 'express' | 'local', dir 1 inland, -1 to the sea. */
     depart(service = 'direct', dir = 1) { sn = nearestStation(P.X); const k = service === 'local' ? (dir > 0 ? 3 : 0) : dir > 0 ? 2 : 1; if (Math.abs(P.y - RAIL_Y) > 1) P.teleport(STATIONS[sn].X, RAIL_Y, TRACKS[k] + (dir > 0 ? 3.4 : -3.4), 0); return !!start(service, k, sn, dir); },
     get ride() { return ride; }, setClock(k, t) { clock[k] = t; }, station, trains, tunnels,
+    /** Service per track for the hour: { headway, perCar, standing, ofCrush, perDoor, word }; read only. */
+    get service() { service(sn); return svc; },
   };
 }

@@ -130,7 +130,7 @@ kbd{font:700 15px/1 Zain,sans-serif;display:inline-grid;place-items:center;min-w
 #dock{position:absolute;right:var(--edge);top:16px;bottom:24px;width:320px;display:flex;flex-direction:column;gap:12px;pointer-events:none!important}
 #dock .paper{pointer-events:auto;flex:0 1 auto}
 #dock .time{flex-shrink:0}
-#dock .time:not(:only-child) :is(.say2,.seg){display:none}
+#dock .time:not(:only-child) :is(.say2,.seg,.reads,[aria-expanded]){display:none}
 #dock header{padding-top:6px}
 #holder{position:absolute;inset:0;pointer-events:none!important;display:flex;justify-content:flex-end}
 .sheet #holder{pointer-events:auto!important}
@@ -158,6 +158,10 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--you);margin:0 0 3
 .arc .reach{stroke:var(--sun);stroke-width:2.6;fill:none}
 .dayscale input{margin-top:-22px;position:relative}
 .time .say2{margin:8px 0 2px;min-height:4em}
+.time .nowis{display:grid;margin:2px 0;font-size:16px;line-height:1.22;max-width:62%}
+.time .nowis b{font-size:19px;font-weight:400}
+.time .real[aria-pressed=true]{font-weight:700}
+#loc .when{font-variant-numeric:tabular-nums}
 
 .reads{display:grid;margin:10px 0 6px}
 .reads>div{padding:6px 0 3px;border-top:1px solid var(--rule);display:grid;grid-template-columns:88px 1fr;gap:10px;align-items:baseline}

@@ -118,20 +118,24 @@ export function createInput(ctx, root, host) {
       padOn = true; document.body.classList.add('pad');
     }
     if (padOn && !greeted && host.entered() && !document.querySelector('#holder .paper')) { greeted = true; host.toast('Controller ready. A uses, Y flies, X lists places. The rest is in Settings (View button).', 7); }
-    const panel = document.querySelector('#holder .paper'), ask = !!panel?.classList.contains('ask');
+    const docked = document.activeElement?.closest?.('#dock .paper') || null;      // a docked panel takes the controller once it holds the focus (the time panel, opened with d-pad down)
+    const panel = document.querySelector('#holder .paper') || docked, ask = !!panel?.classList.contains('ask');
     if (panel || !host.entered()) {                       // menus and the title: the stick or d-pad moves the focus, A presses, B goes back
       if (pad.f || pad.s || pad.u || pad.run) { pad.f = pad.s = pad.u = 0; pad.run = false; sync(); }
       const d = b(13) > .5 || sy > .6 ? 1 : b(12) > .5 || sy < -.6 ? -1 : 0, e = d ? 0 : b(15) > .5 || sx > .6 ? 1 : b(14) > .5 || sx < -.6 ? -1 : 0, k = d ? 'v' + d : e ? 'h' + e : '';
       if (!k) navK = ''; else if (k !== navK) { navK = k; navT = .4; step(panel, ask, d, e, go); } else if ((navT -= dt) <= 0) { navT = .12; step(panel, ask, d, e, go); }
       if (hit(0)) { const a = document.activeElement; if (ask || !panel) go('Enter'); else if (a && panel.contains(a)) a.click(); }
-      if (hit(1)) go('Escape'); if (hit(9)) go('KeyM'); if (hit(2)) go('KeyG'); if (hit(8)) go('KeyO');
+      if (hit(1)) go('Escape'); if (hit(9)) go('KeyM'); if (hit(2)) go('KeyG'); if (hit(8)) go('KeyO'); if (docked && panel === docked) { if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); }
       for (const n of [3, 4, 5, 10, 11, 12, 13, 14, 15]) hit(n); return;
     }
+    if (!(b(13) > .5)) navK = '';
     const flying = p.mode === 'drone'; if (hit(10)) runLatch = !runLatch; if (!sx && !sy) runLatch = false;
     pad.f = -sy; pad.s = sx; pad.u = flying ? b(7) - b(6) : 0; pad.run = runLatch || (!flying && b(7) > .5); sync();
     look(ease(dz(g.axes[2])) * dt * 1300, ease(dz(g.axes[3])) * dt * 900);
     if (hit(0)) go('KeyE'); if (hit(1)) go('Escape'); if (hit(3)) go('KeyF'); if (hit(2)) go('KeyG'); if (hit(9)) go('KeyM'); if (hit(8)) go('KeyO');
-    if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); if (hit(12)) go('KeyK'); if (hit(13)) go('KeyT'); if (hit(14)) go('Digit1'); if (hit(15)) go('Digit2');
+    if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); if (hit(12)) go('KeyK'); if (hit(14)) go('Digit1'); if (hit(15)) go('Digit2');
+    // the press that opens the time panel must not also move the focus inside it: wait for the d-pad to be let go
+    if (hit(13)) { go('KeyT'); navK = 'v1'; navT = 1e9; }
     if (hit(11)) { zoomed = !zoomed; for (let n = 0; n < 14; n++) host.wheel(zoomed ? -1 : 1); }
   }
   return { lock, unlock, locked, poll, sync, usingPad: () => padOn, isTouch: () => touch, wants: () => wanted, clear() { keys.clear(); sync(); } };

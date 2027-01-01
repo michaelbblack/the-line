@@ -51,6 +51,12 @@ function leaf() {                                        // half a door, x from 
 function leafIn() { const m = new Mesher(), b = DOOR_W / 2, z = 1.632; m.quad('matte', [b, .0, z], [0, .0, z], [0, .85, z], [b, .85, z], C.cream); for (const [x0, x1, y0, y1] of [[0, .09, .85, 1.95], [b - .09, b, .85, 1.95], [0, b, 1.95, 2.08]]) m.quad('matte', [x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z], C.cream); m.box('metal', b - .16, b - .13, .7, 1.7, z - .05, z - .02, C.bronze); return m; }
 const ROWS = [...Array.from({ length: 13 }, (_, i) => -6.0 + i), 10.0, 10.95, 11.85, -10.0, -10.95, -11.85];
 export const SEATS = ROWS.flatMap(x => [.70, 1.21].flatMap(z => [[x, z], [x, -z]]));   // seat centres in a car
+/** Places to stand in a car: [x, z, lowest rank, highest rank]. The door bays fill first, then two files down the aisle. */
+export const STANDING = [
+  // door bays, clear of the grab poles at 0.92 m either side of each door and of the seat backs (the seats all face one way, so the two bays differ)
+  ...[[8.2, [-1.5, -.5, .05, .6], [1.1, -1.0]], [-8.2, [-1.3, -.45, .05, .55, 1.45], [1.0]]].flatMap(([d, cols, mid]) => [...cols.flatMap(dx => [-1.2, -.6, 0, .6, 1.2].map(z => [d + dx, z, 0, .62])), ...mid.map(dx => [d + dx, 0, .2, .62])]),
+  ...[...Array.from({ length: 23 }, (_, i) => -6.05 + i * .55), ...Array.from({ length: 4 }, (_, i) => 10.0 + i * .55), ...Array.from({ length: 4 }, (_, i) => -10.0 - i * .55)].flatMap((x, i) => [[x, i % 2 ? .21 : .25, .3, 1], [x + .27, i % 2 ? -.25 : -.21, .3, 1]]),
+];
 function seat(m, x, z, dir, fine) {
   const f = p => (dir > 0 ? p : p.slice().reverse()).map(([a, b]) => [x + a * dir, b]);
   const w = .232, back = f([[-.36, .30], [-.24, .30], [-.20, .46], [-.27, .80], [-.31, 1.02], [-.33, 1.20], [-.39, 1.21], [-.43, 1.02], [-.42, .7]]);
@@ -101,7 +107,9 @@ export function makeTrain(display, people = null) {
   const hull = S.shell.build(S.out, cars), noses = S.nose.build(S.out, [T(100, 0, 0), T(-100, 0, 0).multiply(rot)]), leaves = new THREE.Group(), n = CARS * 8, id = () => Array.from({ length: n }, () => new THREE.Matrix4());
   leaves.add(...S.leaf.build(S.out, id()).children, ...S.leafIn.build(S.inn, id()).children);
   const fine = S.fine.build(S.inn, cars), plain = S.plain.build(S.inn, cars); g.add(hull, noses, leaves, fine, plain);
-  if (people) { const r = rng(17, 3), seats = []; for (const x of CAR_X) for (const [sx, sz] of SEATS) if (r.chance(.30)) seats.push({ x: x + sx + .02, y: .0, z: sz, yaw: 0, sit: true }); g.riders = crowd(people, seats, 1, 23); g.add(g.riders); }
+  // every seat and every place to stand has someone ready: group 0 sits, group 1 stands, and rail.js sets how full each is for the hour
+  if (people) { const r = rng(17, 3), spots = []; for (const x of CAR_X) { for (const [sx, sz] of SEATS) spots.push({ x: x + sx + .02, y: .0, z: sz, yaw: 0, sit: true, rank: r(), group: 0 }); for (const [sx, sz, lo, hi] of STANDING) spots.push({ x: x + sx + r.range(-.05, .05), y: 0, z: sz + r.range(-.04, .04), yaw: r.pick([0, Math.PI, Math.PI / 2, -Math.PI / 2]) + r.range(-.5, .5), rank: r.range(lo, hi), group: 1 }); }
+    g.riders = crowd(people, spots, 1, 23, null, { caps: [14, 40, 90], reach: [9, 22, 38], beyond: 115 }); g.add(g.riders); }
   const m = new THREE.Matrix4(); let was = [-1, -1];
   g.doors = (left, right) => {                           // fraction open on the -z and +z sides
     if (was[0] === left && was[1] === right) return; was = [left, right]; let i = 0;

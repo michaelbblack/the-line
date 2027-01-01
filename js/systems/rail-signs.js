@@ -83,10 +83,11 @@ export function stationSigns() {
     for (let i = 1; i <= 4; i++) { const [x, y, w, h] = REGION['p' + i]; g.fillStyle = '#14110e'; g.fillRect(x, y, w, h); g.fillStyle = i === 2 || i === 3 ? AMBER : PAPER; g.beginPath(); g.arc(x + 128, y + 128, 104, 0, 7); g.fill(); text(g, String(i), x + 128, y + 186, 164, { align: 'center', weight: 700, color: INK }); }
     numbers(); map(n); S.t.needsUpdate = true;
   }
-  /** Strips above the platform doors, one row per track: rows = [{ label, ar, due, here, next }]. */
+  /** Strips above the platform doors, one row per track: rows = [{ label, ar, due, load }]; load says how full the next train is. */
   function departures(n, rows) {
-    const key = n + rows.map(r => r.due).join(); if (key === stamp) return; stamp = key;
-    rows.forEach((r, i) => { const y = i * 64; D.g.fillStyle = '#0c0d0e'; D.g.fillRect(0, y, 2048, 64); text(D.g, r.label, 24, y + 43, 32, { weight: 600 }); text(D.g, r.ar, 830, y + 43, 32, { font: ARAB, align: 'right' }); text(D.g, r.due, 860, y + 43, 32, { color: AMBER, weight: 600 }); diagram(D.g, 1130, 2010, y + 32, 9, { here: n }); });
+    const key = n + rows.map(r => r.due + r.load).join(); if (key === stamp) return; stamp = key;
+    rows.forEach((r, i) => { const y = i * 64; D.g.fillStyle = '#0c0d0e'; D.g.fillRect(0, y, 2048, 64); text(D.g, r.label, 24, y + 43, 32, { weight: 600 }); text(D.g, r.ar, 830, y + 43, 32, { font: ARAB, align: 'right' }); text(D.g, r.due, 860, y + 43, 32, { color: AMBER, weight: 600, max: 200 });
+      if (r.load) text(D.g, r.load, 1076, y + 42, 27, { color: /^(Packed|Crush|Over)/.test(r.load) ? AMBER : SOFT, max: 470 }); diagram(D.g, 1580, 2010, y + 32, 7, { here: n }); });
     D.t.needsUpdate = true;
   }
   return { atlas: S.t, strips: D.t, draw, departures };
