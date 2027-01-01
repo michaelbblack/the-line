@@ -11,6 +11,7 @@ import { ball, limb, ringLight } from './strip-art.js';
 import { PARK, parkBox } from './strip-plan.js';
 import { M as MAT } from '../materials.js';
 import { rng } from '../core/rng.js';
+import { createFolk } from './folk.js';
 
 const Q = parkBox(), CX = (Q.x0 + Q.x1) / 2, Y = PARK.level * 100, BX = PARK.bay * BAY, RED = 0xe00018, YEL = 0xffd000, CYAN = 0x00b4ff, INK = 0x15151a;
 export const views = [
@@ -97,13 +98,17 @@ export async function create(ctx) {
   function interactables(p) { if (!root.visible || p.mode !== 'walk' || !here() || run >= 0) return []; const d = Math.hypot(lx() - START.x, P.z - START.z); return d < 2.2 ? [{ X: BX + START.x, y: Y, z: START.z, r: 2.2, label: 'Start the Climb', act: begin }] : []; }
 
   // ---- the people: four who will not let go, a host's stand-in with a camera on him, and those who watch
+  let folk = null, passed = 0;
   function guests(stand) {
     const h = ctx.env.hour; if (!root.visible || Math.abs(P.y - Y) > 16 || !(h > 9 || h < 1) || Math.hypot(lx() - CX, P.z + 60) > 48) return; const at = (x, z, yaw, id, pose) => { const d = Math.hypot(lx() - x, P.z - z); if (d > .6) stand(BX + x, z > -71 && Math.hypot(x - DRONE.x, z - DRONE.z) < 4 ? Y + .22 : Y + .035, z, yaw, id, d < 4 ? 0 : d < 14 ? 1 : 2, id % 11, -1, pose); };
     [0, 1.45, 3.3, 4.6].forEach((a, k) => at(DRONE.x + Math.sin(a) * 1.5, DRONE.z + Math.cos(a) * 1.5, a + Math.PI, 8101 + k * 37, 'film')); at(DRONE.x - 4.3, -58.3, .1, 8300, null); at(CX + 3.2, -67.6, 0, 8401, null);
-    for (let k = 0; k < 5; k++) at(VAULT.x - 2.4 + k * 1.15, VAULT.z + 4.1 + .5 * Math.sin(k * 4), Math.PI + .25 * Math.sin(k * 3), 8500 + k * 53, null); for (let k = 0; k < 6; k++) at(CX - 5 + k * 1.9, -69.6 + .6 * Math.sin(k * 5), Math.PI + .2 * Math.sin(k * 2.2), 8700 + k * 41, null);
+    // the public: round the vault and the stage, up to the foot of the climb, in by the gate and out again
+    folk ??= createFolk({ x0: Q.x0 + .8, x1: Q.x1 - .8, z0: -71.2, z1: -47.8, y: Y, solid: [...get().solid, { x0: DRONE.x - 3.9, x1: DRONE.x + 3.9, y0: Y, y1: Y + 1.2, z0: DRONE.z - 3.9, z1: DRONE.z + 3.9 }], staff: [[START.x + 2.2, -71, Math.PI]], door: [CX + 1, -48.2], out: [CX + 1, -42.6], most: 10,
+      spots: [...Array.from({ length: 6 }, (_, k) => [VAULT.x - 2.6 + k * 1.05, VAULT.z + 3.6 + .4 * Math.sin(k * 4), Math.PI]), ...Array.from({ length: 6 }, (_, k) => [CX - 5 + k * 1.9, -69.6 + .6 * Math.sin(k * 5), Math.PI]), ...[1.9, 2.7, 4, 5.6, 6.1].map(a => [DRONE.x + Math.sin(a) * 4.7, DRONE.z + Math.cos(a) * 4.7, a + Math.PI])] }, 8800);
+    folk.step(passed, lx(), P.z); folk.all.forEach((f, k) => { const d = Math.hypot(f.x - lx(), f.z - P.z); if (d > .55 && f.fade > .02) stand(BX + f.x, Y + .035, f.z, f.a, f.id, d < 4 ? 0 : d < 14 ? 1 : 2, k % 11, f.path ? f.far : -1, null, f.fade); });
   }
   let hooked = false;
-  function update(dt) {
+  function update(dt) { passed = dt;
     clearing.update(); const people = ctx.systems.people; if (!hooked && people) { hooked = true; people.guests?.push(guests); people.keepOut?.push((i, x, z, level) => i === PARK.bay && level === PARK.level && z < -44.5 && x > Q.x0 - .5 && x < Q.x1 + .5); }
     const live = ctx.chunks.live.get(PARK.bay), near = !!live && live.lod < 2 && P.y > Y - 120 && P.y < Y + 120; root.visible = near; if (!near) { run = -1; return; } root.position.x = ctx.rx(BX); t += dt;
     SWING.forEach((s, k) => { arms[k].rotation.x = .62 * Math.sin(t * 1.55 + s.at); }); if (here() || run >= 0) play(dt); else say('THE CLIMB', best ? `your best ${secs(best)}` : 'can you beat a man named Max?');

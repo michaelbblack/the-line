@@ -559,9 +559,9 @@ export async function create(ctx) {
   const GUEST_TRIS = 26000, GUEST_NEW = 5;
   const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= 7500); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
   let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
-  function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1, pose = null) {      // walked: metres gone so far, for somebody on the move. pose 'selfie' or 'film': holds up a telephone; returns where it is
+  function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1, pose = null, fade = 1) {      // walked: metres gone so far, for somebody on the move. pose 'selfie' or 'film': holds up a telephone; returns where it is
     const N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
-    if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, true); return; }
+    if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], fade, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, true); return; }
     if (pose) {
       const u = it / IDLE_FRAMES * PHONE_FRAMES, r0 = ch.row + CLIP[pose], k = .95 + (id >>> 4) % 10 * .01, h = ch.hands[pose], s = Math.sin(yaw), e = Math.cos(yaw);
       draw(X, y, z, yaw, c, k, ch.tints[(id >>> 8) % ch.tints.length], 1, r0 + Math.floor(u), r0 + (Math.floor(u) + 1) % PHONE_FRAMES, u % 1, false, 0, guestCam, minLod, false, true, true);

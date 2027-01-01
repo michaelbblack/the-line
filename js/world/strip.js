@@ -15,6 +15,7 @@ import { art, ringLight, ball, SIZE, ART_Z } from './strip-art.js';
 import { buildShop, shopGeometry, glassGeometry, shopMaterial, DEPTH, FRONT, WALL } from './shop-rooms.js';
 import { createOpenings } from './shop-open.js';
 import { M as MAT } from '../materials.js';
+import { createFolk } from './folk.js';
 import { patch } from '../core/shared.js';
 
 const Z = -42.5, NEON = [0xff2fa0, 0x3a5bff, 0x22d3ff, 0x9a3cff], FRAME = 0x0b0b0e;
@@ -78,8 +79,8 @@ export async function create(ctx) {
     for (const [s, shop] of list) {
       const y = s.level * 100, a = S.p.length, b = B.p.length, g = G.length, r = buildShop(S, B, G, shop, y, s.seed + shop.k * 31, signColours(shop.id)), south = s.side > 0;
       if (south) { turn(S.p, S.n, a); turn(B.p, B.n, b); } T.push(...G.slice(g).map(q => [q, south]));
-      const put = q => south ? { ...half(q), room: true } : { ...q, room: true }; solid.push(...r.solid.map(put)); walk.push((({ x0, x1, z0, z1 }) => ({ x0, x1, z0, z1, y }))(put({ x0: shop.x0 + WALL + .02, x1: shop.x1 - WALL - .02, z0: FRONT - DEPTH + .1, z1: FRONT + .6 })));
-      const flip = ([x, z, a]) => south ? [-x, -z, a + Math.PI] : [x, z, a]; out.push({ y, side: s.side, trade: r.trade, x0: south ? -r.x1 : r.x0, x1: south ? -r.x0 : r.x1, staff: r.staff.map(flip), spots: r.spots.map(flip), door: south ? -r.door : r.door, id: shop.id });
+      const put = q => south ? { ...half(q), room: true } : { ...q, room: true }; const own = r.solid.map(put); solid.push(...own); walk.push((({ x0, x1, z0, z1 }) => ({ x0, x1, z0, z1, y }))(put({ x0: shop.x0 + WALL + .02, x1: shop.x1 - WALL - .02, z0: FRONT - DEPTH + .1, z1: FRONT + .6 })));
+      const flip = ([x, z, a]) => south ? [-x, -z, a + Math.PI] : [x, z, a]; out.push({ y, side: s.side, trade: r.trade, x0: south ? -r.x1 : r.x0, x1: south ? -r.x0 : r.x1, staff: r.staff.map(flip), spots: r.spots.map(flip), door: south ? -r.door : r.door, id: shop.id, solid: own });
     }
     rooms.set(i, [...(rooms.get(i) || []).filter(q => q.part !== part), ...out.map(q => ({ ...q, part }))]); const g = glassGeometry(T.map(([q]) => q)), p = g.attributes.position.array, n = g.attributes.normal.array; T.forEach(([, south], k) => { if (south) for (let j = k * 12; j < k * 12 + 12; j += 3) { p[j] = -p[j]; p[j + 2] = -p[j + 2]; n[j + 2] = -1; } }); g.computeBoundingSphere(); g.computeBoundingBox();
     return { solid, walk, meshes: [{ geometry: shopGeometry(S), material: inside, cast: false, receive: false }, { geometry: B.geometry(), material: board, cast: false }, { geometry: g, material: MAT.glassRail, cast: false, receive: false, order: 4 }].filter(m => m.geometry) };
@@ -121,11 +122,15 @@ export async function create(ctx) {
     // behind the counters, and looking round
     const near = []; for (let i = bay - 1; i <= bay + 1; i++) for (const q of rooms.get(i) || []) if (Math.abs(p.y - q.y) < 4 && q.side * p.z > 30) { const x = p.X - i * BAY, d = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(0, 44 - Math.abs(p.z))); if (d < 22) near.push([d, i, q]); }
     near.sort((a, b) => a[0] - b[0]);
-    for (const [d, i, q] of near.slice(0, 3)) { const id = hash(i, q.id, 77) % 900 + 7000, all = [...q.staff.map(a => [...a, 0]), ...q.spots.map(a => [...a, 1])]; all.forEach(([x, z, yaw], k) => { const X = i * BAY + x, e = Math.hypot(X - p.X, z - p.z); if (e < .6) return; stand(X, q.y, z, yaw + .1 * Math.sin(k * 7 + id), id + k * 53, e < 3.5 ? 0 : e < 12 ? 1 : 2, (id + k * 3) % 11); }); }
+    for (const [, i, q] of near.slice(0, 3)) {
+      const F = q.folk ??= createFolk({ x0: q.x0 + .3, x1: q.x1 - .3, z0: q.side < 0 ? -54.8 : 44.4, z1: q.side < 0 ? -44.4 : 54.8, y: q.y, solid: q.solid, staff: q.staff, spots: q.spots, door: [q.door, q.side * 44.7], out: [q.door, q.side * 42.3] }, hash(i, q.id, 77) % 9000), x = p.X - i * BAY; F.step(passed, x, p.z);
+      F.all.forEach((f, k) => { const e = Math.hypot(f.x - x, f.z - p.z); if (e > .55 && f.fade > .02) stand(i * BAY + f.x, q.y, f.z, f.a + (f.path ? 0 : .1 * Math.sin(k * 7 + f.far)), f.id, e < 3.5 ? 0 : e < 12 ? 1 : 2, (q.id + k * 3) % 11, f.v > .05 || f.path ? f.far : -1, null, f.fade); });
+    }
     phones.instanceMatrix.needsUpdate = true;
   }
   let hooked = false;
-  function update() {
+  let passed = 0;
+  function update(dt = 0) { passed = dt;
     clearing.update(); openings.update(bays); const people = ctx.systems.people; if (hooked || !people) return; hooked = true; people.guests?.push(guests);
     people.keepOut?.push((i, x, z, level) => Math.abs(z) > 36.9 && stripsOf(i).some(s => s.level === level && s.side * z > 0 && s.art.some(a => Math.abs(x - (s.side < 0 ? a.x : -a.x)) < SIZE[a.what][0] + 1.4 + (a.what === 'queue' ? 4 : 0))));
   }
