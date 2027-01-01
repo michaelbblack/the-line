@@ -30,7 +30,7 @@ function vitrine(S, G, x0, x1, y0, y1, rm, zf = ZP, zg = ZG, frame = DARK) {
   G.front(x0, x1, Y + y0, Y + y1, zg, rm);
 }
 /** An entrance: a lined recess from zf back to the doors, a strip of light in its soffit, glass doors with bronze stiles. */
-function portal(S, G, st, x0, x1, h, lining, rm, zf = ZP, kind = KIND.BRONZE, glow = 2.4) {
+function portal(S, G, st, x0, x1, h, lining, rm, zf = ZP, kind = KIND.BRONZE, glow = 2.4, part = null, from = 0) {      // part, from: see Glass.share
   S.set(lining, .38, kind === KIND.GOLD ? 1 : .75, 0, kind); S.reveal(x0, x1, Y, Y + h, zf, ZD, false);
   S.set(WARM, .5, 0, glow); S.flat(x0 + .25, x1 - .25, zf - .42, zf - .3, Y + h - .004, -1);
   S.set(0x2a2119, .3, .85, 0, KIND.BRONZE);
@@ -38,7 +38,7 @@ function portal(S, G, st, x0, x1, h, lining, rm, zf = ZP, kind = KIND.BRONZE, gl
   for (const x of [x0 + .05, c, x1 - .05]) S.box(x - .045, x + .045, Y, Y + h, ZD, ZD + .09, 'flr');
   if (h > dh + .4) S.box(x0, x1, Y + dh, Y + dh + .09, ZD, ZD + .09, 'ftu');
   S.set(0xb88a4e, .25, 1, 0, KIND.GOLD); for (const e of [-1, 1]) S.box(c + e * .2 - .02, c + e * .2 + .02, Y + .85, Y + 2.05, ZD + .1, ZD + .15, 'flrtu');
-  G.front(x0, x1, Y, Y + h, ZD, rm);
+  if (part) G.share(x0, x1, Y, Y + h, ZD, rm, part, from); else G.front(x0, x1, Y, Y + h, ZD, rm);
   st.doors.push([x0, x1]);
 }
 /** What is left of x0..x1 once the gaps [[g0, g1], ...] are taken out. */
@@ -199,7 +199,8 @@ function nacrelle(S, G, st, lod) {
 function solenne(S, G, st, lod) {
   const { a, b, c } = st, acc = 0x2d4a3a, p = lod ? 1.1 : .55, seg = lod ? 2 : 7, th = lod ? .16 : .09, ph = 4.5, pw = 2.5;
   const zf = (u, y) => ZP + .16 + .46 * (.5 + .5 * Math.sin(u * .5 + y * .42 + st.i));
-  G.pane([a, Y, ZP + .02], [b, Y, ZP + .02], [b, Y + 4.7, ZP + .02], [a, Y + 4.7, ZP + .02], R.bags(acc, st.i), 0, 0, b - a, 4.7, b - a, 4.7);
+  const ground = R.bags(acc, st.i), size = [b - a, 4.7];                     // one room behind both windows and the door between them
+  G.share(a, c - pw, Y, Y + 4.7, ZP + .02, ground, [0, 0, ...size], 0); G.share(c + pw, b, Y, Y + 4.7, ZP + .02, ground, [c + pw - a, 0, ...size], 0);
   G.pane([a, Y + 5, ZP + .02], [b, Y + 5, ZP + .02], [b, Y + H, ZP + .02], [a, Y + H, ZP + .02], R.couture(0x8a5a2b, st.i + 3), 0, 0, b - a, H - 5, b - a, H - 5);
   S.set(0x9c7348, .55, 0, 0, KIND.TIMBER); S.box(a, b, Y + 4.7, Y + 5, ZP, ZP + .12, 'ftu');
   for (let u = a + p / 2; u < b; u += p) {
@@ -215,7 +216,7 @@ function solenne(S, G, st, lod) {
   S.set(0x8a6238, .5, 0, 0, KIND.TIMBER);                                  // the door case, standing proud of the fins
   S.box(c - pw - .3, c - pw, Y, Y + ph + .3, ZP, ZF, 'flr'); S.box(c + pw, c + pw + .3, Y, Y + ph + .3, ZP, ZF, 'flr'); S.box(c - pw - .3, c + pw + .3, Y + ph, Y + ph + .3, ZP, ZF, 'ftu');
   S.side(c - pw, Y, Y + ph, ZP, ZF, 1); S.side(c + pw, Y, Y + ph, ZP, ZF, -1);
-  portal(S, G, st, c - pw, c + pw, ph, 0x8a6238, R.hall(acc, st.i + 40, 2 * pw), ZP, KIND.TIMBER);
+  portal(S, G, st, c - pw, c + pw, ph, 0x8a6238, { ...ground, a: [0, 2] }, ZP, KIND.TIMBER, 2.4, [c - pw - a, 0, ...size], ZP + .02 - ZD);
   word(st, c, ph + .04, .23, ZF, [1, .9, .7]);
 }
 

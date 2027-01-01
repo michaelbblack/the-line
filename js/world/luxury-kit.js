@@ -91,11 +91,13 @@ export class Glass {
     const n = unit(cross(sub(b, a), sub(d, a))), k = this.p.length / 3, wall = new THREE.Color(room.wall ?? 0xd8cbb8), acc = new THREE.Color(room.accent ?? 0x8a2d2d);
     [a, b, c, d].forEach((q, j) => {
       const m = normals ? normals[j] : n; this.p.push(q[0], q[1], q[2]); this.n.push(m[0], m[1], m[2]);
-      this.w.push(j === 0 || j === 3 ? u0 : u1, j < 2 ? v0 : v1, W, H); this.r.push(room.d ?? 7, room.back ?? 0, room.seed ?? 1, room.lux ?? 1);
+      this.w.push(j === 0 || j === 3 ? u0 : u1, j < 2 ? v0 : v1, W, H); this.r.push(room.d ?? 7, (room.back ?? 0) + (room.from ?? 0) / 4, room.seed ?? 1, room.lux ?? 1);
       this.o.push(room.a?.[0] ?? 0, room.a?.[1] ?? 2, room.b?.[0] ?? 0, room.b?.[1] ?? 2.4); this.c.push(acc.r, acc.g, acc.b); this.k.push(wall.r, wall.g, wall.b);
     });
     this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
+  /** A flat pane set `from` metres (under 2) behind the front of a wider room it shares with the panes beside it. part: [u0, v0, W, H]. */
+  share(x0, x1, y0, y1, z, room, [u0, v0, W, H], from) { this.pane([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], { ...room, from }, u0, v0, u0 + x1 - x0, v0 + y1 - y0, W, H); }
   /** A flat pane looking to +z whose room is exactly as wide and high as the pane. */
   front(x0, x1, y0, y1, z, room) { this.pane([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], room, 0, 0, x1 - x0, y1 - y0, x1 - x0, y1 - y0); }
   get tris() { return this.i.length / 3; }

@@ -101,14 +101,16 @@ export function* parts() {
 
   /* ---------- gallery, stair, lift frame ---------- */
   S.set(0x7d6248, .56, 0, 0, FIN.WALNUT); cell(.55, () => S.flat(X0, X1, Z0, G.z, G.y, 1)); paint(); cell(.55, () => S.flat(X0, X1, Z0, G.z, G.y - G.t, -1)); S.set(0xcbb692, .5, 0, 0, FIN.TRAVERTINE); cell(.5, () => S.front(X0, X1, G.y - G.t, G.y, G.z));
-  bronze(); cell(1.2, () => S.box(X0, X1, G.y - .03, G.y + .02, G.z, G.z + .03, 'ftu'));
+  bronze(); cell(1.2, () => S.box(X0, X1, G.y - .03, G.y + .02, G.z, G.z + .03, 'ftub'));
   yield;
   for (let x = X0 + 1.8; x < X1 - 1; x += 2.6) for (const z of [-58, -62]) { S.set(INK, .5); S.at(x, G.y - G.t - .006, z, 0, 1, () => S.turn([[.05, .004], [.075, 0], [.08, .006]], 16)); glow(4); S.at(x, 0, z, 0, 1, () => S.grid(12, 1, (u, v) => { const a = u * TAU; return [[Math.cos(a) * .052 * (1 - v), G.y - G.t - .003, Math.sin(a) * .052 * (1 - v)], [0, -1, 0]]; })); spot([x, G.y - G.t - .05, z], [x, 0, z], .34, 3.2); }
   yield;
   for (const x of [24.6, 46.4, 60.2]) { trav(); S.at(x, 0, G.z - .6, 0, 1, () => cell(.4, () => { const p = []; for (let i = 0; i <= 12; i++) p.push([.22, .06 + i * (G.y - G.t - .12) / 12]); S.turn(p, 28, a => 1 - .035 * Math.abs(Math.sin(a * 9))); gold(); S.turn([[.235, 0], [.235, .06], [.22, .062]], 28); S.turn([[.22, G.y - G.t - .06], [.235, G.y - G.t - .058], [.235, G.y - G.t]], 28); })); }
   yield;
-  for (const [a, b, h] of steps()) cell(.45, () => { const r = G.y / STAIR.n, lo = Math.max(0, h - .5); slab(.3); S.flat(a, b + .015, STAIR.z0, STAIR.z1, h, 1); S.side(b + .015, h - .045, h, STAIR.z0, STAIR.z1, 1); S.side(b, h - r, h - .045, STAIR.z0, STAIR.z1, 1); glow(1.1); S.flat(b + .001, b + .012, STAIR.z0 + .15, STAIR.z1 - .15, h - .046, -1);
-    trav(); S.front(a, b, lo, h, STAIR.z1); S.quad([b, lo, STAIR.z0], [a, lo, STAIR.z0], [a, h, STAIR.z0], [b, h, STAIR.z0], [0, 0, -1]); if (lo > 0) { paint(); S.flat(a, b, STAIR.z0, STAIR.z1, lo, -1); S.side(a, Math.max(0, lo - r), lo, STAIR.z0, STAIR.z1, 1); } });
+  for (const [a, b, h] of steps()) cell(.45, () => { const r = G.y / STAIR.n, la = Math.max(0, h - .38), lb = Math.max(0, h - r - .38); slab(.5); S.flat(a, b + .015, STAIR.z0, STAIR.z1, h, 1); S.box(b, b + .015, h - .045, h, STAIR.z0, STAIR.z1, 'rfb'); S.side(b, h - r, h - .045, STAIR.z0, STAIR.z1, 1); glow(1.1); S.flat(b + .001, b + .012, STAIR.z0 + .15, STAIR.z1 - .15, h - .046, -1);
+    trav(); S.quad([a, la, STAIR.z1], [b, lb, STAIR.z1], [b, h, STAIR.z1], [a, h, STAIR.z1], [0, 0, 1]); S.quad([b, lb, STAIR.z0], [a, la, STAIR.z0], [a, h, STAIR.z0], [b, h, STAIR.z0], [0, 0, -1]);
+    if (la > 0) { paint(); S.quad([a, la, STAIR.z0], [b, lb, STAIR.z0], [b, lb, STAIR.z1], [a, la, STAIR.z1]); } });      // a smooth slope closes it from below and behind
+  trav(); if (G.t < .38) S.side(STAIR.x1, G.y - .38, G.y - G.t, STAIR.z0, STAIR.z1, -1);
   yield;
   for (let i = 1; i < STAIR.n; i += 3) { const [a, b, h] = steps()[i]; for (const z of [STAIR.z0 + .15, STAIR.z1 - .15]) point([b + .1, h - .1, z], .012, [.5, -.86, 0], 1, .02); }
   slab(.25); cell(.3, () => { S.flat(STAIR.land, STAIR.x1, STAIR.z0, STAIR.z1, G.y, 1); trav(); S.box(STAIR.land, STAIR.x1, G.y - G.t, G.y, STAIR.z0, STAIR.z1, 'flru'); });

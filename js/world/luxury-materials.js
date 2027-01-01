@@ -81,7 +81,7 @@ export function skinMaterial() {
  * back wall in one of five styles, plus two rows of real shapes (a plinth and the thing shown on it) found by ray:
  *   object kinds: 0 none, 1 bag, 2 shoe, 3 jewel case, 4 mannequin, 5 concept car, 6 bottle, 7 orb
  *   back walls:   0 lit niches, 1 wall of dials, 2 lit shelves, 3 draped cloth, 4 one large painting
- * vW = (u, v, width, height) of the room's front in metres; vR = (depth, back, seed, brightness); vO = (kind, pitch) x 2.
+ * vW = (u, v, width, height) of the room's front in metres; vR = (depth, back + how far behind the room's front the pane stands / 4, seed, brightness); vO = (kind, pitch) x 2.
  */
 const GLASS_PARS = /* glsl */`
 varying vec4 vW, vR, vO; varying vec3 vC, vK, vON;
@@ -115,11 +115,11 @@ void lxRow(vec3 ro, vec3 rd, float kind, float pitch, float zc, float W, float s
   }
 }
 float lxSpot(vec2 q, float f){ vec2 c = (fract(q / 1.6) - .5) * 1.6; float r = max(.055, f * .9); return (1. - smoothstep(r * .7, r, length(c))) * .003 / (r * r); }
-vec3 lxRoom(vec2 p, vec3 r, vec2 wh, float D, float back, float seed, vec4 O, vec3 acc, vec3 wallC, float f, float art){
+vec3 lxRoom(vec2 p, vec3 r, vec2 wh, float D, float back, float seed, vec4 O, vec3 acc, vec3 wallC, float f, float art, float z0){
   vec3 lamp = vec3(1., .84, .64); float lit = mix(.78, 1., art), far = smoothstep(.2, .7, f);
   vec3 avg = wallC * lamp * .45 * lit; if (far > .995) return avg;
   r = mix(r, sign(r + 1e-6) * 1e-3, step(abs(r), vec3(1e-3)));
-  vec3 e = vec3(r.x > 0. ? wh.x - p.x : p.x, r.y > 0. ? wh.y - p.y : p.y, D) / abs(r), ro = vec3(p, 0.);
+  vec3 e = vec3(r.x > 0. ? wh.x - p.x : p.x, r.y > 0. ? wh.y - p.y : p.y, D - z0) / abs(r), ro = vec3(p, z0);
   float t = min(e.x, min(e.y, e.z)); vec3 s = ro + r * t, col = wallC, rad; float L = 1., glow = 0.;
   if (t == e.y) {
     if (r.y > 0.) { col = vec3(.74, .71, .66); glow = lxSpot(s.xz + .8, f) * 5. + 2.2 * smoothstep(D - .45, D - .12, s.z) + 1.3 * (1. - smoothstep(.1, .3, s.z)); L = .62; }
@@ -154,7 +154,7 @@ const GLASS_EMISSIVE = /* glsl */`
 { vec3 lxV = normalize(vWP - cameraPosition), lxN = normalize(vON), lxT = vec3(lxN.z, 0., -lxN.x);
   vec3 lxR = normalize(vec3(dot(lxV, lxT), lxV.y, max(-dot(lxV, lxN), .03)));
   float lxF = max(fwidth(vW.x), fwidth(vW.y));
-  totalEmissiveRadiance += lxRoom(vW.xy, lxR, vW.zw, vR.x, floor(vR.y + .5), floor(vR.z + .5), floor(vO + .002 * vec4(1., 0., 1., 0.)) * vec4(1., 0., 1., 0.) + vO * vec4(0., 1., 0., 1.), vC, vK, lxF, lnArt(vWP)) * vR.w * vec3(.95, .98, .97) * (1. + .7 * smoothstep(.03, .3, lxF)); }`;   // a little more from afar, where a front is a few pixels of light
+  totalEmissiveRadiance += lxRoom(vW.xy, lxR, vW.zw, vR.x, floor(vR.y + .5), floor(vR.z + .5), floor(vO + .002 * vec4(1., 0., 1., 0.)) * vec4(1., 0., 1., 0.) + vO * vec4(0., 1., 0., 1.), vC, vK, lxF, lnArt(vWP), (vR.y - floor(vR.y + .5)) * 4.) * vR.w * vec3(.95, .98, .97) * (1. + .7 * smoothstep(.03, .3, lxF)); }`;   // a little more from afar, where a front is a few pixels of light
 
 export function glassMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0x030404, roughness: .28, metalness: 0 });   // smooth enough to mirror the canyon as soft light, not as its blocks
