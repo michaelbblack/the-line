@@ -43,6 +43,7 @@ tower |x|<9, 44<|z|<62, full height, lift doors on the canyon face at |z|=44.
 | light | core/shared.js, sky.js, pipeline.js, shadows.js, materials.js |
 | buildings | world/buildings.js |
 | public | world/public.js |
+| interiors | world/interior-kit.js (room lighting, sliding doors), world/interior-travere.js (Travère, the first room one can enter) |
 | greenery | world/greenery.js |
 | exterior | world/exterior.js |
 | heroes | world/hero-garden.js, hero-park.js, hero-falls.js (one engineer each; see HEROES in layout.js) |

@@ -15,6 +15,7 @@ import { LUXURY, inLuxury } from '../districts.js';
 import { Skin, Glass, Cards, KIND } from './luxury-kit.js';
 import { skinMaterial, glassMaterial, wordmarks } from './luxury-materials.js';
 import { MAISONS, maisonsOf, buildMaison, Y, H, ZB, ZP, ZF } from './luxury-stores.js';
+import { travereWalk } from './interior-travere.js';
 import { createClearing } from './luxury-clear.js';
 
 const X0 = LUXURY.x0, LOBBY = 11, PAVE_Z = [-43.9, -35.6], POST_Z = -35.45, WARM = 0xffc98a, PIER = 0x4a392c, STREET = 'LANTERN ROW';
@@ -23,6 +24,9 @@ const FIN_Z = -40.7, GATE_Z = [-35.58, -35.06], GATE_H = 12.4;
 // with its lamps and totems. (The ordinary shopfront hidden behind the new fronts is some 1,600 triangles: left alone.)
 const CLEAR = [
   { mod: 'public', bays: LUXURY.bayList, abs: true, x: [11.5, 70.01], y0: Y - .05, y1: Y + H + .2, z0: -45.5, z1: -36.9, deck: Y + .004 },
+  // behind Travère is a real room: the ordinary shopfronts go, and their solid backs with them
+  { mod: 'buildings', bays: [LUXURY.bayList[2]], x: [10.9, 70.1], y0: Y - .05, y1: Y + 14.05, z0: -47.5, z1: -43.4, deck: -1, solid: false },
+  { mod: 'none', bays: [LUXURY.bayList[2]], x: [10.9, 70.1], y0: Y - .05, y1: Y + 14.05, z0: -98.1, z1: -43.4 },
   { mod: 'public', bays: [LUXURY.shuttleBay], x: [24, 70.01], y0: Y - .05, y1: Y + H + .2, z0: -45.5, z1: -36.9, deck: Y + .004 },   // the arrival, from the shuttle stop to the gate
 ];
 
@@ -143,8 +147,8 @@ export async function create(ctx) {
       S.set(PIER, .48, .4, 0, KIND.BRONZE);
       if (half > 0) { S.side(r0, Y, Y + H, ZB, ZP, -1); if (i === LUXURY.bayList[2]) S.side(r1, Y, Y + H, ZB, ZP, 1); } else { S.side(r1, Y, Y + H, ZB, ZP, 1); if (i === LUXURY.bayList[0]) S.side(r0, Y, Y + H, ZB, ZP, -1); }
       if (!lod) {                                                                                      // the fronts block the walker, the doorways let him in as far as the doors
-        let s = r0; for (const [d0, d1] of gaps.sort((p, q) => p[0] - q[0])) { solid.push({ x0: s, x1: d0, y0: Y, y1: Y + H, z0: -46, z1: ZP + .2 }); solid.push({ x0: d0, x1: d1, y0: Y, y1: Y + H, z0: -46, z1: ZB + .3 }); s = d1; }
-        solid.push({ x0: s, x1: r1, y0: Y, y1: Y + H, z0: -46, z1: ZP + .2 });
+        let s = r0; const open = half > 0 && i === LUXURY.bayList[2], zb = open ? ZB - .1 : -46; for (const [d0, d1] of gaps.sort((p, q) => p[0] - q[0])) { solid.push({ x0: s, x1: d0, y0: Y, y1: Y + H, z0: zb, z1: ZP + .2 }); if (!open) solid.push({ x0: d0, x1: d1, y0: Y, y1: Y + H, z0: -46, z1: ZB + .3 }); s = d1; }
+        solid.push({ x0: s, x1: r1, y0: Y, y1: Y + H, z0: zb, z1: ZP + .2 });
       }
     }
     if (lod < 3) street(S, i, lod, trees);
@@ -154,7 +158,7 @@ export async function create(ctx) {
     if (G.tris) meshes.push({ geometry: G.geometry(), material: glass, cast: false });
     if (C.i.length) meshes.push({ geometry: C.geometry(), material: words.material, cast: false, receive: false, order: 2 });
     if (trees.length && lod < 2) { const p = plantAt?.(trees, lod); if (p) for (const m of p.meshes) meshes.push({ ...m, cast: false }); }
-    return { meshes, solid };
+    return { meshes, solid, walk: !lod && i === LUXURY.bayList[2] ? travereWalk : [] };
   }
 
   // doormen at the doors and a few people at the windows, drawn by the crowd's own figures

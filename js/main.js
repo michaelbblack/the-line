@@ -125,7 +125,7 @@ function frame(dt, first) {
   const lum = (sky + sun) * vis + .16 * art + .012, target = .62 / Math.pow(lum, .82);
   expo = first || !expo ? target : expo + (Math.min(target, 9) - expo) * (1 - Math.exp(-dt * 1.6)); ctx.pipeline.exposure = Math.min(expo, 9) * (ctx.exposureBias || 1);
   camera.getWorldDirection(vdir); if (!ctx.skip.shadows) { ctx.shadows.update(camera.position, vdir, first); ctx.chunks.shadowPass(ctx.shadows.lights[0].shadow.needsUpdate); }
-  ctx.ui.update?.(dt); renderer.info.reset(); const back = ctx.chunks.putAway(); ctx.pipeline.render(dt); back();
+  ctx.ui.update?.(dt); renderer.info.reset(); const back = ctx.chunks.putAway(), show = ctx.systems.travere?.hideCity?.(); ctx.pipeline.render(dt); show?.(); back();
 }
 ctx.frame = frame;                                       // lets the test tools step time by hand
 const pace = createPace(ctx); let last = 0;

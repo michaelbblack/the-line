@@ -90,6 +90,11 @@ function vaelis(S, G, st, lod) {
   word(st, c, 4 * ch + .42, 0.51, ZP + .6, [.05, .04, .03]);
 }
 
+/** Where the door and the slot of Travère are (bay-local x of their middles), and the painted rooms in them. */
+export const TRAVERE = {
+  get slot() { const q = MAISONS.at(-1); return q.a + (q.b - q.a) * .36; }, get door() { const q = MAISONS.at(-1); return q.a + (q.b - q.a) * .74; },
+  slotRoom: i => room({ d: 6, a: [4, 1.8], b: [0, 2], back: 3, accent: 0x6b3d1e, wall: 0xe6dccb, lux: 1.25 }, i), doorRoom: i => R.bags(0x6b3d1e, i + 40),
+};
 /** TRAVÈRE: one travertine monolith, leaning back as it rises, hollowed out a metre deep around a single tall slot of glass whose light lies in the hollow. */
 function travere(S, G, st, lod) {
   const { a, b } = st, acc = 0x6b3d1e, us = a + (b - a) * .36, up = a + (b - a) * .74, hw = 1.5, pw = 3.3, ph = 3.5, D = 1.25;
@@ -115,10 +120,11 @@ function travere(S, G, st, lod) {
   }
   S.quad([us - hw, Y + .45, zAt(us - hw, .45)], [us + hw, Y + .45, zAt(us + hw, .45)], [us + hw - .25, Y + .45, ZP + .02], [us - hw + .25, Y + .45, ZP + .02]);   // the sill and the head of the slot
   S.quad([us - hw + .25, Y + 12.8, ZP + .02], [us + hw - .25, Y + 12.8, ZP + .02], [us + hw, Y + 12.8, zAt(us + hw, 12.8)], [us - hw, Y + 12.8, zAt(us - hw, 12.8)]);
-  G.front(us - hw + .25, us + hw - .25, Y + .45, Y + 12.8, ZP + .02, room({ d: 6, a: [4, 1.8], b: [0, 2], back: 3, accent: acc, wall: 0xe6dccb, lux: 1.25 }, st.i));
+  if (lod) G.front(us - hw + .25, us + hw - .25, Y + .45, Y + 12.8, ZP + .02, TRAVERE.slotRoom(st.i));                       // near by, interior-travere.js fills the slot and the door
   S.quad([up - pw, Y + ph, ZP], [up + pw, Y + ph, ZP], [up + pw, Y + ph, zAt(up + pw, ph)], [up - pw, Y + ph, zAt(up - pw, ph)]);
   S.set(0x5b4230, .45, .4, 0, KIND.BRONZE); S.wall(up - pw, up + pw, Y, Y + ph, ZP, [[up - 2.4, up + 2.4, Y - 1, Y + 3.1]]);
-  portal(S, G, st, up - 2.4, up + 2.4, 3.1, 0x4a3524, R.bags(acc, st.i + 40));
+  if (lod) portal(S, G, st, up - 2.4, up + 2.4, 3.1, 0x4a3524, TRAVERE.doorRoom(st.i));
+  else { S.set(0x4a3524, .38, .75, 0, KIND.BRONZE); S.reveal(up - 2.4, up + 2.4, Y, Y + 3.1, ZP, ZD, false); S.set(WARM, .5, 0, 2.4); S.flat(up - 2.15, up + 2.15, ZP - .42, ZP - .3, Y + 3.096, -1); st.doors.push([up - 2.4, up + 2.4]); }
   st.solid.push([a, up - pw, zAt(a, 0)], [up + pw, b, zAt(b, 0)]);
   word(st, a + (b - a) * .56, 6.1, .46, zAt(a + (b - a) * .56, 6.1) + .03, [.42, .31, .2]);
 }

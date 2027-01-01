@@ -8,6 +8,7 @@ export const MODULES = {
   heroPark: () => import('./world/hero-park.js'),
   heroFalls: () => import('./world/hero-falls.js'),
   luxury: () => import('./world/luxury.js'),
+  travere: () => import('./world/interior-travere.js'),
   exterior: () => import('./world/exterior.js'),
   luxury: () => import('./world/luxury.js'),
   school: () => import('./world/school.js'),
