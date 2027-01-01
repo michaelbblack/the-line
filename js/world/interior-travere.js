@@ -14,6 +14,7 @@ import { Glass, Cards } from './luxury-kit.js';
 import { glassMaterial, wordmarks } from './luxury-materials.js';
 import { Y, ZP, ZB, TRAVERE as T } from './luxury-stores.js';
 import { Fine, FIN, roomMaterial, litGeometry, Slider } from './interior-kit.js';
+import { createShopPeople, isOpen, OPENS, SHUTS } from './travere-people.js';
 import { SHOP as m, X0, X1, Z0, Z1, TOP, G, STAIR, LIFT, DOOR, SLOT, OPENINGS, BLOCKS, CABIN, PARAPET as RAILS, steps, parts } from './travere-room.js';
 
 const BX = m.bay * BAY, WARM = 0xffd9a8;
@@ -64,6 +65,8 @@ export function create(ctx) {
   const P = ctx.player, root = new THREE.Group(), far = new THREE.Mesh(painted(), glassMaterial()), ease = u => u * u * (3 - 2 * u); ctx.scene.add(root); root.visible = false; far.frustumCulled = true;
   let room = null, door = null, cab = null, at = 0, trip = null;      // at: height of the lift cabin, 0 ground .. 1 gallery
   const mesh = (g, mt, parent) => { const o = new THREE.Mesh(g, mt); o.castShadow = o.receiveShadow = false; parent.add(o); return o; };
+  const solidAt = (x, y, z, r, h) => { for (const s of SOLID) if (x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r && y + h > s.y0 && y + .45 < s.y1) return true; return false; };
+  const folk = createShopPeople(ctx, (x, y, z, r) => solidAt(x, y + Y, z, r, 1.7)); let lamps = 1, told = false, wasOpen = 0;
   const mt = roomMaterial(U, { box: [X0, X1, 0, TOP, Z0, Z1], eye: [41, 3.4, -49.6] });
   // the room is made in slices of a few milliseconds while the visitor comes nearer
   let making = null, made = null, light = null, asked = false, body = null, seen = null, since = 9;
@@ -74,7 +77,7 @@ export function create(ctx) {
   }
   function build() {
     room = new THREE.Group(); room.position.y = Y; const h = new DataView(light), n = made.p.length / 3, ok = h.getUint32(4, true) === n && h.getUint32(8, true) === made.i.length; if (!ok) console.warn('travere: run tools/bake-room.mjs');
-    body = mesh(litGeometry(made, ok ? { day: new Uint8Array(light, 12, n * 3), lamp: new Uint8Array(light, 12 + n * 3, n * 3) } : null), mt, room); made = light = null;
+    body = mesh(litGeometry(made, ok ? { day: new Uint8Array(light, 12, n * 3), lamp: new Uint8Array(light, 12 + n * 3, n * 3) } : null), mt, room); if (ok) folk.setLight(made.p, made.n, new Uint8Array(light, 12, n * 3), new Uint8Array(light, 12 + n * 3, n * 3)); made = light = null; room.add(folk.group);
     mesh(casing(), mt, room); const gl = mesh(panes(), M.glassRail, room); gl.renderOrder = 4;
     const W = wordmarks([m.name]), C = new Cards(), wh = .78, ww = wh * W.aspect(m.name) / 2; C.front(47.2 - ww, 47.2 + ww, 2.62, 2.62 + wh, Z0 + .065, W.rect(m.name), [.95, .72, .42]); mesh(C.geometry(), W.material, room).renderOrder = 2;
     const w = DOOR.w;
@@ -87,7 +90,7 @@ export function create(ctx) {
   }
   /** The picture that polish and mirrors look into: taken again when the light in the street has changed. */
   function look(dt) {
-    since += dt; const k = U.uNight.value + U.uSkyAmb.value.g * .5 + U.uBounce.value.y; if (seen !== null && (since < 2 || Math.abs(k - seen) < .03 + .04 * Math.abs(seen))) return;
+    since += dt; const k = U.uNight.value + U.uSkyAmb.value.g * .5 + U.uBounce.value.y + lamps * 2; if (seen !== null && (since < 2 || Math.abs(k - seen) < .03 + .04 * Math.abs(seen))) return;
     seen = k; since = 0; mt.userData.capture(ctx.renderer, [body], OPENINGS);
   }
   root.add(far);
@@ -114,7 +117,7 @@ export function create(ctx) {
     return out;
   }
 
-  ctx.chunks.extraSolid.push((X, y, z, r, h) => { const x = X - BX; if (x < 10 || x > 71 || z > -43 || y < Y - 1 || y > Y + 14) return false; for (const s of SOLID) if (x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r && y + h > s.y0 && y + .45 < s.y1) return true; return false; });
+  ctx.chunks.extraSolid.push((X, y, z, r, h) => { const x = X - BX; return x < 10 || x > 71 || z > -43 || y < Y - 1 || y > Y + 14 ? false : solidAt(x, y, z, r, h); });
   // the door stands in the walker's way only while it is shut
   ctx.chunks.extraSolid.push((X, y, z, r, h) => { const x = X - BX; return x > DOOR.x - DOOR.w - r && x < DOOR.x + DOOR.w + r && z > DOOR.z - .1 - r && z < DOOR.z + .05 + r && y + h > Y && y < Y + 3 && (!door || door.open < .55); });
 
@@ -142,7 +145,12 @@ export function create(ctx) {
     const c = ctx.chunks.live.get(m.bay), d = Math.hypot(Math.max(0, BX + X0 - P.X, P.X - BX - X1), P.y - Y, Math.max(0, Math.abs(P.z + 50) - 15));
     root.visible = !!c && c.lod === 0 && Math.abs(P.y - Y) < 130; if (!root.visible) return; root.position.x = ctx.rx(BX);
     if (!room) { if (d < MAKE) make(d < 25 || ctx.shot ? 40 : 5); if (!room) return; } const real = d < (room.visible ? FAR : NEAR); room.visible = real; far.visible = !real; if (!real) return;
-    const dx = P.X - BX - DOOR.x, dz = P.z - DOOR.z; door.update(dt, Math.abs(P.y - Y) < 2 && Math.hypot(dx * .8, dz) < 4.6); cab.position.y = at * G.y; if (d < 30 || seen === null) look(dt);
+    const dx = P.X - BX - DOOR.x, dz = P.z - DOOR.z; const hour = ctx.env.hour, open = isOpen(hour), close = Math.abs(P.y - Y) < 2 && Math.hypot(dx * .8, dz) < 4.6;
+    // after hours the door lets people out, not in
+    door.update(dt, close && (open || P.z < DOOR.z + 1.1 && (P.z < DOOR.z || door.open > .5)) || folk.atDoor()); if (close && !open && P.z > DOOR.z + 1.1 && door.open < .05 && !told) { told = true; ctx.ui.toast?.(`Travère is closed. Open from ${OPENS}:00 to ${SHUTS}:00`); } else if (!close) told = false;
+    if (door.open > .02 && wasOpen <= .02 || door.open < .98 && wasOpen >= .98) ctx.emit('slide', Math.hypot(dx, dz)); wasOpen = door.open;
+    const want = hour >= 9.5 && hour < 22.4 ? 1 : .16; lamps = Math.abs(want - lamps) < .002 ? want : lamps + (want - lamps) * (1 - Math.exp(-dt * 1.2)); mt.uniforms.uLamp.value = lamps; if (d < 45) folk.update(dt, hour, P.X - BX, P.y - Y, P.z, lamps, mt.userData.outdoors()); folk.group.visible = d < 45; cab.position.y = at * G.y; if (d < 30 || seen === null) look(dt);
   }
-  return { update, interactables, hideCity, get door() { return door; }, get room() { return room; }, get inside() { return inside(); } };
+  return { update, interactables, hideCity, get door() { return door; }, get room() { return room; }, /** For the sound: 0 in the street .. 1 well inside, and how many people are about. */
+    get hush() { if (!root.visible || !inside()) return 0; return Math.min(1, .55 + (Z1 - P.z) * .09) * (1 - .3 * (door?.open || 0) * Math.max(0, 1 - Math.hypot(P.X - BX - DOOR.x, P.z - DOOR.z) / 9)); }, folk, get inside() { return inside(); } };
 }

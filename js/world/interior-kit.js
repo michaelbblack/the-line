@@ -64,7 +64,7 @@ export class Fine extends Skin {
 }
 
 const GL = /* glsl */`
-uniform float uNight, uCap; uniform vec3 uSkyAmb; uniform vec4 uBounce; uniform samplerCube tRoom; uniform vec3 uEye, uBoxA, uBoxB;
+uniform float uNight, uCap, uLamp; uniform vec3 uSkyAmb; uniform vec4 uBounce; uniform samplerCube tRoom; uniform vec3 uEye, uBoxA, uBoxB;
 varying vec3 vP, vN, vC, vW, vD, vL; varying vec4 vS;
 float h1(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float ns(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -88,9 +88,9 @@ void main(){
   else if (kind == 9.) { float v = fb(vP * 1.7 + fb(vP * 2.3) * 2.2), vein = 1. - smoothstep(.0, .045, abs(v - .5)), v3 = 1. - smoothstep(0., .02, abs(fb(vP * 3.1 + 9.) - .46)); a *= 1. - .50 * vein * ns(vP * 2.) - .22 * v3; }                                 // marble
   else if (kind == 0.) a *= .97 + .05 * fb(vP * 2.2);
   if (hgt != 0.) { vec3 dx = dFdx(vW), dy = dFdy(vW), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2); n = normalize(abs(det) * n - gr + 1e-12 * n); }
-  vec3 raw = normalize(vN), D = vD * vD * ${BAKE_RANGE.toFixed(1)}, L = vL * vL * ${BAKE_RANGE.toFixed(1)}, l = D * street() * 1.15 + L;
+  vec3 raw = normalize(vN), D = vD * vD * ${BAKE_RANGE.toFixed(1)}, L = vL * vL * ${(BAKE_RANGE).toFixed(1)} * uLamp, l = D * street() * 1.15 + L;
   l *= clamp(1. + .9 * (n.y - raw.y), .3, 1.7);
-  vec3 c = a * l * (1. - metal) + vS.z * vC;
+  vec3 c = a * l * (1. - metal) + vS.z * vC * uLamp;
   if (uCap > .5) { gl_FragColor = vec4(c + a * l * metal * .6, 1.); return; }
   // polish: the cube picture of the room, looked up where the mirrored ray meets the walls
   float nv = clamp(dot(-V, n), 0., 1.), one = 1. - nv, fr = one * one * one * one * one; rough = clamp(rough, .03, 1.);
@@ -104,8 +104,10 @@ void main(){
 /** The one material of a room. box: [x0, x1, y0, y1, z0, z1]; eye: where its cube picture is taken. U: shared uniforms. */
 export function roomMaterial(U, { box, eye }) {
   const target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), blank = new THREE.WebGLCubeRenderTarget(1, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.1, 80, target);
+  // radiance of the street, as street() in the shader has it
+  const street = [0, 0, 0], outdoors = () => { const n = U.uNight.value, a = U.uSkyAmb.value, b = U.uBounce.value, f = (p, q, c, d) => (p * .42 + q * .8 + c) * (1 - n) + d * n; street[0] = f(a.r, b.x, .1, .3); street[1] = f(a.g, b.y, .085, .22); street[2] = f(a.b, b.z, .065, .14); return street; };
   const m = new THREE.ShaderMaterial({
-    uniforms: { uNight: U.uNight, uSkyAmb: U.uSkyAmb, uBounce: U.uBounce, uCap: { value: 0 }, tRoom: { value: target.texture }, uEye: { value: new THREE.Vector3(...eye) }, uBoxA: { value: new THREE.Vector3(box[0], box[2], box[4]) }, uBoxB: { value: new THREE.Vector3(box[1], box[3], box[5]) } },
+    uniforms: { uNight: U.uNight, uSkyAmb: U.uSkyAmb, uBounce: U.uBounce, uCap: { value: 0 }, uLamp: { value: 1 }, tRoom: { value: target.texture }, uEye: { value: new THREE.Vector3(...eye) }, uBoxA: { value: new THREE.Vector3(box[0], box[2], box[4]) }, uBoxB: { value: new THREE.Vector3(box[1], box[3], box[5]) } },
     vertexShader: `attribute vec3 color, aD, aL; attribute vec4 aS; varying vec3 vP, vN, vC, vW, vD, vL; varying vec4 vS;
       void main(){ vP = position; vN = normal; vC = color; vS = aS; vD = aD; vL = aL; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: GL,
@@ -113,13 +115,13 @@ export function roomMaterial(U, { box, eye }) {
   // the room is carried to a scene of its own for the picture, with plain bright panes for the openings
   const stage = new THREE.Scene(), pane = new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide });
   m.userData.capture = (renderer, objects, openings) => {
-    const home = objects.map(o => [o, o.parent, o.position.clone()]), n = U.uNight.value, a = U.uSkyAmb.value, b = U.uBounce.value, mx = (p, q) => p * (1 - n) + q * n; pane.color.setRGB(mx(a.r * .42 + b.x * .8 + .1, .3), mx(a.g * .42 + b.y * .8 + .085, .22), mx(a.b * .42 + b.z * .8 + .065, .14));
+    const home = objects.map(o => [o, o.parent, o.position.clone()]), c = outdoors(); pane.color.setRGB(c[0], c[1], c[2]);
     if (!stage.userData.panes) stage.userData.panes = openings.map(o => { const q = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), pane); q.position.set(o.x, o.y + o.h / 2, o.z); stage.add(q); return q; });
     for (const o of objects) { o.position.set(0, 0, 0); stage.add(o); } const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
     m.uniforms.uCap.value = 1; m.uniforms.tRoom.value = blank.texture; cam.position.set(...eye); cam.update(renderer, stage); m.uniforms.uCap.value = 0; m.uniforms.tRoom.value = target.texture; renderer.shadowMap.autoUpdate = auto;
     for (const [o, p, q] of home) { p.add(o); o.position.copy(q); }
   };
-  return m;
+  m.userData.outdoors = outdoors; return m;
 }
 
 /** Geometry of a Fine with its light. bake: { day, lamp } bytes per vertex, or null for an even light (things that move). */

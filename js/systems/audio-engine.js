@@ -50,9 +50,10 @@ export function createEngine(actx, { seed = 1 } = {}) {
   const master = gain(0), limiter = node('DynamicsCompressor', { threshold: -14, knee: 8, ratio: 12, attack: .004, release: .25 });
   chain(master, limiter, actx.destination);
   const dry = gain(1); dry.connect(master);
-  const canyon = gain(1), cabin = gain(0);                              // reverb sends
+  const canyon = gain(1), cabin = gain(0), hall = gain(0);                              // reverb sends
   chain(canyon, node('Convolver', { buffer: impulse(4.2, .45, .045) }), gain(.34), master);
   chain(cabin, node('Convolver', { buffer: impulse(.35, .8, .003) }), gain(.5), master);
+  chain(hall, node('Convolver', { buffer: impulse(1.7, .5, .018) }), gain(.34), master);      // a large furnished room
   const bus = (send = .3, short = 0) => { const g = gain(0); g.connect(dry); if (send) { const w = gain(send); chain(g, w, canyon); } if (short) { const w = gain(short); chain(g, w, cabin); } return g; };
   const loop = (buf, rateMul = 1) => { const src = node('BufferSource', { buffer: buf, loop: true, playbackRate: rateMul }); src.start(actx.currentTime, rnd() * 3.5); return src; };
   const filt = (type, f, q = .7) => node('BiquadFilter', { type, frequency: f, Q: q });
@@ -77,6 +78,7 @@ export function createEngine(actx, { seed = 1 } = {}) {
   // distant crowd bed under the individual syllables
   const crowd = bus(.6); chain(loop(noise.pink, .7), filt('bandpass', 420, 1.1), gain(.35), crowd);
   const voices = bus(.9), birds = bus(.7), crickets = bus(.25), steps = bus(.22), chimes = bus(.6, .2);
+  for (const b of [voices, steps]) chain(b, gain(.5), hall);
   for (const b of [voices, birds, crickets, steps, chimes]) b.gain.value = 1;
   // lift, shuttle, train
   const lift = bus(0, .5), liftA = osc('sine', 70), liftB = osc('triangle', 141), liftN = filt('bandpass', 500, .6);
@@ -122,6 +124,8 @@ export function createEngine(actx, { seed = 1 } = {}) {
     burst(steps, t, noise.brown, 'lowpass', 260 + rnd() * 90, .7, .2 * k, .006, .07);              // heel
     burst(steps, t + .012, noise.white, 'bandpass', 1900 + rnd() * 900, 1.3, .045 * k, .004, .045);   // grit on stone
   }
+  /** A glass door running on its rail. */
+  function slide(k = 1) { const t = actx.currentTime + .01; burst(chimes, t, noise.pink, 'bandpass', 620, .8, .05 * k, .12, .55); burst(chimes, t + .5, noise.brown, 'lowpass', 210, .8, .09 * k, .01, .12); }
   function chime(kind = 'arrive') {
     const t = actx.currentTime + .02, notes = kind === 'door' ? [659.3, 523.3] : kind === 'depart' ? [523.3, 659.3] : [587.3, 740, 880];
     notes.forEach((f, i) => { tone(chimes, t + i * .22, 'sine', f, f, .075, .02, .9); tone(chimes, t + i * .22, 'sine', f * 2.01, f * 2.01, .014, .02, .5); });
@@ -137,7 +141,7 @@ export function createEngine(actx, { seed = 1 } = {}) {
   function update(st) {
     const now = actx.currentTime;
     if (!live) { live = true; master.gain.setValueAtTime(0, now); master.gain.linearRampToValueAtTime(volume, now + 3); }
-    const closed = st.cabin ? 1 : 0, open = 1 - closed * .9, air = st.tunnel ? 0 : open;
+    const closed = st.cabin ? 1 : 0, indoor = st.indoor || 0, open = (1 - closed * .9) * (1 - .86 * indoor), air = st.tunnel ? 0 : open;
     const w = clamp(st.wind, 0, 40), w1 = smooth(1.5, 30, w), shelter = st.canyon ? .6 : 1;
     set(rush.gain, air * shelter * (.02 + .5 * w1), .25); set(rushF.frequency, 180 + 46 * w, .2);
     set(howl.gain, air * shelter * .9 * smooth(9, 30, w), .3);
@@ -148,9 +152,9 @@ export function createEngine(actx, { seed = 1 } = {}) {
     set(vent.gain, inCity * (.05 + .2 * low) * open + (st.tunnel ? .15 : 0), .8);
     set(stream.gain, air * st.stream * .1, .8); set(streamF.frequency, 1200 + 900 * rnd(), .12);
     set(lap.gain, air * st.marina * .5, 1);
-    const awake = st.hour > 7 && st.hour < 23 ? 1 : .3, crowdAmt = st.people * awake * open * (1 - .7 * smooth(8, 25, w));
+    const awake = st.hour > 7 && st.hour < 23 ? 1 : .3, crowdAmt = st.people * awake * open * (1 - .7 * smooth(8, 25, w)) * (1 - indoor) + .42 * indoor * (st.company || 0);
     set(crowd.gain, crowdAmt * .07, 1);
-    set(canyon.gain, st.canyon ? 1 : st.tunnel ? .6 : .15, .8); set(cabin.gain, closed || st.tunnel ? 1 : 0, .5);
+    set(hall.gain, indoor, .4); set(canyon.gain, st.canyon ? 1 - .92 * indoor : st.tunnel ? .6 : .15, .8); set(cabin.gain, closed || st.tunnel ? 1 : 0, .5);
     if (now >= nextVoice) { if (crowdAmt > .05) speak(now + .05, .05 * crowdAmt); nextVoice = now + .25 + rnd() * 1.1 / Math.max(crowdAmt, .2); }
     if (now >= nextBird) { const b = st.planted * (1 - st.night) * air * (1 - smooth(8, 20, w)); if (b > .05) chirp(now + .05, .02 * b); nextBird = now + .5 + rnd() * 3; }
     if (now >= nextCricket) { const c = (st.roof ? 1 : 0) * st.night * (1 - smooth(6, 14, w)); if (c > .05) cricket(now + .05, .012 * c); nextCricket = now + .25 + rnd() * .5; }
@@ -163,5 +167,5 @@ export function createEngine(actx, { seed = 1 } = {}) {
     set(rumble.gain, tr == null ? 0 : .08 + .4 * Math.sqrt(tk), .5); set(rumbleF.frequency, 70 + 150 * tk, .4);
     set(roar.gain, tk * tk * .3 + tk * .05, .5); set(roarF.frequency, 250 + 900 * tk, .4);
   }
-  return { update, footstep, chime, setVolume, master };
+  return { update, footstep, slide, chime, setVolume, master };
 }

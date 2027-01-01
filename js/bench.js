@@ -54,15 +54,12 @@ export async function run(ctx, only) {
   // Where the time goes: the same view again with one thing changed each time. "cpu" is the part spent before the GPU is asked to finish.
   const P = ctx.pipeline.skip, S = ctx.skip, O = ctx.pipeline.opt, pre0 = O.prepass, main = ctx.pipeline.main, scale = k => { ctx.scale = k; ctx.resize(); }, aa = n => { main.samples = n; main.dispose(); };
   const reps = +(Q.get('reps') ?? 40);
-  // cut-out leaves and figures after every solid surface, so that what the solids hide is rejected before it is shaded
-  const leaves = on => ctx.scene.traverse(o => { const m = o.material; if (!o.isMesh || !m || Array.isArray(m) || !(m.alphaTest > 0) || m.transparent) return; if (on) { o.userData.ro ??= o.renderOrder; o.renderOrder = o.userData.ro + 1; } else if (o.userData.ro !== undefined) { o.renderOrder = o.userData.ro; delete o.userData.ro; } });
   const CASES = [['as shipped'], ['half the pixels', () => scale(.707), () => scale(1)], ['quarter of the pixels', () => scale(.5), () => scale(1)], ['no edge smoothing (MSAA)', () => aa(0), () => aa(ctx.q.msaa || 0)],
     ['no ambient shading', () => { P.ao = 1; }, () => { P.ao = 0; }], ['no light shafts', () => { P.shafts = 1; }, () => { P.shafts = 0; }], ['no bloom', () => { P.bloom = 1; }, () => { P.bloom = 0; }],
     ['finishing passes swapped for a plain copy', () => { P.post = 1; }, () => { P.post = 0; }], ['shadow maps frozen', () => { S.shadows = 1; }, () => { S.shadows = 0; }], ['moving things frozen', () => { S.updates = 1; }, () => { S.updates = 0; }],
     ['empty scene, finishing passes only', () => { ctx.scene.visible = false; }, () => { ctx.scene.visible = true; }], ['empty scene, plain copy only', () => { ctx.scene.visible = false; P.post = 1; }, () => { ctx.scene.visible = true; P.post = 0; }],
     ['everything drawn in flat grey', () => { ctx.scene.overrideMaterial = grey; }, () => { ctx.scene.overrideMaterial = null; }], ['flat grey and a plain copy', () => { ctx.scene.overrideMaterial = grey; P.post = 1; }, () => { ctx.scene.overrideMaterial = null; P.post = 0; }],
-    ['depth not drawn first (as before)', () => { O.prepass = false; }, () => { O.prepass = pre0; }],
-    ['TRY: leaves drawn last, depth not first', () => { O.prepass = false; leaves(true); }, () => { O.prepass = pre0; leaves(false); }], ['TRY: leaves drawn last, depth first', () => { O.prepass = true; leaves(true); }, () => { O.prepass = pre0; leaves(false); }],
+    ['depth not drawn first (as before)', () => { O.prepass = false; }, () => { O.prepass = pre0; }], ['TRY: leaves drawn last, depth first', () => { O.prepass = true; leaves(true); }, () => { O.prepass = pre0; leaves(false); }],
     ['two pictures per reading, halved', () => { twice = true; }, () => { twice = false; }], ['as shipped, again']];
   for (const id of only === 'hold' ? [] : Q.get('split')?.split(',') || ['boulevard', 'floor']) {
     say.textContent = `Taking ${id} apart. Leave this window in front.`; await nap(30);

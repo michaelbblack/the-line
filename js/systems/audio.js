@@ -22,6 +22,8 @@ export function create(ctx) {
   document.addEventListener('visibilitychange', () => { if (actx) document.hidden ? actx.suspend() : actx.resume(); });
   ctx.on('chime', kind => { if (actx?.state === 'running') engine.chime(typeof kind === 'string' ? kind : kind?.kind); });
 
+  ctx.on('slide', d => { if (actx?.state === 'running' && d < 20) engine.slide(1 - d / 20); });
+
   /** Nearest shuttle: the shuttle system may offer nearest(p) -> {d,speed} or a list of {X,y,z,speed}. */
   function shuttle(p) {
     const sys = ctx.systems.shuttles, out = state.shuttle; out.near = 0; out.speed = 0;
@@ -66,6 +68,7 @@ export function create(ctx) {
     state.people = canyon ? (p.y % 100 < 20 ? 1 : .35) : roof ? .3 : state.tunnel && !train ? .5 : 0;
     state.liftSpeed = inLift ? vspeed : 0;
     state.train = train ? speed : null;
+    const shop = ctx.systems.travere; state.indoor = shop?.hush || 0; state.company = state.indoor ? Math.min(1, (shop.folk?.people.length || 0) / 16) : 0;
     state.cabin = train || p.mode === 'ride';
     shuttle(p);
     engine.update(state);
