@@ -14,6 +14,7 @@
 //   z -43.6                                   ---------- door to the landing at x -11
 import { Fine, FIN } from './interior-kit.js';
 import * as H from './home-goods.js';
+import * as A from './home-art.js';
 import { branches, books } from './travere-goods.js';
 
 export const BAY_I = 12, FLOOR_Y = 221.1;
@@ -136,24 +137,32 @@ export function* parts() {
   // the wall of shelves, with a desk-high cupboard below
   { const z0 = -34.6, z1 = -30.1, d = .34, x = XL; H.wood(S, 0x8a6444); cell(.45, () => { S.box(x, x + d + .03, .06, .62, z0, z1, 'fbrt'); for (let i = 0; i <= 4; i++) { const z = z0 + (z1 - z0) * i / 4; S.box(x, x + d, .62, 2.6, z - .014, z + .014, 'fbr'); } for (const y of [1.06, 1.5, 1.94, 2.38, 2.6]) S.box(x, x + d, y - .014, y + .014, z0, z1, 'fbrtu'); }); S.set(0x5b4331, .7); cell(.5, () => S.side(x + .006, .62, 2.6, z0, z1, 1)); S.set(0x2a241f, .7); for (let i = 1; i < 4; i++) { const z = z0 + (z1 - z0) * i / 4; S.box(x + d + .03, x + d + .0315, .08, .6, z - .004, z + .004, 'r'); }
     glow(2.4); cell(1, () => { for (const y of [1.06, 1.5, 1.94, 2.38]) S.box(x + .012, x + .02, y - .03, y - .016, z0 + .02, z1 - .02, 'ru'); }); for (const y of [1.02, 1.46, 1.9, 2.34]) for (let i = 0; i < 4; i++) point([x + .06, y, z0 + (z1 - z0) * (i + .5) / 4], .05, [.5, -.85, 0], 1, .03);
-    for (let i = 0; i < 4; i++) for (const [j, y] of [.62, 1.074, 1.514, 1.954].entries()) { yield; const zc = z0 + (z1 - z0) * (i + .5) / 4, k = (i * 3 + j * 5) % 7; S.at(x + .17, y, zc, Math.PI / 2, 1, () => { if (k < 3) { S.at(-.14, 0, 0, 0, 1, () => H.bookRow(S, .7, .3, rnd)); S.at(.38, 0, 0, 0, 1, () => H.jar(S, .07, .2, [0xa9583a, 0xd9cdb6, 0x56635a][k])); } else if (k === 3) S.at(0, 0, 0, .1, 1, () => { H.jar(S, .1, .3, 0xbfa98a); S.at(.3, 0, .02, 0, 1, () => H.bowl(S, .12, .06, 0x54493f)); }); else if (k === 4) { S.at(.16, 0, 0, 0, 1, () => H.bookRow(S, .6, .28, rnd)); S.at(-.32, 0, 0, .2, 1, () => books(S, j)); } else if (k === 5) S.at(0, 0, -.05, 0, 1, () => H.picture(S, .34, .28, [0xc9a06a, 0x6d7f74, 0x9a4f34])); else { S.at(-.3, 0, 0, 0, 1, () => H.jar(S, .06, .14, 0x33291f)); S.at(.05, 0, 0, .3, 1, () => books(S, 1)); S.at(.34, 0, 0, 0, 1, () => H.jar(S, .08, .26, 0x8f9c8c)); } }); } }
+    // sixteen compartments, no two alike: books in most, and between them what these people brought home
+    const put = (x, yaw, fn) => S.at(x, 0, 0, yaw, 1, fn), pot = (x, n, c) => put(x, 0, () => A.POTS[n](S, c)), kept = (x, yaw, what) => put(x, yaw, () => A.KEPT[what](S)), row = (x, w, h) => put(x, 0, () => H.bookRow(S, w, h, rnd)), pile = (x, n) => put(x, .25, () => books(S, n)), pic = (x, w, h, d, f) => S.at(x, .02, -.05, 0, 1, () => A.picture(S, w, h, d, f));
+    const SHELF = [
+      () => { row(-.1, .74, .3); pot(.4, 2, 0xa9583a); }, () => { kept(-.3, .3, 'records'); kept(.25, -.3, 'camera'); }, () => { row(-.22, .5, .29); kept(.28, .2, 'globe'); }, () => { pot(0, 0, 0xbfa98a); pot(.24, 1, 0x3f5a5c); },
+      () => { pic(-.2, .26, .34, 'family', 0xe9e2d4); kept(.25, -.4, 'camel'); }, () => { row(.12, .68, .31); pile(-.36, 2); }, () => { kept(-.3, .2, 'shell'); pile(.1, 1); S.at(.1, .09, 0, 0, 1, () => A.KEPT.stones(S)); }, () => { row(-.05, .86, .3); },
+      () => { row(.05, .8, .28); }, () => { pot(-.3, 3, 0x56635a); pic(.16, .4, .28, 'night', 0x24211f); }, () => { row(-.26, .44, .3); pot(.2, 4, 0xd9cdb6); pot(.38, 5, 0x8c4a3a); }, () => { kept(-.2, 0, 'clock'); pile(.25, 3); },
+      () => { kept(-.28, -.15, 'oud'); row(.2, .5, .27); }, () => { row(0, .9, .31); }, () => { put(-.15, 0, () => H.bowl(S, .15, .07, 0x54493f)); pot(.28, 2, 0x8f9c8c); }, () => { row(-.2, .55, .3); pic(.3, .22, .28, 'palm'); },
+    ];
+    for (let i = 0; i < 4; i++) for (const [j, y] of [.62, 1.074, 1.514, 1.954].entries()) { yield; S.at(x + .17, y, z0 + (z1 - z0) * (i + .5) / 4, Math.PI / 2, 1, SHELF[i * 4 + j]); } }
   yield;
   for (const [x, z] of [[-20.6, -31.4], [-18.2, -31.4], [-15.5, -31.6], [-15.5, -33.6], [-15.5, -36.3], [-13.1, -31.2], [-20.6, -33.6]]) down(x, z, .3);
   /* ---------- bedroom ---------- */
   S.set(0xb8a58c, 1, 0, 0, FIN.RUG); cell(.3, () => S.box(-29.5, -26.9, .002, .014, -33.6, -30.9, 'fblrt'));
   S.at(-28.85, .0, -33.5, 0, 1, () => H.bed(S, 1.7, 0xe3d9c9, 0x9a5b42)); yield;
   for (const x of [-30.03, -27.68]) { S.at(x, 0, -34.33, 0, 1, () => { H.wood(S, H.WALNUT); S.at(0, .2, 0, 0, 1, () => S.soft(.42, .26, .4, .012, 1, null, 'xXYzZ')); S.flat(-.2, .2, -.19, .19, .2, -1); S.at(0, .46, 0, 0, 1, () => H.tableLamp(S)); }); point([x, .76, -34.33], .2); }
-  H.wood(S, 0x9b7552); cell(.5, () => S.box(X0, X0 + .58, .04, 2.55, -32.45, -29.98, 'fbrt')); S.set(0x2a241f, .7); for (const z of [-31.83, -31.2, -30.6]) S.box(X0 + .58, X0 + .5815, .05, 2.54, z - .004, z + .004, 'r'); S.at(-28.85, 1.5, CZ1 + T / 2, 0, 1, () => H.picture(S, 1.3, .8, [0xd2a679, 0xa35f43, 0x5f6e66])); down(-28.2, -31, .22);
+  H.wood(S, 0x9b7552); cell(.5, () => S.box(X0, X0 + .58, .04, 2.55, -32.45, -29.98, 'fbrt')); S.set(0x2a241f, .7); for (const z of [-31.83, -31.2, -30.6]) S.box(X0 + .58, X0 + .5815, .05, 2.54, z - .004, z + .004, 'r'); S.at(-28.85, 1.5, CZ1 + T / 2, 0, 1, () => A.picture(S, 1.3, .8, 'arches')); down(-28.2, -31, .22);
   yield;
   /* ---------- child's room ---------- */
   S.set(0xd3b48a, 1, 0, 0, FIN.RUG); cell(.25, () => S.at(-24.0, .002, -32.6, 0, 1, () => S.turn([[.85, 0], [.85, .012], [.5, .013], [0, .013]], 40)));
   S.at(-25.55, 0, -31.5, Math.PI, 1, () => H.bed(S, .92, 0xdfe3d6, 0xd09a3f, 2)); yield;
   S.at(-22.74, 0, -31.6, -Math.PI / 2, 1, () => { H.wood(S, H.OAK); S.at(0, .71, 0, 0, 1, () => S.soft(1.5, .03, .58, .01, 1)); S.flat(-.74, .74, -.28, .28, .7105, -1); legs4(S, 1.36, .46, .71); S.at(-.5, .74, .0, .2, 1, () => books(S, 0)); S.at(.5, .74, -.12, 0, 1, () => H.tableLamp(S)); H.paint(S, 0xf2eee4); S.at(0, .741, .06, .12, 1, () => S.flat(-.15, .15, -.1, .1, 0, 1)); }); point([-22.86, 1.04, -31.1], .16); S.at(-23.35, 0, -31.6, Math.PI / 2, 1, () => H.chair(S, 0xd09a3f));
   S.at(XL - T - .17, 0, -33.55, -Math.PI / 2, 1, () => { H.wood(S, H.OAK); cell(.5, () => { for (const y of [.02, .4, .78, 1.16]) S.box(-.75, .75, y, y + .025, -.16, .16, 'fblrtu'); for (const x of [-.75, 0, .73]) S.box(x, x + .022, 0, 1.18, -.16, .16, 'flr'); }); S.at(-.4, .425, 0, 0, 1, () => H.bookRow(S, .6, .24, rnd)); S.at(.36, .805, 0, 0, 1, () => H.bookRow(S, .55, .25, rnd)); [[-.55, 1.185, 0xd0573a], [-.4, 1.185, 0x3d6f86], [-.47, 1.285, 0xd9a93a], [.5, .045, 0x6d8f5a], [.35, .045, 0xd0573a]].forEach(([x, y, c], i) => { S.set(c, .6); S.at(x, y, .02, i * .7, 1, () => S.soft(.1, .1, .1, .008, 1)); }); });
-  S.at(-24.0, 1.3, CZ1 + T / 2, 0, 1, () => H.picture(S, .6, .8, [0xe0b04a, 0x4f8296, 0xd0573a])); down(-24.1, -32.2, .24);
+  S.at(-24.0, 1.3, CZ1 + T / 2, 0, 1, () => A.picture(S, .6, .8, 'grid', 0x24211f)); down(-24.1, -32.2, .24);
   yield;
   /* ---------- corridor and bath ---------- */
-  for (const x of [-28.6, -25.2]) down(x, (CZ0 + CZ1) / 2, .3); S.at(-26, 1.25, CZ0 + T / 2, 0, 1, () => H.picture(S, .9, .7, [0x6d7f74, 0xd8b98a, 0x8d4b34]));
+  for (const x of [-28.6, -25.2]) down(x, (CZ0 + CZ1) / 2, .3); S.at(-26, 1.25, CZ0 + T / 2, 0, 1, () => A.picture(S, .9, .7, 'sea', 0xe9e2d4));
   S.at(-29.83, 0, -37.38, 0, 1, () => { S.set(0xe8e3da, .2); S.soft(.78, .58, 1.7, .09, 4, null, 'xXzZ'); S.grid(30, 8, (u, v) => { const a = -u * 6.28318, e = [[.39, .86, .56], [.35, .81, .585], [.33, .79, .575], [.31, .76, .45], [.29, .74, .3], [.26, .7, .2], [.2, .6, .17], [.1, .3, .16], [0, 0, .16]][v * 8 | 0], q = .32, c = Math.cos(a), s = Math.sin(a), r = (x, p) => Math.sign(x) * Math.abs(x) ** p; return [[r(c, .45) * e[0], e[2], r(s, .32) * e[1]], v > .2 && v < .7 ? [-c, .4, -s] : [0, 1, 0]]; void q; }); H.metal(S, 0xa88f6e); S.bar([[-.34, .58, .0], [-.34, .8, 0], [-.2, .84, 0], [-.14, .8, 0]], .012, 7); });
   S.at(-27.1, 0, ZB + .26, 0, 1, () => { H.wood(S, 0x8a6444); cell(.4, () => S.box(-.75, .75, .32, .78, -.26, .24, 'flru')); H.stone(S, 0xe2dbd0); S.at(0, .78, 0, 0, 1, () => S.soft(1.52, .05, .52, .01, 1)); S.at(0, .83, .02, 0, 1, () => { S.set(0xefebe2, .2); S.turn([[.12, 0], [.19, .03], [.21, .11], [.2, .112], [.17, .04], [.05, .02], [0, .02]], 30); }); H.metal(S, 0xa88f6e); S.bar([[0, .83, -.2], [0, 1.06, -.2], [0, 1.09, -.17], [0, 1.08, -.06]], .011, 7); S.at(.5, .83, 0, 0, 1, () => H.jar(S, .05, .16, 0x8a5a3c)); }); glow(3); cell(.6, () => S.box(-27.75, -26.45, 2.06, 2.09, ZB, ZB + .05, 'fu')); for (const x of [-27.5, -27.1, -26.7]) point([x, 2.05, ZB + .1], .15, [0, -.6, .8], 1);
   S.at(-28.75, 0, ZB + .33, 0, 1, () => { S.set(0xe8e3da, .2); S.soft(.36, .4, .54, .1, 4); S.at(0, .4, 0, 0, 1, () => S.soft(.37, .03, .52, .012, 2)); }); S.set(0xb7a793, .9, 0, 0, FIN.CLOTH); S.box(-28.6, -27.6, .004, .016, -37.5, -36.9, 'fblrt'); down(-28.3, -37.3, .36); down(-29.7, -37.3, .25);
@@ -162,7 +171,7 @@ export function* parts() {
   H.wood(S, 0x8a6444); cell(.45, () => S.box(EX, EX + .6, .04, 2.7, -42.9, -39.9, 'fbrt')); S.set(0x2a241f, .7); for (let z = -42.3; z < -40; z += .6) S.box(EX + .6, EX + .6015, .05, 2.69, z - .004, z + .004, 'r');
   S.at(-11.5, 0, -39.75, -Math.PI / 2, 1, () => { H.wood(S, H.WALNUT); S.at(0, .40, 0, 0, 1, () => S.soft(1.5, .05, .4, .015, 1)); S.flat(-.74, .74, -.19, .19, .4, -1); for (const e of [-1, 1]) S.box(e * .6 - .02, e * .6 + .02, 0, .4, -.17, .17, 'fblr'); S.at(.35, .45, 0, .2, .9, () => H.cushion(S, 0x5d6a58)); H.wood(S, H.WALNUT); S.box(-.75, .75, 1.62, 1.72, -.215, -.19, 'flrtu'); H.metal(S); for (let i = -3; i <= 3; i++) S.bar([[i * .2, 1.67, -.19], [i * .2, 1.66, -.12], [i * .2, 1.7, -.1]], .008, 6); });
   for (const [k, c] of [[-.4, 0x5c4636], [0, 0xb9a27f]]) { S.at(-11.5 + .1, .72, -39.75 + k, 0, 1, () => { H.cloth(S, c); S.sheet(16, 10, (u, v) => { const a = (u - .5) * 3.1, w = .09 + .06 * (1 - v) + .02 * Math.sin(u * 30) * (1 - v); return [-Math.cos(a) * w * .8, v * .95, Math.sin(a) * (w + .05 * (1 - Math.abs(v - .75)))]; }, true); }); }
-  S.at(-13.1, 1.15, ZE, 0, 1, () => H.picture(S, 1.5, 1.05, [0xd8b98a, 0x6d7f74, 0xa0482c])); spot([-13.1, 2.85, -42.5], [-13.1, 1.6, ZE], .6, 7); S.set(0x8f7a63, 1, 0, 0, FIN.RUG); cell(.3, () => S.box(-13.4, -11.5, .006, .018, -42.5, -41.1, 'fblrt')); for (const z of [-42.3, -40.3]) spot([-12.8, TOP - .23, z], [-12.8, 0, z], .34, 5);
+  S.at(-13.1, 1.15, ZE, 0, 1, () => A.picture(S, 1.5, 1.05, 'weave')); spot([-13.1, 2.85, -42.5], [-13.1, 1.6, ZE], .6, 7); S.set(0x8f7a63, 1, 0, 0, FIN.RUG); cell(.3, () => S.box(-13.4, -11.5, .006, .018, -42.5, -41.1, 'fblrt')); for (const z of [-42.3, -40.3]) spot([-12.8, TOP - .23, z], [-12.8, 0, z], .34, 5);
   yield; S.at(-14.55, 0, -39.25, 0, 1, () => branches(S, 2.1, rnd));
   return { S, lights };
 }

@@ -83,8 +83,8 @@ export function createClearing(ctx, zones) {
     out = n ? new THREE.InstancedBufferAttribute(a, 16) : im; fewer.set(im, out); stats.plants = (stats.plants || 0) + n; return out;
   }
   // the fine plants near the visitor are laid out elsewhere (greenery-near.js), which asks here
-  const before = ctx.noTrees;      // more than one place may ask for this
-  ctx.noTrees = (i, t, tall) => before?.(i, t, tall) || zones.some(z => z.vines && z.bays.includes(i) && t.p.startsWith('vine') && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1) || tall && zones.some(z => z.mod === 'greenery' && !z.vines && z.bays.includes(i) && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1);
+  const vines = zones.filter(z => z.vines), green = zones.filter(z => z.mod === 'greenery' && !z.vines), before = ctx.noTrees;      // more than one place may ask for this
+  ctx.noTrees = (i, t, tall) => before?.(i, t, tall) || vines.some(z => z.bays.includes(i) && t.p.startsWith('vine') && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1) || tall && green.some(z => z.bays.includes(i) && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1);
 
   function clear(c) {
     for (const o of c.group.children) {

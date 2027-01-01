@@ -124,7 +124,7 @@ const named = [
     'The luxury shopping street: ten maisons, each behind a facade of its own design, along 420 m of boulevard 200 m up on the north side, one shuttle stop inland from the harbour.',
     'luxury', at(LUXURY.x0 + 67, LUXURY.y, -36.5, -15, 7)),                    // the view world/luxury.js gives the Places menu
   D('parade', 'Anwar Parade', 'commercial quarter', span(20, 22), 3, 0,
-    'Three blocks of boulevard given over to shops: screens, slogans, glossy sculpture and people filming themselves with it. Smaller doses of the same turn up all along the city.', 'parade', at(2812, 300, -36.7, -9, 7)),      // world/strip.js
+    'Three blocks of boulevard given over to shops: screens, slogans, creators selling their own brands, shops to walk into behind every lit sign, and at the east end Maxland, the theme park of a creator. Smaller doses of the same turn up all along the city.', 'parade', at(2812, 300, -36.7, -9, 7)),      // world/strip.js
   D('garden', 'The Basins', 'garden', span(24, 26), null, 0,
     'Round hanging gardens on six tall stems, with pools, curved bridges and stepped water, from the forest to the roof.', 'garden', at(3512, 400, -31, 26, 7)),
   D('park', 'The Shore', 'park', span(34, 36), 3, 1,

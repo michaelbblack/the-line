@@ -556,8 +556,8 @@ export async function create(ctx) {
    * clothes, so that one party never opens more than two batches at a level; they are taken from the characters light
    * enough for two to fit the allowance in full detail (a face a metre away needs it).
    */
-  const GUEST_TRIS = 15000, GUEST_NEW = 2;
-  const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= GUEST_TRIS / 2); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
+  const GUEST_TRIS = 26000, GUEST_NEW = 5;
+  const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= 7500); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
   let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
   function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1, pose = null) {      // walked: metres gone so far, for somebody on the move. pose 'selfie' or 'film': holds up a telephone; returns where it is
     const N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);

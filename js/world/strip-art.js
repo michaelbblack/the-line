@@ -59,8 +59,25 @@ function ring(S, x, y, z, lod) {
   S.set(0x0d0d10, .4, .2); S.box(x - 1.7, x + 1.7, y, y + .2, z - .9, z + .9, 'fblrt'); const n = lod ? 18 : 44, k = lod ? 4 : 8, R = 1.75, cy = y + 2.02;
   for (let i = 0; i < n; i++) { const a = i / n * 6.2831853, b = (i + 1) / n * 6.2831853, t = Math.abs(i / n * 2 - 1); S.set(t < .33 ? 0x3fd8ff : t < .66 ? 0xff3fb4 : 0x8a4bff, .4, 0, 2.6); limb(S, [[x + Math.cos(a) * R, cy + Math.sin(a) * R, z, .11], [x + Math.cos(b) * R, cy + Math.sin(b) * R, z, .11]], k); }
 }
+/** A palm tree that somebody blew up. */
+function palm(S, x, y, z, lod) {
+  plinth(S, x, y, z, 1.5, 1.5); const n = lod ? 8 : 16, k = lod ? 5 : 9, Y = y + .45; for (let i = 0; i < 6; i++) { gloss(S, i & 1 ? 0xffb35c : 0xff8a3c); ball(S, [x + .05 * Math.sin(i), Y + .35 + i * .6, z], [.46 - i * .03, .36, .46 - i * .03], n); }
+  for (let i = 0; i < 7; i++) { const a = i * .8976 + .3, c = Math.cos(a), s = Math.sin(a); gloss(S, i & 1 ? 0x1fc77d : 0x12a566); limb(S, curve([[x, Y + 3.9, z, .2], [x + c * .8, Y + 4.55, z + s * .8, .27], [x + c * 1.5, Y + 4.25, z + s * 1.5, .22], [x + c * 1.85, Y + 3.5, z + s * 1.85, .07]], lod ? 2 : 4), k); }
+  gloss(S, 0xe0264f); for (let i = 0; i < 5; i++) ball(S, [x + Math.cos(i * 1.257) * .42, Y + 3.62, z + Math.sin(i * 1.257) * .42], [.17, .25, .17], lod ? 6 : 12);
+}
+/** A cheerful cloud raining coins. */
+function cloud(S, x, y, z, lod) {
+  plinth(S, x, y, z, 1.7, 1.1); const n = lod ? 8 : 18, Y = y + .45, B = (dx, dy, dz, r, m = n) => ball(S, [x + dx, Y + dy, z + dz], r, m); gloss(S, 0xbfe4ff); B(0, 3.5, 0, [1.0, .85, .7]); B(-.95, 3.25, 0, [.7, .58, .55]); B(.95, 3.3, 0, [.75, .62, .55]); B(.35, 4.05, -.05, [.66, .55, .5]); B(-.4, 3.95, 0, [.55, .45, .45]);
+  S.set(0x0a0a0e, .2); for (const e of [-1, 1]) B(e * .32, 3.62, .62, [.09, .15, .07], lod ? 6 : 10); S.set(0xff5f95, .3); for (const e of [-1, 1]) B(e * .62, 3.36, .56, [.14, .09, .06], lod ? 6 : 10); S.set(0x0a0a0e, .2); limb(S, Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1.15 + .7 * i / 8); return [x + Math.cos(a) * .2, Y + 3.42 + Math.sin(a) * .16, z + .7, .03]; }), 5);
+  for (let i = 0; i < 9; i++) { const u = -1.2 + i * .3, h = .35 + i * 1.7 % 2.1; S.set(0xd8d8de, .3, .8); S.tube(x + u, z + .1 * Math.sin(i * 3), Y, Y + 2.9, .012, .012, 4); S.set(0xe6b24c, .28, 1, .15, KIND.GOLD); const q = [x + u, Y + h, z + .1 * Math.sin(i * 3)]; ball(S, q, [.2, .2, .045], lod ? 8 : 16); ball(S, [q[0], q[1], q[2]], [.14, .14, .065], lod ? 6 : 12); }
+}
+/** A hand, a telephone, and nobody else. */
+function hand(S, x, y, z, lod) {
+  plinth(S, x, y, z, 1.4, 1.1); const k = lod ? 6 : 12, Y = y + .45; gloss(S, 0x8a5bff); limb(S, [[x + .1, Y, z, .62], [x + .1, Y + .8, z, .5], [x + .05, Y + 1.5, z, .62], [x, Y + 2.1, z, .68], [x, Y + 2.5, z, .5]], k); for (let i = 0; i < 4; i++) { const h = Y + 1.75 + i * .42; limb(S, curve([[x + .5, h - .1, z - .1, .22], [x + .98, h, z + .15, .21], [x + 1.0, h + .05, z + .5, .2], [x + .74, h + .05, z + .68, .17]], lod ? 2 : 4), k); } limb(S, curve([[x - .5, Y + 1.5, z, .28], [x - .98, Y + 2.1, z + .2, .24], [x - .92, Y + 2.75, z + .45, .22], [x - .6, Y + 3.1, z + .6, .17]], lod ? 2 : 4), k);
+  S.set(0x0a0a0e, .2, .3); S.box(x - .82, x + .82, Y + 1.45, Y + 4.6, z + .3, z + .48, 'fblrt'); S.set(0xff5fa2, .2, 0, 1.3); S.front(x - .75, x + .75, Y + 1.55, Y + 4.5, z + .485); S.set(0xffffff, .2, 0, 2); const H = [[0, -.42], [.5, .08], [.48, .34], [.25, .46], [0, .26], [-.25, .46], [-.48, .34], [-.5, .08]]; for (let i = 0; i < 8; i++) { const a = H[i], b = H[(i + 1) % 8]; S.tri([x, Y + 3.15, z + .49], [x + a[0], Y + 3.1 + a[1], z + .49], [x + b[0], Y + 3.1 + b[1], z + .49], [0, 0, 1]); }
+}
 /** Two painted wings on a wall, for standing between. */
-function wings(S, B, x, y, z) { S.set(0xf4f0ec, .7); S.box(x - 3.2, x + 3.2, y, y + 3.5, z - .7, z - .4, 'blrtf'); B.front(x - 3, x + 3, y + .25, y + 3.25, z - .385, 3, 0); S.set(0xff4fa8, .5, 0, 2.2); S.box(x - 3.2, x + 3.2, y + 3.5, y + 3.56, z - .7, z - .4, 'fblrt'); }
+function wings(S, B, x, y, z, print = 0) { S.set(0xf4f0ec, .7); S.box(x - 3.2, x + 3.2, y, y + 3.5, z - .7, z - .4, 'blrtf'); B.front(x - 3, x + 3, y + .25, y + 3.25, z - .385, 3, print); S.set(0xff4fa8, .5, 0, 2.2); S.box(x - 3.2, x + 3.2, y + 3.5, y + 3.56, z - .7, z - .4, 'fblrt'); }
 /** A printed fence round nothing in particular. */
 function hoarding(S, B, x, y, z, seed) { S.set(0x1e1a5e, .7); S.box(x - 5.6, x + 5.6, y, y + 2.85, z - 1.3, z + .5, 'blrtf'); B.front(x - 5.5, x - .05, y + .07, y + 2.79, z + .515, 3, 2); B.front(x + .05, x + 5.5, y + .07, y + 2.79, z + .515, 3, seed % 2 ? 1 : 3); }
 /** Posts and ropes for people who like to wait. */
@@ -76,10 +93,10 @@ export function ringLight(S, x, y, z) {
   S.set(0x08080a, .2); S.box(x - .038, x + .038, y + 1.54, y + 1.70, z - .006, z + .006, 'fblrt');
 }
 /** Half width and half depth of what is solid, for the walker. */
-export const SIZE = { camel: [2, 1.1], falcon: [1.7, 1.3], dallah: [1.95, 1.25], ring: [1.7, .9], wings: [3.2, .75], hoarding: [5.6, 1.3], queue: [0, 0] };
+export const SIZE = { camel: [2, 1.1], falcon: [1.7, 1.3], dallah: [1.95, 1.25], ring: [1.7, .9], wings: [3.2, .75], hoarding: [5.6, 1.3], queue: [0, 0], palm: [1.5, 1.5], cloud: [1.7, 1.1], hand: [1.4, 1.1], mural: [3.2, .75] };
 export const ART_Z = -41.5;
 export function art(S, B, what, x, y, lod, seed) {
   const z = ART_Z;
   if (what === 'camel') camel(S, x, y, z, lod, [0xff2f86, 0x2f7bff, 0xffc81e][seed % 3]); else if (what === 'falcon') falcon(S, x, y, z, lod); else if (what === 'dallah') dallah(S, x, y, z, lod);
-  else if (what === 'ring') ring(S, x, y, z, lod); else if (what === 'wings') wings(S, B, x, y, z); else if (what === 'hoarding') hoarding(S, B, x, y, z, seed); else if (what === 'queue') queue(S, x, y, z, lod);
+  else if (what === 'ring') ring(S, x, y, z, lod); else if (what === 'wings' || what === 'mural') wings(S, B, x, y, z, what === 'mural' ? 3 : 0); else if (what === 'palm') palm(S, x, y, z, lod); else if (what === 'cloud') cloud(S, x, y, z, lod); else if (what === 'hand') hand(S, x, y, z, lod); else if (what === 'hoarding') hoarding(S, B, x, y, z, seed); else if (what === 'queue') queue(S, x, y, z, lod);
 }

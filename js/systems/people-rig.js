@@ -57,6 +57,8 @@ function skinned(mat, key, uniforms, lit) {
     vertex: (lit ? '' : 'lnSkin();') + POSITION,
     fPars: 'varying float vFade; varying vec3 vTint;',
     color: 'diffuseColor.rgb = min(diffuseColor.rgb * vTint, max(diffuseColor.rgb, vec3(.78)));' + DITHER,
+    // the lamps of the shops behind the boulevards (world/shop-rooms.js), and after dark the glow of the street
+    emissive: `{ float az = abs(vWP.z), shop = smoothstep(44.1, 44.8, az) * (1. - smoothstep(55.2, 56., az)) * step(mod(vWP.y + .3, 100.), 4.6), up = inverseTransformDirection(normal, viewMatrix).y; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .85) * (shop * (.52 + .22 * up) + .13 * uNight * lnInside(vWP) * (.8 + .3 * up)); }`,
   });
   if (lit) {
     const base = mat.onBeforeCompile;

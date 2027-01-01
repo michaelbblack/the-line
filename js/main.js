@@ -64,7 +64,7 @@ async function boot() {
   let done = 0; ctx.ui.progress(.05, 'Loading');
   const mods = await Promise.all(names.map(async n => { try { const m = await MODULES[n](); ctx.ui.progress(.05 + .45 * ++done / names.length, 'Loading'); return [n, m]; } catch (e) { problems.push(n + ': ' + e.message); console.error(n, e); } }));
   mark('modules fetched');
-  for (const nm of mods) if (nm) { const [n, m] = nm; try { const had = new Set(scene.children), s = await m.create(ctx) || {}; for (const o of scene.children) if (!had.has(o)) o.userData.mod ??= n; ctx.systems[n] = s; joinViews(m.views); if (s.buildVariant || s.buildBay) { s.name ??= n; ctx.chunks.builders.push(s); } if (s.update) updaters.push([n, s]); } catch (e) { problems.push(n + ': ' + e.message); console.error(n, e); } }
+  for (const nm of mods) if (nm) { const [n, m] = nm; try { const had = new Set(scene.children), s = await m.create(ctx) || {}; for (const o of scene.children) if (!had.has(o)) o.userData.mod ??= n; ctx.systems[n] = s; joinViews(m.views); if (s.buildVariant || s.buildBay) { s.name ??= n; ctx.chunks.builders.push(s, ...(s.parts || [])); } if (s.update) updaters.push([n, s]); } catch (e) { problems.push(n + ': ' + e.message); console.error(n, e); } }
   mark('modules made'); await idle(); mark('textures in');
   ctx.setHour(parseFloat(Q.get('t') ?? '15.6'));
   const at = Q.get('at') && PLACES.find(a => a.id === Q.get('at'));
