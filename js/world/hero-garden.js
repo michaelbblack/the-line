@@ -52,7 +52,7 @@ const joined = g => { let n = 0, m = 0; for (const c of g) { n += c.attributes.p
 /** a small standing or walking figure for the middle distance: about 150 triangles, or 50 when `plain` */
 function figure(plain) {
   const g = [], part = (r0, r1, h, x, y, z, sx = 1, sz = 1, rx = 0) => { const c = new THREE.CylinderGeometry(r1, r0, h, plain ? 3 : 5, 1, plain); c.scale(sx, 1, sz); c.rotateX(rx); c.translate(x, y, z); g.push(c); };
-  part(.055, .085, .84, -.09, .42, .10, 1, 1, -.22); part(.055, .085, .84, .09, .42, -.10, 1, 1, .22); part(.15, .20, .62, 0, 1.13, 0, 1, .62); if (!plain) { part(.035, .05, .58, -.25, 1.14, -.05, 1, 1, .15); part(.035, .05, .58, .25, 1.14, .05, 1, 1, -.15); }
+  part(.055, .085, .84, -.09, .42, .015, 1, 1, -.03); part(.055, .085, .84, .09, .42, -.015, 1, 1, .03); /* standing, feet together: these never move, so none is posed in mid-stride */ part(.15, .20, .62, 0, 1.13, 0, 1, .62); if (!plain) { part(.035, .05, .58, -.25, 1.14, -.05, 1, 1, .15); part(.035, .05, .58, .25, 1.14, .05, 1, 1, -.15); }
   const h = new THREE.SphereGeometry(.105, plain ? 4 : 6, plain ? 3 : 4); h.scale(.9, 1.15, 1); h.translate(0, 1.62, 0); g.push(h); return joined(g);
 }
 const WEAR = [[.62, .28, .07], [.50, .48, .44], [.10, .12, .17], [.30, .07, .06], [.55, .52, .47], [.08, .08, .08], [.16, .23, .24], [.42, .33, .20], [.60, .58, .55]];

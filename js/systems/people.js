@@ -308,12 +308,14 @@ export async function create(ctx) {
   /**
    * { X0, X1, z0, z1, y, count }: a flat floor (platform, hall, quay). With lane(X), a strip that bends: z0 and z1 are then measured from that line.
    * walk: the share who walk (.45). thrift: an object shared by areas seen together, for a place at its drawing budget: their people are two
-   * characters in varied clothes, cast no shadow, and between them open at most AREA_NEW batches a frame that nobody else is drawing. Returns { remove() }.
+   * characters in varied clothes, cast no shadow, and between them open at most AREA_NEW batches a frame that nobody else is drawing and add at most AREA_TRIS triangles
+   * (whoever does not fit is drawn a level coarser). Returns { remove() }.
    */
   function addArea(o) {
     const a = { ...o, live: false }; areas.push(a);
     return { remove() { areas.splice(areas.indexOf(a), 1); for (const q of near) if (q.area === a) q.on = false; } };
   }
+  const twoChars = () => { const a = pickChar(); let b = a; for (let t = 0; t < 20 && b === a; t++) b = pickChar(); return [a, b]; };
   function fillAreas() {
     const p = ctx.player; let used = near.reduce((n, a) => n + (a.on && a.area ? 1 : 0), 0);
     for (const ar of areas) {
@@ -323,7 +325,7 @@ export async function create(ctx) {
       for (let k = Math.round(ar.count * density); k > 0 && used < AREA_MAX; k--) {
         let X, z, t = 0; do { X = r.range(ar.X0, ar.X1); z = r.range(ar.z0, ar.z1) + (ar.lane ? ar.lane(X) : 0); } while (++t < 12 && (!roomy(X, z, -1, 1.2) || (Math.abs(ar.y - p.y) < 3 && Math.hypot(X - p.X, z - p.z) < (ahead(X, z) ? 14 : 5))));
         const a = freeSlot(); if (!a || t > 11) break; person(a, X, z, -1); a.kind = 'area';
-        if (ar.thrift) { const c = (ar.thrift.pair ??= [pickChar(), pickChar()])[k & 1]; a.vmax *= chars[c].stride / chars[a.c].stride; a.c = c; a.tint = r.pick(chars[c].tints); }
+        if (ar.thrift) { const c = (ar.thrift.pair ??= twoChars())[k & 1]; a.vmax *= chars[c].stride / chars[a.c].stride; a.c = c; a.tint = chars[c].tints[((k >> 1) + (ar.X0 & 3)) % chars[c].tints.length]; }
         const walking = r.chance(ar.walk ?? .45); a.type = walking ? 'area' : 'stand'; a.axis = 0; a.dir = r.chance(.5) ? 1 : -1; a.lane = a.laneT = z; a.gz = ar.lane ? z - ar.lane(X) : 0; a.x0 = ar.X0; a.x1 = ar.X1; a.v = walking ? a.vmax : 0; a.clip = walking ? 0 : 1;
         place(a, X, z, ar.y, -1, true); a.yaw = a.face = walking ? heading(a) : r.range(0, 6.3); a.area = ar; used++;
       }
@@ -443,8 +445,9 @@ export async function create(ctx) {
       }
     }
     if (steer) a.offT = clamp(a.off + steer * .7, -reach, reach);
+    if (a.area?.lane) a.offT = clamp(a.offT, a.area.z0 - a.gz, a.area.z1 - a.gz);      // a strip is all the room there is
     const ds = clamp(a.offT - a.off, -quick * dt, quick * dt); a.off += ds;
-    if (a.type === 'walk' && a.path) a.laneT = gardenPath(a.X, a.path); else if (a.area?.lane) { a.laneT = a.area.lane(a.X) + a.gz; a.offT = clamp(a.offT, a.area.z0 - a.gz, a.area.z1 - a.gz); }
+    if (a.type === 'walk' && a.path) a.laneT = gardenPath(a.X, a.path); else if (a.area?.lane) a.laneT = a.area.lane(a.X) + a.gz;
     const dl = clamp(a.laneT - a.lane, -.9 * dt, .9 * dt); a.lane += dl;
     a.v += clamp(want - a.v, -2.5 * dt, 1.2 * dt);
     const step = a.v * dt;
@@ -516,7 +519,7 @@ export async function create(ctx) {
     if (guest) {      // a flat figure at arm's length is worse than none; the flat figures are one more batch if nobody else is far off
       if (lod < 3) { guestTris += ch.tris[lod]; if (lods[c][lod].n === 0) guestNew++; } else if (d < 3 || (spr.n === 0 && guestNew >= GUEST_NEW)) return; else if (spr.n === 0) guestNew++;
     }
-    if (thrift) { while (lod < 3 && lods[c][lod].n === 0 && areaNew >= AREA_NEW) lod++; if (lod < 3 && lods[c][lod].n === 0) areaNew++; }      // a thrifty area's people: see addArea
+    if (thrift) { while (lod < 3 && ((lods[c][lod].n === 0 && areaNew >= AREA_NEW) || areaTris + ch.tris[lod] > AREA_TRIS)) lod++; if (lod < 3) { areaTris += ch.tris[lod]; if (lods[c][lod].n === 0) areaNew++; } }      // a thrifty area's people: see addArea
     if (lod < 3) {
       put(lods[c][lod], x, fy, z, cos, sin, scale, tint, fade, rowA, rowB, blend, tx, tz);
       if (!noShadow && d < CAST_R * tier && fade > .5 && casters[c].n < CAST_CAP) put(casters[c], x, fy, z, cos, sin, scale, tint, 1, rowA, rowB, blend, tx, tz);
@@ -545,7 +548,7 @@ export async function create(ctx) {
    */
   const GUEST_TRIS = 15000, GUEST_NEW = 2;
   const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= GUEST_TRIS / 2); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
-  let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0; const AREA_NEW = 2;
+  let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
   function stand(X, y, z, yaw, id, minLod = 2, party = 0) {
     const N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
     draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, true);
@@ -566,7 +569,7 @@ export async function create(ctx) {
     for (const b of casters) b.n = 0;
     // body lean in the wind on the roof: drag over weight, about v^2 / 1750, tops out at 14 degrees
     if (p.y > 380 && ctx.climate?.local) { ctx.climate.local(p.X, 501.2, 30, roofAir); const v = roofAir.speed || 0, k = -Math.min(.25, v * v / 1750) / (v || 1), e = 1 - Math.exp(-dt * 2.5); brace.x += (roofAir.x * k - brace.x) * e; brace.z += (roofAir.z * k - brace.z) * e; }
-    spr.n = 0; blobs.count = 0; active = 0; drawn = 0; areaNew = 0;
+    spr.n = 0; blobs.count = 0; active = 0; drawn = 0; areaNew = areaTris = 0;
     const outside = Math.abs(p.z) > 104 && p.y < 495;            // the mirror is opaque from the desert
 
     for (let i = 0; i < near.length; i++) {
