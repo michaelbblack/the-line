@@ -1,7 +1,7 @@
 // Speed test: the button in the settings, or #speed-test (or ?bench=1) in the address. Visits the main places, times real frames (CPU and GPU together),
 // then takes two of them apart. #speed-hold holds one view for fifteen minutes to see how far a fanless machine slows down. Nothing is sent anywhere.
 import { PLACES } from './places.js';
-const STOPS = ['boulevard', 'floor', 'roof', 'quay', 'gateway', 'desert', 'garden', 'park', 'falls', 'night', 'station', 'gale'];
+const STOPS = ['boulevard', 'floor', 'roof', 'quay', 'gateway', 'desert', 'garden', 'park', 'falls', 'night', 'station', 'gale', 'travere-in'];
 const R = Math.PI / 180, nap = ms => new Promise(r => setTimeout(r, ms));
 const pick = (a, f) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * f))];
 
@@ -33,6 +33,7 @@ export async function run(ctx, only) {
     Object.assign(ctx.player, { X: a.X, y: a.y, z: a.z, yaw: a.yaw * R, pitch: a.pitch * R, mode: a.mode || 'walk' }); ctx.setHour(a.hour);
     const t = performance.now(); let worst = 0, ok = false;
     while (!ok && performance.now() - t < 120000) { const s = performance.now(); ok = ctx.chunks.update(a.X, 8); worst = Math.max(worst, performance.now() - s); await nap(0); }
+    const shop = ctx.systems.travere; if (id.startsWith('travere') && shop) while (!shop.room && performance.now() - t < 120000) { shop.update(.016); await nap(8); }      // the furnished room is made in slices
     return { load: (performance.now() - t) / 1000, worst };
   };
   const s = ctx.renderer.domElement;
