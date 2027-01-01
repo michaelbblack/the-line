@@ -59,7 +59,7 @@ export async function run(ctx, only) {
     ['finishing passes swapped for a plain copy', () => { P.post = 1; }, () => { P.post = 0; }], ['shadow maps frozen', () => { S.shadows = 1; }, () => { S.shadows = 0; }], ['moving things frozen', () => { S.updates = 1; }, () => { S.updates = 0; }],
     ['empty scene, finishing passes only', () => { ctx.scene.visible = false; }, () => { ctx.scene.visible = true; }], ['empty scene, plain copy only', () => { ctx.scene.visible = false; P.post = 1; }, () => { ctx.scene.visible = true; P.post = 0; }],
     ['everything drawn in flat grey', () => { ctx.scene.overrideMaterial = grey; }, () => { ctx.scene.overrideMaterial = null; }], ['flat grey and a plain copy', () => { ctx.scene.overrideMaterial = grey; P.post = 1; }, () => { ctx.scene.overrideMaterial = null; P.post = 0; }],
-    ['depth not drawn first (as before)', () => { O.prepass = false; }, () => { O.prepass = pre0; }], ['TRY: leaves drawn last, depth first', () => { O.prepass = true; leaves(true); }, () => { O.prepass = pre0; leaves(false); }],
+    ['depth not drawn first (as before)', () => { O.prepass = false; }, () => { O.prepass = pre0; }],
     ['two pictures per reading, halved', () => { twice = true; }, () => { twice = false; }], ['as shipped, again']];
   for (const id of only === 'hold' ? [] : Q.get('split')?.split(',') || ['boulevard', 'floor']) {
     say.textContent = `Taking ${id} apart. Leave this window in front.`; await nap(30);
@@ -70,7 +70,7 @@ export async function run(ctx, only) {
         const ms = [], c = []; for (let i = 0; i < reps; i++) { ms.push(timed(1 / 60)); c.push(cpu); if (i % 6 === 5) await nap(0); }
         line(name.padEnd(42) + pick(ms, .5).toFixed(1).padStart(7) + pick(ms, .95).toFixed(1).padStart(9) + pick(c, .5).toFixed(1).padStart(9) + `${s.width}x${s.height}`.padStart(13)); off?.();
       }
-    } catch (e) { line(`${id} failed: ${e.message}`); Object.keys(P).forEach(k => { P[k] = 0; }); Object.keys(S).forEach(k => { S[k] = 0; }); ctx.scene.visible = true; ctx.scene.overrideMaterial = null; twice = false; O.prepass = pre0; leaves(false); scale(1); }
+    } catch (e) { line(`${id} failed: ${e.message}`); Object.keys(P).forEach(k => { P[k] = 0; }); Object.keys(S).forEach(k => { S[k] = 0; }); ctx.scene.visible = true; ctx.scene.overrideMaterial = null; twice = false; O.prepass = pre0; scale(1); }
   }
   if (hold > 0) {
     say.textContent = `Holding one view for ${hold} seconds to see if the machine slows as it warms.`; await go('boulevard');

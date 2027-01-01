@@ -17,6 +17,7 @@ import { skinMaterial, glassMaterial, wordmarks } from './luxury-materials.js';
 import { MAISONS, maisonsOf, buildMaison, Y, H, ZB, ZP, ZF } from './luxury-stores.js';
 import { travereWalk } from './interior-travere.js';
 import { createClearing } from './luxury-clear.js';
+import { rng } from '../core/rng.js';
 
 const X0 = LUXURY.x0, LOBBY = 11, PAVE_Z = [-43.9, -35.6], POST_Z = -35.45, WARM = 0xffc98a, PIER = 0x4a392c, STREET = 'LANTERN ROW';
 const FIN_Z = -40.7, GATE_Z = [-35.58, -35.06], GATE_H = 12.4;
@@ -27,6 +28,8 @@ const CLEAR = [
   // behind Travère is a real room: the ordinary shopfronts go, and their solid backs with them
   { mod: 'buildings', bays: [LUXURY.bayList[2]], x: [10.9, 70.1], y0: Y - .05, y1: Y + 14.05, z0: -47.5, z1: -43.4, deck: -1, solid: false },
   { mod: 'none', bays: [LUXURY.bayList[2]], x: [10.9, 70.1], y0: Y - .05, y1: Y + 14.05, z0: -98.1, z1: -43.4 },
+  // and nothing tall grows between Travère's window and the boulevard
+  { mod: 'greenery', bays: [LUXURY.bayList[2]], x: [25, 44.5], y0: Y - .05, y1: Y + 14, z0: -42, z1: -24, deck: Y + 2.1, solid: false },
   { mod: 'public', bays: [LUXURY.shuttleBay], x: [24, 70.01], y0: Y - .05, y1: Y + H + .2, z0: -45.5, z1: -36.9, deck: Y + .004 },   // the arrival, from the shuttle stop to the gate
 ];
 
@@ -161,16 +164,26 @@ export async function create(ctx) {
     return { meshes, solid, walk: !lod && i === LUXURY.bayList[2] ? travereWalk : [] };
   }
 
-  // doormen at the doors and a few people at the windows, drawn by the crowd's own figures
-  const figures = [];
-  for (const m of MAISONS) {
-    const X = m.bay * BAY, id = m.i * 7919;
-    figures.push([X + m.c + (m.b - m.a) * .21, -40.7, Math.PI + .2, id + 1], [X + m.c - (m.b - m.a) * .27, -40.4, Math.PI - .25, id + 2], [X + m.c - (m.b - m.a) * .27 + .7, -40.55, Math.PI + .1, id + 3]);
-  }
+  // doormen at the doors, and couples who stroll from window to window, drawn by the crowd's own figures
+  const windows = []; class Panes extends Glass { front(x0, x1, y0, y1, ...a) { this.seen?.push([x0, x1, y0 - Y, y1 - Y]); super.front(x0, x1, y0, y1, ...a); } }
+  for (const m of MAISONS) { const g = new Panes(); g.seen = []; const st = buildMaison(m, new Skin(), g, 1); for (const [x0, x1, y0, y1] of g.seen) if (y0 < 1.3 && y1 - y0 > 1.2 && x1 - x0 > .9 && !st.doors.some(d => d[0] < x1 - .05 && d[1] > x0 + .05)) { const n = x1 - x0 > 8 ? 2 : 1; for (let k = 0; k < n; k++) windows.push([m.bay * BAY + x0 + (x1 - x0) * (k + .5) / n, n > 1 ? -39.7 : -40.3]); } }
+  windows.sort((a, b) => a[0] - b[0]); for (let k = windows.length - 1; k > 0; k--) if (windows[k][0] - windows[k - 1][0] < 2.2) windows.splice(k, 1);
+  // each couple's round is laid out once, as moves { t0, t1, a, b, far }; where they are follows from the clock alone
+  const LANE = -39, PACE = 1.08, strolls = Array.from({ length: 9 }, (_, j) => {
+    const r = rng(j * 131 + 17, 9), moves = [], n = windows.length, seq = []; for (let k = 0; k < 2 * n - 2; k += r.int(1, 3)) seq.push(k < n ? k : 2 * n - 2 - k); let t = 0, far = 0;
+    const go = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .05) return; moves.push({ t0: t, t1: t + L / PACE, a, b, far, L }); t += L / PACE; far += L; }, z0 = LANE - r.range(-.5, .6);
+    seq.forEach((s, k) => { const a = windows[s], b = windows[seq[(k + 1) % seq.length]], e = Math.sign(b[0] - a[0]), q = Math.min(2, Math.abs(b[0] - a[0]) / 2); t += r.range(7, 20); if (!e) return; const p = [[a[0], a[1]], [a[0] + e * q, z0], [b[0] - e * q, z0], [b[0], b[1]]]; for (let i = 1; i < 4; i++) go(p[i - 1], p[i]); });
+    return { moves, T: t, from: t * r(), id: 2000 + j * 1553, start: [windows[seq[0]][0], windows[seq[0]][1]] };
+  });
+  const at = { x: 0, z: 0, far: 0, on: false, dx: 0, dz: 0 };
+  function where(s, t) { t = (t % s.T + s.T) % s.T; let lo = 0, hi = s.moves.length; while (lo < hi) { const m = lo + hi >> 1; s.moves[m].t0 <= t ? lo = m + 1 : hi = m; } const m = s.moves[lo - 1]; at.on = false; at.dx = 0; at.dz = -1; if (!m) { at.x = s.start[0]; at.z = s.start[1]; at.far = 0; return at; }
+    const u = Math.min(1, (t - m.t0) / (m.t1 - m.t0)); at.x = m.a[0] + (m.b[0] - m.a[0]) * u; at.z = m.a[1] + (m.b[1] - m.a[1]) * u; at.far = m.far + m.L * u; if (u < 1) { at.on = true; at.dx = (m.b[0] - m.a[0]) / m.L; at.dz = (m.b[1] - m.a[1]) / m.L; } return at; }
+  const stroll = (stand, p, t) => { for (const s of strolls) for (let k = 0; k < 2; k++) { const c = t + s.from - k * .25; let vx = 0, vz = 0; for (const d of [-.3, -.1, .1, .3]) { where(s, c + d); vx += at.dx; vz += at.dz; } where(s, c); let X = at.x + (k ? .36 : -.36), z = at.z + (k ? .3 : 0); if (Math.abs(X - p.X) > 110) continue;
+    const ex = X - p.X, ez = z - p.z, d = Math.hypot(ex, ez); if (d < .95) { X = p.X + ex / (d || 1) * .95; z = p.z + (d ? ez / d : 1) * .95; } const yaw = Math.atan2(vx, vz) + (at.on ? 0 : .2 * Math.sin(t * .31 + s.id + k * 2)); stand(X, Y, z, yaw, s.id + k, 0, 0, at.on ? at.far : -1); } };
   const guests = stand => {
     const p = ctx.player; if (Math.abs(p.y - Y) > 40 || p.X < X0 - 260 || p.X > LUXURY.x1 + 260) return;
     for (let k = 0; k < doors.length; k++) { const d = doors[k]; stand(d[0] - d[1] - .5, Y, -41.75, .25, 4001 + k * 62, 0); if (k % 3 === 0) stand(d[0] + d[1] + .5, Y, -41.75, -.25, 4530 + k * 62, 0); }   // odd and even ids: two different characters, in different cloth
-    for (let k = 0; k < figures.length; k++) { const f = figures[k]; stand(f[0], Y, f[1], f[2], f[3], 0); }
+    stroll(stand, p, ctx.U.uTime.value);
     stand(LUXURY.shuttleBay * BAY + 62.4, Y, POST_Z - .8, .6, 4903, 0);
   };
   let hooked = false;

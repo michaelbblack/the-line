@@ -216,11 +216,14 @@ export async function create(ctx) {
       if (plaza && r.chance(.4)) { X = i * BAY + plaza.x + r.range(-.42, .42) * plaza.w; z = r.range(-23, 23); }
       else z = pickSide() * (r.pick(level === 0 ? [34, 37.5, 40.5, 42.5, 22] : level === 5 ? [28.2, 31, 43.8, 44.4, 50, 58, 93.4] : [28.1, 28.8, 36.6, 39.8, 41, 42.6]) + r.range(-.5, .5));
       const y = footing(X, z, level); if (y == null || !unseen(X, y, z, fill) || !roomy(X, z, level, 2.6)) return 0;
-      const n = r.chance(.4) ? 2 : r.chance(.45) ? 3 : r.chance(.5) ? 4 : r.int(5, 8), rad = .4 + n * .1, a0 = r.range(0, 6.3); let made = 0;
+      const n = r.chance(.4) ? 2 : r.chance(.45) ? 3 : r.chance(.5) ? 4 : r.int(5, 8), rad = .4 + n * .1, a0 = r.range(0, 6.3), till = now + (fill ? r.range(5, 75) : r.range(35, 90)), at = []; let made = 0;
       for (let k = 0; k < n; k++) {
         const an = a0 + k / n * 6.283 + r.range(-.25, .25), q = rad * r.range(.85, 1.2), x2 = X + Math.cos(an) * q, z2 = z + Math.sin(an) * q;
-        if (footing(x2, z2, level) == null) continue;
-        const a = freeSlot(); if (!a) break; person(a, x2, z2, level); a.type = 'stand'; a.kind = 'group'; place(a, x2, z2, y, level, fill);
+        if (footing(x2, z2, level) != null) at.push([x2, z2]);
+      }
+      if (at.length < 2 || near.filter(o => !o.on).length < at.length) return 0;      // nobody is left alone, talking to a wall
+      for (const [x2, z2] of at) {
+        const a = freeSlot(); person(a, x2, z2, level); a.type = 'stand'; a.kind = 'group'; a.till = Math.abs(z) < 26 ? Infinity : till; place(a, x2, z2, y, level, fill);
         a.yaw = a.face = Math.atan2(X - x2, z - z2) + r.range(-.35, .35); made++;
       }
       return made;
@@ -371,7 +374,7 @@ export async function create(ctx) {
     arrived = false;
     if (level >= 0) {
       for (const type in MIX) {
-        const want = Math.round(MIX[type] * Math.sqrt(density) * hourMul * (level === 0 && type === 'walk' ? .8 : 1));
+        const want = Math.round((level === 0 ? type === 'group' ? MIX.group + MIX.lean + MIX.sit : type === 'lean' || type === 'sit' ? 0 : MIX[type] : MIX[type]) * Math.sqrt(density) * hourMul * (level === 0 && type === 'walk' ? .8 : 1));
         let tries = refill ? want * 4 : 6;
         while (have[type] < want && tries-- > 0) have[type] += spawners[type](level, refill);
         // thin out, unseen, when the hour or the weather empties the streets
@@ -478,6 +481,13 @@ export async function create(ctx) {
     if (((frameNo + a.hop) & (a.level === 0 ? 3 : 15)) === 3) { const y = footing(a.X, a.z, a.level, a.y); if (y != null) a.y += (y - a.y) * .7; else if (!inView(a.X, a.y, a.z, 1.5)) a.on = false; }
   }
 
+  /** The talk is over: a standing group sets off, two by two, one pair each way. */
+  function setOff(a, i) {
+    const side = Math.sign(a.z) || 1; a.type = a.kind = 'walk'; a.axis = 0; a.dir = Math.sin(a.till * 7.3) > 0 === a.X > a.hx - 9 ? 1 : -1; if (Math.cos(a.face) * side > .5) a.dir = -a.dir; a.v = 0; a.clip = 1; a.lane = a.z; a.off = a.offT = 0;
+    a.path = a.level === 0 ? side : 0; a.laneT = a.level === 0 ? gardenPath(a.X, side) : clamp(a.z, -46, 46) + (i % 3 - 1) * .5;
+    if (footing(a.X + a.dir * 1.3, a.z, a.level, a.y) == null) a.dir = -a.dir;
+  }
+
   function giveWay(a) {
     const p = ctx.player; if (a.type === 'sit' || Math.abs(p.y - a.y) > 1.6 || p.mode === 'ride') return;
     let dx = a.X - p.X, dz = a.z - p.z; const d = Math.hypot(dx, dz);
@@ -549,8 +559,9 @@ export async function create(ctx) {
   const GUEST_TRIS = 15000, GUEST_NEW = 2;
   const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= GUEST_TRIS / 2); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
   let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
-  function stand(X, y, z, yaw, id, minLod = 2, party = 0) {
+  function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1) {      // walked: metres gone so far, for somebody on the move
     const N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
+    if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, true); return; }
     draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, true);
   }
 
@@ -578,6 +589,7 @@ export async function create(ctx) {
       if (a.type === 'flee') fleeOne(a, dt);
       else if (a.type === 'walk' || a.type === 'bridge' || a.type === 'gallery' || a.type === 'area') walkOne(a, dt, i);
       else if (a.type === 'stand' || a.type === 'lean') {
+        if (a.kind === 'group' && t > a.till) setOff(a, i);
         // drift back after making way
         a.X += clamp(a.hx - a.X, -.25 * dt, .25 * dt); a.z += clamp(a.hz - a.z, -.25 * dt, .25 * dt);
         a.yaw = a.type === 'lean' ? a.face : a.face + Math.sin(t * .23 + i * 2.1) * .22;

@@ -43,7 +43,7 @@ tower |x|<9, 44<|z|<62, full height, lift doors on the canyon face at |z|=44.
 | light | core/shared.js, sky.js, pipeline.js, shadows.js, materials.js |
 | buildings | world/buildings.js |
 | public | world/public.js |
-| interiors | world/interior-kit.js (writer, finishes, reflections, sliding doors), world/travere-room.js and travere-goods.js (what stands in Travère), world/interior-travere.js (draws it, door, lift, opening hours), world/travere-people.js (staff and shoppers: where they stand, sit and walk; numbers follow demand.js). After changing the room run `node tools/bake-room.mjs`; `--check` tells whether the stored light still fits |
+| interiors | world/interior-kit.js (writer, finishes, reflections, sliding doors), world/travere-room.js and travere-goods.js (what stands in Travère), world/travere-birds.js (the flock: one draw call, placed by the clock), world/interior-travere.js (draws it, door, lift, opening hours), world/travere-people.js (staff and shoppers: where they stand, sit and walk; numbers follow demand.js). After changing the room run `node tools/bake-room.mjs`; `--check` tells whether the stored light still fits |
 | greenery | world/greenery.js |
 | exterior | world/exterior.js |
 | heroes | world/hero-garden.js, hero-park.js, hero-falls.js (one engineer each; see HEROES in layout.js) |

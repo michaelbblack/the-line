@@ -7,22 +7,24 @@ import * as THREE from 'three';
 import { CLIP, WALK_FRAMES, IDLE_FRAMES } from '../systems/people-rig.js';
 import { foot } from '../systems/demand.js';
 import { rng } from '../core/rng.js';
-import { X0, X1, Z0, G, STAIR, DOOR } from './travere-room.js';
+import { X0, X1, Z0, G, STAIR, DOOR, RING } from './travere-room.js';
 import { BAKE_RANGE } from './interior-kit.js';
 
 export const OPENS = 10, SHUTS = 22;
-const STAFF_IN = 9.6, STAFF_OUT = 22.3, H = Math.PI / 2, CELL = .25, BODY = .3, STEP = .05;
+const STAFF_IN = 9.6, STAFF_OUT = 22.3, H = Math.PI / 2, CELL = .25, BODY = .3, STEP = .04;
 const TIERS = { low: { most: 7, near: 1, mid: 4 }, medium: { most: 14, near: 3, mid: 9 }, high: { most: 18, near: 5, mid: 14 } };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 export const isOpen = h => h >= OPENS && h < SHUTS;
 
 // where one can stand or sit: [x, z, facing, floor (0 hall, 1 gallery), kind]
 const SPOTS = [];
-for (const x of [22.6, 27.2, 39.6]) { SPOTS.push([x - .5, -46.72, -H, 0, 'look'], [x + .6, -46.72, -H, 0, 'look'], [x + .1, -51.9, H, 0, 'look'], [x - .6, -49.3, -H - .2, 0, 'look']); }
+for (const x of [22.6, 27.2, 39.6]) { SPOTS.push([x - (x > 39 ? -.1 : .5), -46.72, -H, 0, 'look'], [x + .7, -46.72, -H, 0, 'look'], [x + .1, -51.9, H, 0, 'look'], [x - .6, -49.3, -H - .2, 0, 'look']); }
 for (const x of [29.6, 32, 36.7, 41.4, 53.1, 55.4]) SPOTS.push([x, -64.75, -H, 0, 'look']);
 SPOTS.push([45.4, -47.7, H, 0, 'look'], [58.2, -48.3, 1.35, 0, 'look'], [34.1, -48.7, H, 0, 'look'], [50.1, -55.2, -.8, 0, 'look'], [46.3, -59.45, -H, 0, 'pay'], [48.3, -59.45, -H, 0, 'pay']);
 for (const x of [29.6, 34.3, 39.1, 53.1, 57.6]) SPOTS.push([x, -64.75, -H, 1, 'look']);
 SPOTS.push([37.6, -58.9, -H, 1, 'look'], [39.3, -58.9, -H, 1, 'look'], [31.2, -60.3, H, 1, 'look'], [45.2, -59.4, H, 1, 'look'], [47, -56.15, H, 1, 'look'], [25.3, -59.2, 1.6, 1, 'look'], [52.2, -56.15, 1.9, 1, 'look']);
+for (let k = 0; k < 7; k++) { const a = k * .9 + .3; SPOTS.push([RING.x + Math.cos(a) * 2.3, RING.z + Math.sin(a) * 2.3, a + Math.PI, 0, 'look']); }
+SPOTS.push([33.2, -47.95, H, 0, 'look'], [36.2, -47.95, H + .2, 0, 'look']);      // the back of the window
 // seats: where the hips go, and where one stands up to
 const SEATS = [[57.2, -61.35, H - .35, 0], [59.6, -61.35, H + .35, 0], [53.95, -61.2, H, 1], [55.85, -61.2, H, 1], [50.75, -60.9, 0, 1], [50.75, -59.4, 0, 1]];
 for (const [x, z, a, f] of SEATS) SPOTS.push([x + Math.cos(a) * .85, z + Math.sin(a) * .85, a, f, 'sit', x, z]);
@@ -63,7 +65,7 @@ void main(){ vec4 t = texture2D(tA, vUv); if (t.a < .4) discard; if (vFade < .99
   float k = .40 + .34 * max(n.y, 0.) + .13 * n.z * n.z + .10 * n.x - .12 * max(-n.y, 0.); gl_FragColor = vec4(a * vL * k * (.72 + .28 * smoothstep(0., .9, vH)) * 1.25, 1.); }`;
 
 export function createShopPeople(ctx, solid) {
-  const T = TIERS[ctx.q.name] || TIERS.medium, group = new THREE.Group(), r = rng(4117, 3), all = [], taken = new Set(); let ways = null, chars = null, sets = null, blobs = null, lastHour = null, wait = 0, acc = 0, now = 0, light = null;
+  const T = TIERS[ctx.q.name] || TIERS.medium, group = new THREE.Group(), r = rng(4117, 3), all = [], taken = new Set(); let ways = null, chars = null, sets = null, blobs = null, lastHour = null, wait = 0, now = 0, light = null;
 
   /* ---------- what the floor receives, kept as a coarse map for lighting the figures ---------- */
   function setLight(P, N, day, lamp) {
@@ -89,7 +91,7 @@ export function createShopPeople(ctx, solid) {
   /* ---------- people ---------- */
   const outside = () => [DOOR.x + r.range(-.8, .8), -40.9], share = () => { let s = 0; for (const c of chars) s += c.share; let u = r() * s; for (let i = 0; i < chars.length; i++) if ((u -= chars[i].share) <= 0) return i; return 0; };
   const spot = (kinds, f = null) => { const l = SPOTS.filter(s => !taken.has(s) && kinds.includes(s[4]) && (f === null || s[3] === f)); return l.length ? r.pick(l) : null; };
-  function body(staff) { const c = share(), k = chars[c]; return { c, tint: staff ? [.34, .33, .34] : r.pick(k.tints), k: r.range(.96, 1.04), ph: r.range(0, 20), staff, x: 0, y: 0, z: 0, a: 0, w: 0, far: 0, fade: 0, v: 0, ox: 0, oz: 0, path: null, seg: 0, u: 0, rest: 0, sit: 0, at: null, left: 0, stuck: 0, pace: k.stride / 1.1667 * r.range(.72, .9) }; }
+  function body(staff) { const c = share(), k = chars[c]; return { c, tint: staff ? [.34, .33, .34] : r.pick(k.tints), k: r.range(.96, 1.04), ph: r.range(0, 20), staff, x: 0, y: 0, z: 0, a: 0, w: 0, far: 0, fade: 0, v: 0, ox: 0, oz: 0, path: null, seg: 0, u: 0, rest: 0, sit: 0, at: null, left: 0, stuck: 0, pace: k.stride / 1.1667 * r.range(.9, 1.08) }; }
   function put(p, s) { p.at = s; p.x = s[0]; p.z = s[1]; p.y = FLOORS[s[3]]; p.a = s[2]; p.path = null; p.rest = r.range(3, 22); p.sit = s[4] === 'sit' ? 1 : 0; }
   function walk(p, to, s, then = null) { const f = p.y > G.y / 2 ? 1 : 0, w = p.z > -44.6 ? null : ways.way([p.x, p.z, f], to); p.path = p.z > -44.6 ? (() => { const a = [lerp(p.x, DOOR.x, .4), -45.3], q = ways.way([...a, 0], to); return q && [[p.x, 0, p.z], ...q]; })() : w; if (!p.path) { p.rest = 4; return false; } if (then) p.path = [...p.path, then]; if (p.at) taken.delete(p.at); p.at = s; if (s) taken.add(s); p.seg = 0; p.u = 0; return true; }
   function shopper(inside) {
@@ -116,7 +118,7 @@ export function createShopPeople(ctx, solid) {
     const A = p.path[p.seg], B = p.path[p.seg + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) || 1e-3, dx = (B[0] - A[0]) / L, dz = (B[2] - A[2]) / L;
     // slow down behind others, and for the visitor; after a while one squeezes past
     let gap = 9; for (const o of all) if (o !== p && Math.abs(o.y - p.y) < .9) { const ex = o.x + o.ox - p.x - p.ox, ez = o.z + o.oz - p.z - p.oz, f = ex * dx + ez * dz, side = Math.abs(ex * dz - ez * dx); if (f > 0 && side < .42) gap = Math.min(gap, f - .45 + (o.path ? .2 : 0)); }
-    const ex = vx - p.x, ez = vz - p.z; if (Math.abs(vy - p.y) < 1) { const f = ex * dx + ez * dz; if (f > 0 && Math.abs(ex * dz - ez * dx) < .5) gap = Math.min(gap, f - .7); } p.stuck = gap < .25 ? p.stuck + dt : Math.max(0, p.stuck - dt * .5); const want = p.pace * (B[1] !== A[1] ? .7 : 1) * (p.stuck > 1.6 ? .8 : clamp(gap / .9, 0, 1)); p.v += (want - p.v) * (1 - Math.exp(-dt * 5)); if (p.v < .03) p.v = 0;
+    const ex = vx - p.x, ez = vz - p.z; if (Math.abs(vy - p.y) < 1) { const f = ex * dx + ez * dz; if (f > 0 && Math.abs(ex * dz - ez * dx) < .5) gap = Math.min(gap, f - .7); } p.stuck = gap < .25 ? p.stuck + dt : Math.max(0, p.stuck - dt * .5); const want = p.pace * (B[1] !== A[1] ? .78 : 1) * (p.stuck > 1.6 ? .8 : clamp(gap / .9, 0, 1)); p.v += (want - p.v) * (1 - Math.exp(-dt * 5)); if (p.v < .03) p.v = 0;
     const end = p.seg === p.path.length - 2 ? clamp((L - p.u) / .5, .25, 1) : 1, go = p.v * end * dt; p.u += go; p.far += go; p.w = clamp(p.v * end / .55, 0, 1); if (p.v > .1) p.a = turn(p.a, Math.atan2(dz, dx), 1 - Math.exp(-dt * 7));
     const t = Math.min(1, p.u / L); p.x = lerp(A[0], B[0], t); p.y = lerp(A[1], B[1], t); p.z = lerp(A[2], B[2], t); if (p.going && p.z > -41.9) p.fade = Math.max(0, p.fade - dt * 4);
     if (p.u >= L) { p.u -= L; if (++p.seg >= p.path.length - 1) { p.path = null; p.u = 0; if (p.going) { p.gone = true; return; } p.rest = p.at?.[4] === 'sit' ? r.range(20, 60) : p.at?.[4] === 'pay' ? r.range(12, 30) : r.range(5, 20); } }
@@ -131,7 +133,9 @@ export function createShopPeople(ctx, solid) {
     for (const p of all) { if (p.fade <= .01) continue; const c = chars[p.c], s = p.at; let l = k < T.near && p.d < 7 ? 0 : k < T.near + T.mid && p.d < 18 ? 1 : 2; k++; const o = sets[p.c][l], i = o.count; if (i >= 12) continue; o.count++;
       const e = s?.[4] === 'sit' ? p.sit * p.sit * (3 - 2 * p.sit) : 0, x = lerp(p.x, s?.[5] ?? p.x, e) + p.ox, z = lerp(p.z, s?.[6] ?? p.z, e) + p.oz;
       M.compose(V.set(x, p.y - lerp(c.foot, c.seat, e) * p.k, z), Q.setFromAxisAngle(UP, H - p.a), C.setScalar(p.k)); M.toArray(o.instanceMatrix.array, i * 16); const g = o.geometry.attributes, wf = ((p.far / c.stride + p.ph) % 1 + 1) % 1 * WALK_FRAMES, id = ((now + p.ph) / c.idle % 1) * IDLE_FRAMES, seated = e > 0;
-      g.iAnim.setXYZW(i, c.row + (seated ? CLIP.sit : CLIP.walk + Math.floor(wf) % WALK_FRAMES), c.row + CLIP.idle + Math.floor(id) % IDLE_FRAMES, seated ? 1 - e : 1 - p.w, p.fade); g.iTint.array.set(p.tint, i * 3); g.iLit.array.set(lightAt(x, p.y, z, lamps), i * 3);
+      // between two frames of one movement, or from one movement to the other
+      const W = k => c.row + CLIP.walk + (Math.floor(wf) + k) % WALK_FRAMES, I = k => c.row + CLIP.idle + (Math.floor(id) + k) % IDLE_FRAMES;
+      if (seated) g.iAnim.setXYZW(i, c.row + CLIP.sit, I(0), 1 - e, p.fade); else if (p.w > .99) g.iAnim.setXYZW(i, W(0), W(1), wf % 1, p.fade); else if (p.w < .01) g.iAnim.setXYZW(i, I(0), I(1), id % 1, p.fade); else g.iAnim.setXYZW(i, W(0), I(0), 1 - p.w, p.fade); g.iTint.array.set(p.tint, i * 3); g.iLit.array.set(lightAt(x, p.y, z, lamps), i * 3);
       if (b < 40 && (p.y < .01 || p.y > G.y - .01)) { M.makeScale(.95, 1, .95).setPosition(x, p.y + .022, z); M.toArray(blobs.instanceMatrix.array, b++ * 16); } }
     for (const s of sets) for (const o of s) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = true; for (const n of ['iAnim', 'iTint', 'iLit']) o.geometry.attributes[n].needsUpdate = true; } } blobs.count = b; blobs.visible = b > 0; blobs.instanceMatrix.needsUpdate = true;
   }
@@ -139,7 +143,8 @@ export function createShopPeople(ctx, solid) {
   /** vx, vy, vz: the visitor's feet. lamps: how far the lamps are up. outdoors: radiance of the street. */
   function update(dt, hour, vx, vy, vz, lamps, outdoors) {
     if (!sets && !prepare()) return; street.set(outdoors); now += dt; const jump = lastHour === null || Math.abs(hour - lastHour) > .15 && Math.abs(hour - lastHour) < 23.8; lastHour = hour; if (jump) populate(hour);
-    const open = isOpen(hour), staff = hour >= STAFF_IN && hour < STAFF_OUT; acc = Math.min(.25, acc + dt); while (acc >= STEP) { acc -= STEP; for (const p of all) step(p, STEP, vx, vy, vz, open); apart(STEP, vx, vy, vz); }
+    const open = isOpen(hour), staff = hour >= STAFF_IN && hour < STAFF_OUT; // every frame moves everybody by its own length (in parts if it was a long one): steps of a fixed length would show as a stutter
+    for (let left = Math.min(.25, dt); left > 1e-4;) { const q = Math.min(left, STEP); left -= q; for (const p of all) step(p, q, vx, vy, vz, open); apart(q, vx, vy, vz); }
     for (let i = all.length - 1; i >= 0; i--) if (all[i].gone) { if (all[i].at) taken.delete(all[i].at); all.splice(i, 1); }
     if (!staff) { for (const p of all) if (p.staff && !p.going && !p.path) leave(p); } else if (!all.some(p => p.staff)) POSTS.forEach((s, n) => { const p = body(true); p.post = [...s, 'post']; p.n = n; const o = outside(); p.x = o[0]; p.z = o[1] + n * .01; p.a = -H; p.fade = -n; walk(p, [s[0], s[1], s[3]], p.post); all.push(p); });
     wait -= dt; if (wait <= 0) { wait = r.range(4, 11); if (open && all.filter(p => !p.staff && !p.going).length < target(hour)) shopper(false); }

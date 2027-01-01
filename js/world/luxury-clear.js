@@ -52,9 +52,20 @@ export function createClearing(ctx, zones) {
     thinned.set(key, out); return out;
   }
 
+  /** Instances (trees seen as pictures) whose middle stands in the box shrink to nothing; low ones, and what hangs from above, stay. */
+  const fewer = new WeakMap();
+  function prune(im, zone) {
+    let out = fewer.get(im); if (out) return out; const a = im.array.slice(); let n = 0;
+    for (let o = 0; o < a.length; o += 16) { const w = Math.hypot(a[o], a[o + 2]), d = Math.hypot(a[o + 8], a[o + 10]); if (w < 1.3 || Math.abs(w - d) > .01 || a[o + 12] < zone.x[0] || a[o + 12] > zone.x[1] || a[o + 13] < zone.y0 || a[o + 13] > zone.y1 || a[o + 14] < zone.z0 || a[o + 14] > zone.z1) continue; a.fill(0, o, o + 12); n++; }
+    out = n ? new THREE.InstancedBufferAttribute(a, 16) : im; fewer.set(im, out); stats.plants = (stats.plants || 0) + n; return out;
+  }
+  // the fine plants near the visitor are laid out elsewhere (greenery-near.js), which asks here
+  ctx.noTrees = (i, t, tall) => tall && zones.some(z => z.mod === 'greenery' && z.bays.includes(i) && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1);
+
   function clear(c) {
     for (const o of c.group.children) {
-      if (o.isInstancedMesh || !o.geometry) continue;
+      if (o.isInstancedMesh) { for (const zone of zones) if (zone.mod === 'greenery' && o.userData.mod === 'greenery' && zone.bays.includes(c.i)) o.instanceMatrix = prune(o.instanceMatrix, zone); continue; }
+      if (!o.geometry) continue;
       for (const zone of zones) if (o.userData.mod === zone.mod && zone.bays.includes(c.i)) {
         const g = thin(o.geometry, zone); if (g !== o.geometry) { stats.meshes++; stats.triangles += g.userData.cut - (o.geometry.userData.cut || 0); stats[zone.mod] = (stats[zone.mod] || 0) + g.userData.cut - (o.geometry.userData.cut || 0); o.geometry = g; }
       }

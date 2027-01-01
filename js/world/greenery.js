@@ -425,7 +425,7 @@ export async function create(ctx) {
     return here.length ? plant(here, Math.min(lod, 3)) : null;
   }
 
-  const near = createNear(ctx, site, tiersOf, nearProto); near.setReach(82 * D);
+  const near = createNear(ctx, site, tiersOf, nearProto, t => t.p.startsWith('vine') ? 0 : (PIC[t.p]?.R || 0) * t.k); near.setReach(82 * D);
   api = { name: 'greenery', buildVariant, buildBay, plantAt: plant, update: () => { near.update(); if (!ctx.shot) ahead(); }, near, pics, site };
   return api;
 }

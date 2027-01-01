@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Skin } from './luxury-kit.js';
 
 /** Surface patterns of the interior material (fourth value of aS). */
-export const FIN = { PAINT: 0, SLAB: 1, TRAVERTINE: 2, WALNUT: 3, METAL: 4, LEATHER: 5, CLOTH: 6, RUG: 7, MIRROR: 8, MARBLE: 9 };
+export const FIN = { PAINT: 0, SLAB: 1, TRAVERTINE: 2, WALNUT: 3, METAL: 4, LEATHER: 5, CLOTH: 6, RUG: 7, MIRROR: 8, MARBLE: 9, MALACHITE: 10 };
 export const BAKE_RANGE = 4;                 // light is stored as sqrt(value / BAKE_RANGE) in a byte
 
 const TAU = Math.PI * 2, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, t) => a + (b - a) * t;
@@ -86,6 +86,7 @@ void main(){
   else if (kind == 6.) { vec2 q = t * 90.; float weave = .5 + .25 * sin(q.x * 6.2832) * sin(q.y * 6.2832) + .5 * (ns(vP * 130.) - .5), f2 = 1. - smoothstep(.0016, .005, max(w.x, w.y)); a *= mix(.95, .78 + .36 * weave, f2) * (.94 + .12 * ns(vP * 3.)); hgt = weave * .0012 * f2; }      // cloth
   else if (kind == 7.) { float p = fb(vP * vec3(1.1, 1., 1.1) + 4.), q = smoothstep(.47, .49, p) - smoothstep(.53, .55, p); a = mix(a, a * vec3(.52, .40, .32), q * .8); a *= .82 + .36 * ns(vP * 160.) * (1. - smoothstep(2., 7., dist)) ; a *= .94 + .1 * ns(vP * 9.); }                      // rug
   else if (kind == 9.) { float v = fb(vP * 1.7 + fb(vP * 2.3) * 2.2), vein = 1. - smoothstep(.0, .045, abs(v - .5)), v3 = 1. - smoothstep(0., .02, abs(fb(vP * 3.1 + 9.) - .46)); a *= 1. - .50 * vein * ns(vP * 2.) - .22 * v3; }                                 // marble
+  else if (kind == 10.) { float v = fb(vP * 1.25 + ns(vP * 2.6) * .55), q = v * 21. + .35 * ns(vP * 9.), b = .5 + .5 * sin(q * 6.2832), c = .5 + .5 * sin(q * 1.7 + 1.); a *= mix(vec3(.34, .42, .40), vec3(.92, .96, .94), b * (.3 + .7 * c)) * (.8 + .4 * v); }      // malachite, in rings
   else if (kind == 0.) a *= .97 + .05 * fb(vP * 2.2);
   if (hgt != 0.) { vec3 dx = dFdx(vW), dy = dFdy(vW), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2); n = normalize(abs(det) * n - gr + 1e-12 * n); }
   vec3 raw = normalize(vN), D = vD * vD * ${BAKE_RANGE.toFixed(1)}, L = vL * vL * ${(BAKE_RANGE).toFixed(1)} * uLamp, l = D * street() * 1.15 + L;

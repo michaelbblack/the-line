@@ -27,6 +27,19 @@ export function bag(S, style, c) {
     S.bar(Array.from({ length: 13 }, (_, i) => { const u = i / 12 * 2 - 1; return [u * .125 + .03 * Math.sin(u * 3), .17 + (1 - u ** 4) * .24, -.02]; }), .0055, 5); gold(S); S.at(0, .078, .056, 0, 1, () => S.turn([[0, 0], [.016, 0], [.016, .008], [0, .010]].map(([r, y]) => [r, y]), 14)); for (const e of [-1, 1]) S.at(e * .126, .155, -.02, 0, 1, () => S.soft(.012, .026, .016, .004, 1));
   }
 }
+/** The bag in the window, twice the height of a person; birds leave by its open mouth. */
+export function hero(S, c) {
+  const D = .66, oval = a => 1 / Math.hypot(Math.cos(a), Math.sin(a) / D), pleat = (a, y) => oval(a) * (1 + Math.max(0, y - 1.75) * .045 * Math.cos(a * 22)), ring = (r, y) => [[r, y - .035], [r + .03, y - .02], [r + .03, y + .02], [r, y + .035]];
+  hide(S, c); S.turn([[0, .03], [1.5, .03], [1.6, .07], [1.64, .18], [1.60, .7], [1.52, 1.3], [1.42, 1.9], [1.32, 2.3], [1.28, 2.42], [1.31, 2.55], [1.40, 2.76], [1.41, 2.82], [1.37, 2.84], [1.33, 2.78], [1.2, 2.45], [1.24, 2.1]], 120, pleat); S.set(0x17583f, .8, 0, 0, FIN.CLOTH); S.turn([[1.24, 2.1], [0, 1.95]], 48, oval);
+  hide(S, 0x4a2614); S.turn([[1.612, .06], [1.665, .08], [1.675, .2], [1.655, .34], [1.63, .35]], 110, oval);                                   // a darker foot, and piping up the sides
+  for (const e of [-1, 1]) S.bar([[e * 1.63, .34, 0], [e * 1.62, .7, 0], [e * 1.54, 1.3, 0], [e * 1.44, 1.9, 0], [e * 1.34, 2.3, 0]], .035, 8); S.turn(ring(1.285, 2.42), 120, a => pleat(a, 2.42));
+  const fz = y => D * (1.645 - .105 * y) + .012; for (const x of [0]) S.sheet(4, 10, (u, v) => { const y = 1.02 + v * 1.45, X = x + (u - .5) * .5; return [X, y, fz(y) * Math.sqrt(1 - (X / 1.55) ** 2) + .035]; });      // the strap that closes it, and its clasp
+  gold(S); S.at(0, 1.02, fz(1.2) + .03, 0, 1, () => { S.soft(.62, .5, .1, .045, 5); S.set(0x1f7350, .1, 0, 0, FIN.MALACHITE); S.at(0, .1, .045, 0, 1, () => S.soft(.42, .3, .06, .025, 4)); });
+  for (const e of [-1, 1]) { gold(S); S.at(e * 1.33, 2.2, 0, 0, 1, () => S.turn([[0, 0], [.11, 0], [.13, .04], [.13, .34], [.1, .38], [0, .38]], 28)); for (const [x, L] of [[.5, .8], [.62, .66]]) { hide(S, 0x4a2614); const z = fz(2.35) * .93; S.bar([[e * x, 2.42, z], [e * (x + .03), 2.1, z + .13], [e * (x + .05), 2.42 - L, z + .18]], .024, 7); gold(S); S.at(e * (x + .05), 2.42 - L - .16, z + .18, 0, 1, () => S.turn([[0, 0], [.05, .01], [.06, .1], [.03, .18], [0, .18]], 18)); } }
+  hide(S, 0x4a2614); S.bar(arch(1.33, 2.5, 1.9, 0, 32), .075, 14);
+}
+/** A round stand of malachite with gilded rims. */
+export function drum(S, r, h) { gold(S); S.turn([[r - .03, 0], [r - .03, .05]], 64); S.set(0x1f7350, .1, 0, 0, FIN.MALACHITE); S.turn([[r, .05], [r, h * .5], [r, h - .03]], 64); gold(S); S.turn([[r, h - .05], [r + .025, h - .045], [r + .025, h - .005], [r + .018, h + .002], [r - .03, h + .002]], 64); S.set(0x1f7350, .08, 0, 0, FIN.MALACHITE); S.turn([[r - .02, h], [r * .66, h], [r * .33, h], [0, h]], 64); }
 /** One pair. heel: height in metres; 0.02 makes a loafer. */
 export function shoes(S, c, heel) {
   for (const e of [-1, 1]) S.at(e * .062, 0, e * .012, e * .09, 1, () => {

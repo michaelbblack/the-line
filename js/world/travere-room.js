@@ -11,13 +11,16 @@ export const X0 = SHOP.a + .35, X1 = SHOP.b - .35, Z1 = -44.15, Z0 = -65.6, TOP 
 export const G = { y: 5.2, t: .36, z: -55.5 };                                        // gallery: floor, thickness, front edge
 export const STAIR = { x0: 42.4, x1: 31.8, z0: -55.5, z1: -53.3, land: 29.6, n: 32 };  // rises towards -x, to a landing flush with the gallery
 export const LIFT = { x0: 56, x1: 58, z0: -55.5, z1: -53.4, h: 2.5 };
-export const DOOR = { x: T.door, w: 2.4, h: 3.1, z: ZB + .12 }, SLOT = { x: T.slot, w: 1.25, y0: .45, y1: 12.8 };
+export const DOOR = { x: T.door, w: 2.4, h: 3.1, z: ZB + .12 }, SLOT = { x: T.slot, w: T.win.w, y0: T.win.y0, y1: 12 };
 /** Openings to the street, seen from indoors: x is the middle, y the foot. */
 export const OPENINGS = [{ x: SLOT.x, y: SLOT.y0, w: SLOT.w * 2, h: SLOT.y1 - SLOT.y0, z: ZP - .03 }, { x: DOOR.x, y: 0, w: DOOR.w * 2, h: DOOR.h, z: DOOR.z }];
 
 const TABLES = []; for (const x of [22.6, 27.2, 39.6]) for (const z of [-47.6, -51]) TABLES.push([x, z]);
 const PLINTHS = [[44.6, -46.4, .5], [46.1, -46.4, .5], [57.6, -46.6, -.5], [59.3, -47.2, -.5], [24.4, -57.6, .2, G.y], [26.2, -57.9, 0, G.y]];      // dresses on stands: x, z, turned, floor
-const VASES = [[32.2, -45.3, 0], [X1 - .9, -52.4, 0], [X0 + .9, -45.1, 0], [X1 - .9, -64.6, G.y]];
+/** What stands in the window: x, z, radius, height of each drum; and the round table of bags inside the door. */
+const SHOW = [[SLOT.x, -45.55, 1.75, .5], [SLOT.x - 2.75, -45.1, .72, .9], [SLOT.x + 2.75, -45.1, .72, .55], [SLOT.x - 4.2, -44.75, .42, 1.15], [SLOT.x + 4.2, -44.75, .42, 1.15]];
+export const RING = { x: 47.3, z: -51.5, r: 1.65 };
+const VASES = [[42, -45, 0], [X1 - .9, -52.4, 0], [X0 + .9, -45.1, 0], [X1 - .9, -64.6, G.y]];
 const RAILS = [[31.6, -59.2, 0, G.y], [44.8, -58.4, 0, G.y]];                         // clothes rails: x, z, turned, floor
 const MIRRORS = [[43.6, -51.2, .5, 0], [22.2, -58.6, .9, G.y]];
 /** What the walker bumps into, besides walls: { x0, x1, y0, y1, z0, z1 }. */
@@ -25,6 +28,7 @@ const at = (x, z, w, d, h, y = 0) => ({ x0: x - w / 2, x1: x + w / 2, y0: y, y1:
 export const BLOCKS = [
   ...TABLES.map(([x, z]) => at(x, z, 2.2, .95, .9)), at(47.2, -60.65, 6, .9, 1.05), at(34.7, -49.7, 3, 1, .44),
   at(54.9, -61.3, 3, 1, .8, G.y), at(50.7, -60.9, 1, 1, .8, G.y), at(50.7, -59.4, 1, 1, .8, G.y), at(54.4, -59.1, 1.3, 1.3, .38, G.y), at(38.5, -60.05, 4, 1.1, 1.3, G.y), at(51.2, -56.4, 1.6, 1.6, 2, 0), at(57.2, -61.4, 1, 1, .8), at(59.6, -61.4, 1, 1, .8), at(58.4, -61.2, .7, .7, .5),
+  ...SHOW.map(([x, z, r, h]) => at(x, z, r * 2, r * 2, h + 1.8)), at(RING.x, RING.z, RING.r * 1.9, RING.r * 1.9, 1.5),
   ...PLINTHS.map(([x, z, , y = 0]) => at(x, z, .9, .9, 1.8, y)), ...VASES.map(([x, z, y]) => at(x, z, .5, .5, 2.4, y)), ...RAILS.map(([x, z, , y]) => at(x, z, 2.3, .5, 1.7, y)), ...MIRRORS.map(([x, z, , y]) => at(x, z, .8, .5, 2, y)),
 ];
 /** Fitting rooms under the gallery's left end: three cabins, open to the front. */
@@ -86,11 +90,11 @@ export function* parts() {
   }
   S.set(0x2b221c, .28, 0, 0, FIN.MARBLE); cell(.4, () => S.box(43.3, 51.1, .9, 4.1, Z0, Z0 + .05, 'flrtu')); gold(); cell(1, () => { for (const y of [.86, 4.1]) S.box(43.3, 51.1, y, y + .03, Z0, Z0 + .07, 'flrtu'); });
   // street wall: plaster, with the door and the slot; travertine cheeks, a walnut lining at the door
-  const back = (a, b, c, d) => S.quad([b, c, Z1], [a, c, Z1], [a, d, Z1], [b, d, Z1], [0, 0, -1]), dx0 = DOOR.x - DOOR.w, dx1 = DOOR.x + DOOR.w, s0 = SLOT.x - SLOT.w, s1 = SLOT.x + SLOT.w;
+  const back = (a, b, c, d) => S.quad([b, c, Z1], [a, c, Z1], [a, d, Z1], [b, d, Z1], [0, 0, -1]), cheeks = f => { const n = 16, h = i => SLOT.y0 + (T.win.top - SLOT.y0) * i / n, w = y => T.half(T.win, y); for (const e of [-1, 1]) for (let i = 0; i < n; i++) f(SLOT.x + e * w(h(i)), SLOT.x + e * w(h(i + 1)), h(i), h(i + 1), e); }, dx0 = DOOR.x - DOOR.w, dx1 = DOOR.x + DOOR.w, s0 = SLOT.x - SLOT.w, s1 = SLOT.x + SLOT.w;
   yield;
-  cell(.6, () => { trav(); back(X0, s0, 0, TOP); back(s0, s1, 0, SLOT.y0); back(s0, s1, SLOT.y1, TOP); back(s1, dx0, 0, TOP); back(dx0, dx1, DOOR.h, TOP); back(dx1, X1, 0, TOP); });
+  cell(.6, () => { trav(); back(X0, s0, 0, TOP); back(s0, s1, 0, SLOT.y0); back(s0, s1, T.win.top, TOP); back(s1, dx0, 0, TOP); cheeks((xa, xb, ya, yb, e) => { const q = SLOT.x + e * SLOT.w, n = [0, 0, -1]; e < 0 ? S.quad([xa, ya, Z1], [q, ya, Z1], [q, yb, Z1], [xb, yb, Z1], n) : S.quad([q, ya, Z1], [xa, ya, Z1], [xb, yb, Z1], [q, yb, Z1], n); }); back(dx0, dx1, DOOR.h, TOP); back(dx1, X1, 0, TOP); });
   yield;
-  cell(.35, () => { trav(); S.reveal(s0, s1, SLOT.y0, SLOT.y1, ZP, Z1); S.set(0x4a3524, .4, 0, 0, FIN.WALNUT); S.reveal(dx0, dx1, 0, DOOR.h, DOOR.z + .1, Z1, false); });
+  cell(.35, () => { S.set(0x1d6b4d, .2, .1); S.flat(s0, s1, Z1, ZP, SLOT.y0, 1); cheeks((xa, xb, ya, yb, e) => e < 0 ? S.quad([xa, ya, ZP], [xa, ya, Z1], [xb, yb, Z1], [xb, yb, ZP]) : S.quad([xa, ya, Z1], [xa, ya, ZP], [xb, yb, ZP], [xb, yb, Z1])); S.set(0x4a3524, .4, 0, 0, FIN.WALNUT); S.reveal(dx0, dx1, 0, DOOR.h, DOOR.z + .1, Z1, false); });
   wood(0x5b3a24); cell(.5, () => { for (const [a, b, c, d] of [[dx0 - .22, dx0, 0, DOOR.h + .22], [dx1, dx1 + .22, 0, DOOR.h + .22], [dx0, dx1, DOOR.h, DOOR.h + .22]]) S.box(a, b, c, d, Z1 - .08, Z1, 'blrtu'); });
   // skirting
   bronze(); cell(1.2, () => { S.box(X0, X0 + .015, 0, .1, Z0, Z1, 'rt'); S.box(X0, s0 - .2, 0, .1, Z1 - .015, Z1, 'bt'); S.box(s1 + .2, dx0 - .22, 0, .1, Z1 - .015, Z1, 'bt'); S.box(dx1 + .22, X1, 0, .1, Z1 - .015, Z1, 'bt'); S.box(X0 + CABIN.n * CABIN.w, X1, 0, .1, Z0, Z0 + .015, 'ft'); S.box(X0, X1, G.y, G.y + .1, Z0, Z0 + .015, 'ft'); });
@@ -158,10 +162,15 @@ export function* parts() {
   for (const [x, z, y, r] of [[24.9, -49.3, 7.4, 1.9], [39.4, -48.6, 8.2, 2.5], [50.2, -49.4, 7.0, 1.7]]) S.at(x, y, z, 0, 1, () => {
     bronze(); S.turn([[r + .05, 0], [r + .05, .12]], 64); S.turn([[r + .05, .12], [r - .05, .12]], 64); S.turn([[r - .05, .12], [r - .05, 0]], 64); glow(2.7); S.turn([[r - .05, .012], [r + .05, .012]], 64); bronze(); for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + .4; S.bar([[Math.cos(a) * r, .12, Math.sin(a) * r], [0, lid - y, 0]], .006, 5); }
     for (let k = 0; k < 10; k++) { const a = k * TAU / 10; point([x + Math.cos(a) * r, y - .03, z + Math.sin(a) * r], .42 * r / 2, [0, -1, 0], .8, .08); } });
-  // leaves of bronze and hide hung in a long wave between the slot and the door
+  /* ---------- the window, and the carousel one meets on coming in ---------- */
   yield;
-  for (let i = 0; i < 130; i++) { const u = (i % 26) / 25, q = Math.floor(i / 26), x = 29.6 + u * 15 + (rnd() - .5) * .3, z = -46.2 - q * .62 + .8 * Math.sin(u * 5 + q * .3), y = 9.5 + 1.2 * Math.sin(u * 6.3 + q * .55) + (rnd() - .5) * .3; if (Math.hypot(x - 39.4, z + 48.6) < 2.9 && y < 9.3) continue;
-    if (i % 3) S.set([0xb07a44, 0x8a5730][i % 2], .34, 1, 0, FIN.METAL); else S.set(0xe2cfae, .6, 0, 0, FIN.LEATHER); S.at(x, y, z, .5 * Math.sin(u * 9 + q) + .3, 1, () => { S.sheet(2, 5, (a, b) => { const w = (a - .5) * .30 * Math.sin(Math.PI * Math.min(.985, .06 + b * .92)) ** .8, t = b - .5; return [w, t * .62, .16 * t * t + w * w * 1.6]; }, true); S.set(INK, .6); S.bar([[0, .31, .04], [0, lid - y - .5, .04]], .0015, 3); }); }
+  SHOW.forEach(([x, z, r, h], k) => S.at(x, 0, z, 0, 1, () => { GOODS.drum(S, r, h); S.at(0, h, 0, 0, 1, () => { if (k === 0) GOODS.hero(S, 0x8f4a22); else if (k < 3) GOODS.stand(S, k === 1 ? 0 : 2, k === 1 ? 0x8f1f2c : 0xe9dcc0, k === 1 ? GOLD : 0x1f5c45); else S.at(0, 0, 0, k === 3 ? .3 : -.3, 1.7, () => GOODS.bag(S, k === 3 ? 0 : 1, HIDES[k === 3 ? 4 : 1])); }); }));
+  yield;
+  for (const [x, z, , h] of SHOW) for (const e of [-1, 1]) { const big = h === .5; spot([x + e * (big ? 2.6 : .9), 11.6, Z1 + .3], [x, h + (big ? 1.6 : 1), z + .2], big ? 1.5 : 1.1, big ? 30 : 110); } spot([SLOT.x, 11.6, -48.6], [SLOT.x, 2.6, -45.6], 1, 30);
+  yield;
+  S.at(RING.x, 0, RING.z, 0, 1, () => { GOODS.drum(S, RING.r, .34); S.at(0, .34, 0, 0, 1, () => { S.set(0xe6dcc8, .2, 0, 0, FIN.MARBLE); S.turn([[1.08, 0], [1.08, .40], [1.06, .42], [.55, .42], [0, .42]], 60); gold(); S.turn([[1.085, .38], [1.09, .40], [1.07, .425]], 60); }); S.at(0, .76, 0, 0, 1, () => { GOODS.drum(S, .5, .5); S.at(0, .5, 0, .5, 1.9, () => GOODS.bag(S, 0, HIDES[6])); });
+    for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + .2, c = Math.cos(a), n = Math.sin(a), y = Math.PI / 2 - a; S.at(c * .8, .76, n * .8, y, 1, () => cell(.3, () => GOODS.bag(S, [2, 4, 1, 3][i % 4], HIDES[(i * 3 + 1) % 8]))); S.at(Math.cos(a + .39) * 1.36, .34, Math.sin(a + .39) * 1.36, y - .39, 1.1, () => i % 2 ? GOODS.shoes(S, HIDES[(i * 5) % 8], .085) : GOODS.scent(S, i)); } });
+  for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + .6; spot([RING.x + Math.cos(a) * 2.6, lid - .7, RING.z + Math.sin(a) * 2.2], [RING.x, .9, RING.z], .75, 40); }
 
   /* ---------- upstairs: rails, showcase, salon ---------- */
   yield;

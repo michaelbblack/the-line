@@ -65,7 +65,7 @@ if (isMainThread) {
 } else {
   const { P, N, I, C, M, O, tree, direct, now, next, shut, head, lights, openings, GATHER } = workerData, nV = N.length / 3, STEP = 512;
   const dirs = []; for (let i = 0; i < GATHER; i++) { const u = (i + .5) / GATHER, a = i * 2.399963229728653, r = Math.sqrt(u); dirs.push([r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - u)]); }      // the same rays at every vertex: no speckle between neighbours
-  const panes = []; for (const o of openings) { const nx = Math.max(2, Math.round(o.w / 1.2)), ny = Math.max(3, Math.round(o.h / 1.1)); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) panes.push([o.x + o.w * ((i + .5) / nx - .5), o.y + o.h * (j + .5) / ny, o.z, o.w * o.h / nx / ny]); }
+  const panes = []; for (const o of openings) { const nx = Math.max(2, Math.round(o.w / (o.w > 6 ? 1.6 : 1.2))), ny = Math.max(3, Math.round(o.h / 1.1)); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) panes.push([o.x + o.w * ((i + .5) / nx - .5), o.y + o.h * (j + .5) / ny, o.z, o.w * o.h / nx / ny]); }
   const lamps = lights.flatMap(l => { const m = l.r > .07 ? 3 : 1; return Array.from({ length: m }, (_, i) => ({ ...l, e: l.e / m, p: m > 1 ? [l.p[0] + l.r * Math.cos(i * 2.1), l.p[1], l.p[2] + l.r * Math.sin(i * 2.1)] : l.p })); });
   parentPort.on('message', job => {
     for (;;) {

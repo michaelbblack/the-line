@@ -12,7 +12,7 @@ const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e3 = new THREE.Eule
  * site(v, kind) -> { items: [{ p, x, y, z, yaw, k, sy, col }] }; tiersOf(p) -> [{ key, in0, in1, out0, out1, cast }];
  * proto(key) -> { parts: [{ geometry, material, depthMaterial }] } with materials that understand aFade.
  */
-export function createNear(ctx, site, tiersOf, proto) {
+export function createNear(ctx, site, tiersOf, proto, size) {
   const root = new THREE.Group(); ctx.scene.add(root); root.matrixAutoUpdate = true;
   const pools = new Map(); let bx = NaN, by, bz, byaw, anchor = 0, reach = 0, live = -1;
   function pool(t) {
@@ -43,7 +43,7 @@ export function createNear(ctx, site, tiersOf, proto) {
       if (bare(i)) continue;
       const ox = i * BAY - X, sh = i * BAY - anchor;
       for (const t of site(variantOf(i), kindOf(i)).items) {
-        const dy = t.y - y, dz = t.z - z, dx = t.x + ox; if (dy > reach || dy < -reach || dx > reach || dx < -reach) continue;
+        const dy = t.y - y, dz = t.z - z, dx = t.x + ox; if (dy > reach || dy < -reach || dx > reach || dx < -reach || ctx.noTrees?.(i, t, size(t) > 1.3)) continue;
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz), tiers = tiersOf(t.p); if (!tiers || d > tiers.far + 6) continue;
         if (d > 17 && !steep) { const f = dx * cx + dz * cz, w = Math.abs(dx * -cz + dz * cx); if (Math.atan2(w - 5, f) > half) continue; }
         for (const k of tiers) {

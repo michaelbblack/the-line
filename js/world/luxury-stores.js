@@ -90,43 +90,46 @@ function vaelis(S, G, st, lod) {
   word(st, c, 4 * ch + .42, 0.51, ZP + .6, [.05, .04, .03]);
 }
 
-/** Where the door and the slot of Travère are (bay-local x of their middles), and the painted rooms in them. */
+/** Where the door and the window of Travère are (bay-local x of their middles), and the painted rooms in them. */
 export const TRAVERE = {
   get slot() { const q = MAISONS.at(-1); return q.a + (q.b - q.a) * .36; }, get door() { const q = MAISONS.at(-1); return q.a + (q.b - q.a) * .74; },
-  slotRoom: i => room({ d: 6, a: [4, 1.8], b: [0, 2], back: 3, accent: 0x6b3d1e, wall: 0xe6dccb, lux: 1.25 }, i), doorRoom: i => R.bags(0x6b3d1e, i + 40),
+  win: { w: 5.6, y0: .45, top: 12.2 }, way: { w: 3.3, top: 7.6 },
+  /** Half the width of an opening between two curtains at height y. */
+  half: (o, y) => o.w * (1 - Math.min(1, Math.max(0, y) / o.top) ** 2.2),
+  slotRoom: i => room({ d: 6, a: [4, 1.8], b: [1, 3.4], back: 3, accent: 0x1f6b4f, wall: 0xe6dccb, lux: 1.35 }, i), doorRoom: i => R.bags(0x6b3d1e, i + 40),
 };
-/** TRAVÈRE: one travertine monolith, leaning back as it rises, hollowed out a metre deep around a single tall slot of glass whose light lies in the hollow. */
+/** TRAVÈRE: a curtain of stone, fourteen metres high, drawn open like a tent over one great window and again over the door; gilded hems, and a lining of green lacquer. */
 function travere(S, G, st, lod) {
-  const { a, b } = st, acc = 0x6b3d1e, us = a + (b - a) * .36, up = a + (b - a) * .74, hw = 1.5, pw = 3.3, ph = 3.5, D = 1.25;
-  // 0 at the slot, 1 on the untouched face: a tall bowl, and inside it three shallow steps like the rings a chisel leaves
-  const carve = (u, y) => { const d = (u - us) / 5.4, e = (y - 6.6) / 10.5, r = Math.sqrt(d * d + e * e), t = 1 - .95 * Math.exp(-r * r); return t - .05 * Math.sin(Math.min(r, 1.6) * 11.8) * Math.exp(-r * 1.2); };
-  const zAt = (u, y) => ZP + .08 + D * (1 - .55 * y / H) * carve(u, y);
-  const xs = []; for (let u = a; u < b - .01; u += Math.abs(u - us) < 12.5 ? (lod ? 2 : .75) : (lod ? 6 : 3)) xs.push(u); xs.push(us - hw, us + hw, up - pw, up + pw, b); xs.sort((p, q) => p - q);
-  const ys = lod ? [0, .45, 3.5, 7.5, 12.8, H] : [0, .45, 1.8, 3.5, 5, 6.6, 8.2, 9.8, 11.4, 12.8, H];
-  S.set(0xe8d9bc, .6, 0, 0, KIND.TRAVERTINE);
-  const nAt = (u, y) => { const e = .2, dx = (zAt(u + e, y) - zAt(u - e, y)) / (2 * e), dy = (zAt(u, y + e) - zAt(u, y - e)) / (2 * e), l = Math.hypot(dx, dy, 1); return [-dx / l, -dy / l, 1 / l]; };
-  const pt = (u, y) => S.vertC([u, Y + y, zAt(u, y)], nAt(u, y), .58 + .42 * Math.min(1, Math.max(0, carve(u, y))), .42 * Math.exp(-(((u - us) / 2.7) ** 2)) * Math.min(1, Math.max(0, (13.6 - y) / 2)));
-  for (let k = 0; k < xs.length - 1; k++) for (let j = 0; j < ys.length - 1; j++) {
-    const u0 = xs[k], u1 = xs[k + 1], m = (u0 + u1) / 2, y0 = ys[j], y1 = ys[j + 1], yc = (y0 + y1) / 2; if (u1 - u0 < .01) continue;
-    if ((Math.abs(m - us) < hw && yc > .45 && yc < 12.8) || (Math.abs(m - up) < pw && yc < ph)) continue;
-    const i0 = pt(u0, y0); pt(u1, y0); pt(u1, y1); pt(u0, y1); S.i.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+  const { a, b } = st, T = TRAVERE, us = T.slot, up = T.door, rows = lod ? 7 : 18;
+  // three lengths of cloth: x of their two edges at height y, and the number of folds
+  const cloths = [[() => a, y => us - T.half(T.win, y), 13, 0, 1], [y => us + T.half(T.win, y), y => up - T.half(T.way, y), 11, 1, 1], [y => up + T.half(T.way, y), () => b, 10, 1, 0]];
+  const edge = y => ZP + .1 + .42 * (1 - y / H) ** 1.5 + .62;
+  for (const [x0, x1, folds, open0, open1] of cloths) {
+    const n = folds * (lod ? 4 : 9), fold = (s, y) => { const g = Math.min(1, s * 8, (1 - s) * 8), p = folds * s + g * (.26 * Math.sin(s * 23 + y * .22) + .17 * Math.sin(s * 47 + 2 + y * .1)), w = p - Math.floor(p), q = w < .62 ? .5 - .5 * Math.cos(Math.PI * w / .62) : .5 + .5 * Math.cos(Math.PI * (w - .62) / .38), k = Math.sin((Math.floor(p) + folds) * 12.9898) * 43758.5453; return q ** 1.15 * (.62 + .38 * (k - Math.floor(k))); };      // no two folds alike, each leaning a little
+    const roll = s => Math.max(open0 ? Math.exp(-((s * folds / .55) ** 2)) : 0, open1 ? Math.exp(-(((1 - s) * folds / .55) ** 2)) : 0);
+    const P = (s, y) => { const f = fold(s, y), e = roll(s), ease = (g, k) => { let m = 0; for (let j = -2; j <= 2; j++) m += g(y + j * .8) / 5; return g(y) * k + m * (1 - k); }, near = s < .5 ? e : 0, far = s < .5 ? 0 : e, l = ease(x0, near), r = ease(x1, far), z = ZP + .1 + .42 * (1 - y / H) ** 1.5 + (.50 + .22 * (1 - y / H)) * f; return [l + (r - l) * s, Y + y, z + (edge(y) - z) * e]; };
+    S.set(0xecdcc0, .78, 0, 0, KIND.PLAIN); const first = S.p.length / 3;
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+      const s = i / n, y = H * (j / rows), e = .004, A = P(Math.max(0, s - e), y), B = P(Math.min(1, s + e), y), C = P(s, Math.max(0, y - .05)), D = P(s, Math.min(H, y + .05)), p = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], q = [D[0] - C[0], D[1] - C[1], D[2] - C[2]], m = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], k = Math.hypot(...m) || 1, f = Math.max(fold(s, y), roll(s));
+      S.vertC(P(s, y), m.map(w => w / k), .26 + .74 * f ** .75, .30 * Math.exp(-y / 3.2) * (.1 + .9 * f) + .15 * f + .16 * Math.exp(-(H - y) / 2.5) * f);
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const c = first + j * (n + 1) + i, d = c + n + 1; S.i.push(c, c + 1, d + 1, c, d + 1, d); }
   }
-  for (const e of [-1, 1]) {                                            // the slot's splayed cheeks, and the ends of the block
-    const u = us + e * hw, ui = us + e * (hw - .25), q = [[u, Y + .45, zAt(u, .45)], [ui, Y + .45, ZP + .02], [ui, Y + 12.8, ZP + .02], [u, Y + 12.8, zAt(u, 12.8)]];
-    S.set(0xf0dcb6, .6, 0, .5, KIND.TRAVERTINE); e < 0 ? S.quad(q[0], q[1], q[2], q[3]) : S.quad(q[1], q[0], q[3], q[2]);
-    S.set(0xe8d9bc, .6, 0, 0, KIND.TRAVERTINE); const x = e < 0 ? a : b, f = [[x, Y, ZP], [x, Y, zAt(x, 0)], [x, Y + H, zAt(x, H)], [x, Y + H, ZP]];
-    e < 0 ? S.quad(f[0], f[1], f[2], f[3]) : S.quad(f[1], f[0], f[3], f[2]);
-    const o = up + e * pw, g = [[o, Y, ZP], [o, Y, zAt(o, 0)], [o, Y + ph, zAt(o, ph)], [o, Y + ph, ZP]]; e > 0 ? S.quad(g[0], g[1], g[2], g[3]) : S.quad(g[1], g[0], g[3], g[2]);
+  // the hems: a gilded border along each opening, and behind it the lining, back to the glass
+  for (const [o, c, back] of [[T.win, us, ZP + .03], [T.way, up, ZP + .01]]) for (const e of [-1, 1]) {
+    const k = lod ? 8 : 22; for (let j = 0; j < k; j++) { const y0 = o.top * .995 * (j / k), y1 = o.top * .995 * ((j + 1) / k), X = y => c + e * T.half(o, y), t = .13, z0 = edge(y0) + .02, z1 = edge(y1) + .02, A = [X(y0) + e * t, Y + y0, z0], B = [X(y0) - e * .02, Y + y0, z0], C = [X(y1) - e * .02, Y + y1, z1], D = [X(y1) + e * t, Y + y1, z1];
+      S.set(0xb88a4e, .28, 1, .06, KIND.GOLD); e < 0 ? S.quad(A, B, C, D) : S.quad(B, A, D, C);
+      S.set(0x10452f, .42, 0, .26, KIND.PLAIN); const E = [B[0], B[1], back], F = [C[0], C[1], back]; e < 0 ? S.quad(B, E, F, C) : S.quad(E, B, C, F); }
   }
-  S.quad([us - hw, Y + .45, zAt(us - hw, .45)], [us + hw, Y + .45, zAt(us + hw, .45)], [us + hw - .25, Y + .45, ZP + .02], [us - hw + .25, Y + .45, ZP + .02]);   // the sill and the head of the slot
-  S.quad([us - hw + .25, Y + 12.8, ZP + .02], [us + hw - .25, Y + 12.8, ZP + .02], [us + hw, Y + 12.8, zAt(us + hw, 12.8)], [us - hw, Y + 12.8, zAt(us - hw, 12.8)]);
-  if (lod) G.front(us - hw + .25, us + hw - .25, Y + .45, Y + 12.8, ZP + .02, TRAVERE.slotRoom(st.i));                       // near by, interior-travere.js fills the slot and the door
-  S.quad([up - pw, Y + ph, ZP], [up + pw, Y + ph, ZP], [up + pw, Y + ph, zAt(up + pw, ph)], [up - pw, Y + ph, zAt(up - pw, ph)]);
-  S.set(0x5b4230, .45, .4, 0, KIND.BRONZE); S.wall(up - pw, up + pw, Y, Y + ph, ZP, [[up - 2.4, up + 2.4, Y - 1, Y + 3.1]]);
-  if (lod) portal(S, G, st, up - 2.4, up + 2.4, 3.1, 0x4a3524, TRAVERE.doorRoom(st.i));
+  S.set(0x10452f, .42, 0, .26, KIND.PLAIN); S.front(us - 1.3, us + 1.3, Y + 11.95, Y + 13, ZP + .025);                                // the lining closes the tip of the tent
+  S.set(0xb88a4e, .28, 1, .06, KIND.GOLD); { const z = edge(T.win.top) + .04, y = Y + T.win.top; S.quad([us, y - .3, z], [us + .2, y + .02, z], [us, y + .42, z], [us - .2, y + .02, z], [0, 0, 1]); }      // and a gilded stud pins it
+  if (lod) G.front(us - T.win.w, us + T.win.w, Y + T.win.y0, Y + 12, ZP + .02, T.slotRoom(st.i));                                // near by, interior-travere.js fills the window and the door
+  S.set(0x10452f, .42, 0, .2, KIND.PLAIN); S.flat(us - T.win.w, us + T.win.w, ZP - .02, ZP + .9, Y + T.win.y0, 1); S.set(0x5b4230, .4, .7, 0, KIND.BRONZE); S.front(us - T.win.w, us + T.win.w, Y, Y + T.win.y0, ZP + .9);
+  S.set(0x0e3b29, .42, 0, .14, KIND.PLAIN); S.wall(up - T.way.w, up + T.way.w, Y, Y + T.way.top, ZP, [[up - 2.4, up + 2.4, Y - 1, Y + 3.1]]);
+  if (lod) portal(S, G, st, up - 2.4, up + 2.4, 3.1, 0x4a3524, T.doorRoom(st.i));
   else { S.set(0x4a3524, .38, .75, 0, KIND.BRONZE); S.reveal(up - 2.4, up + 2.4, Y, Y + 3.1, ZP, ZD, false); S.set(WARM, .5, 0, 2.4); S.flat(up - 2.15, up + 2.15, ZP - .42, ZP - .3, Y + 3.096, -1); st.doors.push([up - 2.4, up + 2.4]); }
-  st.solid.push([a, up - pw, zAt(a, 0)], [up + pw, b, zAt(b, 0)]);
-  word(st, a + (b - a) * .56, 6.1, .46, zAt(a + (b - a) * .56, 6.1) + .03, [.42, .31, .2]);
+  st.solid.push([a, up - T.way.w, edge(0)], [up + T.way.w, b, edge(0)]);
+  word(st, up, 3.72, .74, ZP + .03, [1.5, 1.12, .6]);
 }
 
 /** LUMEYRA: a lantern of warm light behind two layers of woven stainless bands, over a floor of clear glass. */
@@ -296,7 +299,7 @@ export const MAISONS = [
   { name: 'ASTRELL', bay: 11, half: 1, w: 27, build: astrell, glow: 0xdde6ff, far: [[0, 4.3, 0xffe0b8, .5, 0, .6, 0], [4.3, 14, 0xe2e6ea, .05, 1, 0, 8]] },
   { name: 'LUMEYRA', bay: 12, half: -1, w: 27, build: lumeyra, glow: 0xffd490, far: [[0, 4.5, 0xffe0b8, .5, 0, .6, 0], [4.5, 14, 0xd9b27a, .6, .3, .8, 0]] },
   { name: 'BELVISE', bay: 12, half: -1, w: 27, build: belvise, glow: 0xfff0dc, far: [[0, 14, 0x2a2119, .4, .5, .15, 2]], mark: [0, 11, 9, 0xf1ede5, 0], mark2: [0, 4.8, 27, 0xf1ede5, 0] },
-  { name: 'TRAVÈRE', bay: 12, half: 1, w: 44, build: travere, glow: 0xffd2a0, far: [[0, 14, 0xd9c7a6, .6, 0, .12, 1]], mark: [.45, 12.8, 2.6, 0xffd9a8, 1.6, -.14] },
+  { name: 'TRAVÈRE', bay: 12, half: 1, w: 44, build: travere, glow: 0xffd2a0, far: [[0, 14, 0xe6dcc8, .6, 0, .14, 0]], mark: [.45, 9.6, 8.4, 0xffd9a8, 1.3, -.14] },
 ];
 /** Bay-local extent of every maison: two of 27 m share a half bay; one of 44 m stands alone in it. */
 const byRun = new Map();
