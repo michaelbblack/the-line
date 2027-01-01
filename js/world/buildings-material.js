@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { patch, U } from '../core/shared.js';
 import { tex } from '../core/assets.js';
+import { mediaPars, mediaUniforms } from './buildings-media.js';
 
 const vPars = /* glsl */`
 attribute vec4 aTan, aMat, aRoom;
@@ -22,7 +23,7 @@ float bH(vec2 p, float s){ return lnHash(p + vec2(s * 1.37 + 3.1, s * 2.71 + mod
 float bLine(float d, float w, float f){ return (1. - smoothstep(w - f * .5, w + f, d)) * min(1., (2. * w + f * .2) / (f + 1e-4)); }
 float ph0(float k){ return fract(k * .37); }
 vec3 bPane;                                    // window light found by bClad where it draws a glazed cuboid
-float bSeam(float x, float p, float w, float f){ return bLine(abs(fract(x / p + .5) - .5) * p, w, f); }
+${mediaPars}float bSeam(float x, float p, float w, float f){ return bLine(abs(fract(x / p + .5) - .5) * p, w, f); }
 vec3 bPalette(float id, float sd){
   float t = fract(sd * .6180339), u = fract(sd * .7548777);
   vec3 c = vec3(.50, .54, .59);                                              // pale steel
@@ -224,6 +225,9 @@ const color = /* glsl */`
   // Cladding between the grounds: light passed back and forth across the canyon, and washes from the planted ledges and
   // walks below. Weaker after dark, when the walls should fall back behind their windows.
   if (id < 5.5) { float up = mod(vWP.y + .5, 100.), keep = 1. - .78 * uNight; bEmit += col * oc * lnInside(vWP) * keep * (lnGlow(vWP.y) * vec3(1.06, 1., .93) * .30 + lnArt(vWP) * vec3(1., .85, .68) * (.075 + .085 * exp(-up / 26.))); }
+  // After dark some clad cuboids are media surfaces (buildings-media.js). By day this is one comparison.
+  if (uNight > .04 && (id < 5.5 || (id > 12.5 && id < 13.5))) { vec3 md = mdEmit(vWP, N, vBay, f, id > 12.5);
+    if (md.r + md.g + md.b > 0.) { float k = smoothstep(.12, .8, uNight); bEmit = bEmit * (1. - .6 * k) + md * k * oc * (.72 + .25 * dot(col, vec3(.3, .5, .2))); } }
   diffuseColor.rgb = col * oc;
 }`;
 const rough = `roughnessFactor = clamp(bRough, .03, 1.); metalnessFactor = bMetal;`;
@@ -236,7 +240,7 @@ export function facadeMaterial() {
   if (mat) return mat;
   const T = (n, o) => ({ value: tex('textures/' + n + '.webp', { aniso: 4, ...o }) }), S = { srgb: true };
   mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6, metalness: 1 }), 'buildings', {
-    uniforms: { tTimber: T('timber_deck_albedo', S), tConcrete: T('concrete_light_albedo', S), tStone: T('travertine_banded_albedo', S), tMetal: T('metal_brushed_albedo', S), tGrass: T('grass_albedo', S) },
+    uniforms: { tTimber: T('timber_deck_albedo', S), tConcrete: T('concrete_light_albedo', S), tStone: T('travertine_banded_albedo', S), tMetal: T('metal_brushed_albedo', S), tGrass: T('grass_albedo', S), ...mediaUniforms() },
     vPars, vertex, fPars, color, rough, normal, emissive: 'totalEmissiveRadiance = bEmit;',
   });
   const base = mat.onBeforeCompile; mat.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
