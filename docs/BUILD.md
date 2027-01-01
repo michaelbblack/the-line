@@ -43,6 +43,7 @@ tower |x|<9, 44<|z|<62, full height, lift doors on the canyon face at |z|=44.
 | light | core/shared.js, sky.js, pipeline.js, shadows.js, materials.js |
 | buildings | world/buildings.js |
 | public | world/public.js |
+| commercial stretches | world/strip-plan.js (where: Anwar Parade, bays 20-22 level 3, and about one bay in six elsewhere), strip-ads.js (all pictures and signs, invented, drawn on two sheets; their shaders), strip-art.js (sculptures), strip.js (hangs it all up; people with telephones, through `people.guests` and the poses `selfie` and `film` in people-rig.js) |
 | interiors | world/interior-kit.js (writer, finishes, reflections, sliding doors), world/travere-room.js and travere-goods.js (what stands in Travère), world/travere-birds.js (the flock: one draw call, placed by the clock), world/interior-travere.js (draws it, door, lift, opening hours), world/travere-people.js (staff and shoppers: where they stand, sit and walk; numbers follow demand.js). After changing the room run `node tools/bake-room.mjs`; `--check` tells whether the stored light still fits. The apartment over Lantern Row (floor 221): world/home-room.js and home-goods.js (plan, furniture), world/interior-home.js (balcony, landing, doors, seats), systems/lifts-stops.js (lift stops between decks); its light is baked with `node tools/bake-room.mjs home` |
 | greenery | world/greenery.js |
 | exterior | world/exterior.js |

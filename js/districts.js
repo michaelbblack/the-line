@@ -39,7 +39,7 @@ export const REGIONS = [
   region('landing', 'The Landing', 9, 71, '--you', '#0b7a57', [10, 41],
     'The first city modules behind the harbour, where every district drawn by hand stands.',
     ['the three hand-designed districts and the opening views', 'tan knolls, a rock outcrop between km 6 and 10, the sea two or three kilometres to the south'],
-    ['Lantern Row, the luxury shopping street', 'The Basins', 'The Shore', 'Water Parasols', 'the first shade roof outside the south wall']),
+    ['Lantern Row, the luxury shopping street', 'Anwar Parade, the commercial blocks', 'The Basins', 'The Shore', 'Water Parasols', 'the first shade roof outside the south wall']),
   region('plain', 'Gulf Plain', 72, 307, '--steel', '#8fa3a8', [6, 33],
     'Thirty kilometres of pale gravel plain with the gulf never far to the south.',
     ['flat gravel and braided wadi beds, stray dune fields', 'the sea on the south side, closest (about 1 km) near km 39 where the ground is almost at sea level', 'low ranges far off'],
@@ -123,6 +123,8 @@ const named = [
   D('luxury', LUXURY.name, 'luxury quarter', span(LUX_BAYS[0], LUX_BAYS[2]), LUX_LEVEL, LUX_SIDE,
     'The luxury shopping street: ten maisons, each behind a facade of its own design, along 420 m of boulevard 200 m up on the north side, one shuttle stop inland from the harbour.',
     'luxury', at(LUXURY.x0 + 67, LUXURY.y, -36.5, -15, 7)),                    // the view world/luxury.js gives the Places menu
+  D('parade', 'Anwar Parade', 'commercial quarter', span(20, 22), 3, 0,
+    'Three blocks of boulevard given over to shops: screens, slogans, glossy sculpture and people filming themselves with it. Smaller doses of the same turn up all along the city.', 'parade', at(2812, 300, -36.7, -9, 7)),      // world/strip.js
   D('garden', 'The Basins', 'garden', span(24, 26), null, 0,
     'Round hanging gardens on six tall stems, with pools, curved bridges and stepped water, from the forest to the roof.', 'garden', at(3512, 400, -31, 26, 7)),
   D('park', 'The Shore', 'park', span(34, 36), 3, 1,

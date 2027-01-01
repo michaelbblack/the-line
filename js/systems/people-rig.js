@@ -23,8 +23,9 @@ const CAST = [
   ['Male_Adult_19', 'm', .75, [WHITE, [.94, .92, .86], [.82, .85, .92], [.8, .72, .6]]],
 ];
 export const WALK_FRAMES = 32, IDLE_FRAMES = 64;
-const ROWS = WALK_FRAMES + IDLE_FRAMES + 2;               // + leaning and sitting poses
-export const CLIP = { walk: 0, idle: WALK_FRAMES, lean: WALK_FRAMES + IDLE_FRAMES, sit: WALK_FRAMES + IDLE_FRAMES + 1 };
+export const PHONE_FRAMES = 16;
+const ROWS = WALK_FRAMES + IDLE_FRAMES + 2 + 2 * PHONE_FRAMES;               // + leaning and sitting poses, and two ways to hold up a telephone
+export const CLIP = { walk: 0, idle: WALK_FRAMES, lean: WALK_FRAMES + IDLE_FRAMES, sit: WALK_FRAMES + IDLE_FRAMES + 1, selfie: WALK_FRAMES + IDLE_FRAMES + 2, film: WALK_FRAMES + IDLE_FRAMES + 2 + PHONE_FRAMES };
 export const STRIDE = { m: 1.187, f: 1.412 };             // metres per walk cycle
 export const IDLE_TIME = { m: 2.708, f: 2.667 };
 const BONES = 80, TEXW = BONES * 3;
@@ -154,6 +155,13 @@ function sitPose(root, bones) {
   }
 }
 
+/** One arm out with a telephone turned on oneself, or both hands holding it up at somebody else. */
+function phonePose(root, bones, film) {
+  if (film) for (const [s, k] of [['L', 1], ['R', -1]]) { turn(root, bones, `Bip01 ${s} UpperArm`, X, -.9); turn(root, bones, `Bip01 ${s} Forearm`, X, -1.0); turn(root, bones, `Bip01 ${s} Forearm`, Y, -.42 * k); }
+  else { turn(root, bones, 'Bip01 R UpperArm', X, -1.55); turn(root, bones, 'Bip01 R UpperArm', Y, .12); turn(root, bones, 'Bip01 R Forearm', X, -.22); turn(root, bones, 'Bip01 Neck', X, -.06); }
+}
+const where = (bones, name) => { const b = bones.find(q => q.name === name || q.name === name.replace(/ /g, '_')); return b ? new THREE.Vector3().setFromMatrixPosition(b.matrixWorld) : new THREE.Vector3(0, 1.5, .5); };
+
 function bake(scene, clips, sex, bones, inverses, data, row0, step) {
   const mixer = new THREE.AnimationMixer(scene), m = new THREE.Matrix4();
   const rest = bones.map(b => [b.position.clone(), b.quaternion.clone()]);
@@ -171,6 +179,10 @@ function bake(scene, clips, sex, bones, inverses, data, row0, step) {
   };
   const legs = step < 1 ? bones.map((b, i) => [b, rest[i][1]]).filter(([b]) => /Thigh|Calf|Foot/.test(b.name)) : [];
   run('walk', WALK_FRAMES, CLIP.walk, () => { for (const [b, q] of legs) b.quaternion.slerpQuaternions(q, qa.copy(b.quaternion), step); }); run('idle', IDLE_FRAMES, CLIP.idle); run('idle', 1, CLIP.lean, () => leanPose(scene, bones)); run('idle', 1, CLIP.sit, () => sitPose(scene, bones));
+  const hands = {};      // where the telephone is, in the figure's own space
+  run('idle', PHONE_FRAMES, CLIP.selfie, () => { phonePose(scene, bones, false); scene.updateMatrixWorld(true); hands.selfie ??= where(bones, 'Bip01 R Hand').toArray(); });
+  run('idle', PHONE_FRAMES, CLIP.film, () => { phonePose(scene, bones, true); scene.updateMatrixWorld(true); hands.film ??= where(bones, 'Bip01 R Hand').add(where(bones, 'Bip01 L Hand')).multiplyScalar(.5).toArray(); });
+  return hands;
 }
 
 /** Height of the lowest point of the figure over `frames` rows, to stand feet on the floor. */
@@ -228,13 +240,13 @@ export async function loadCast(ctx) {
     scene.updateMatrixWorld(true); scene.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
     const skel = meshes[0].skeleton, bones = skel.bones.slice(0, BONES);
     const data2 = merge(meshes, bones), row = ci * ROWS;
-    bake(scene, anims.animations, sex, bones, skel.boneInverses, data, row, step);
+    const hands = bake(scene, anims.animations, sex, bones, skel.boneInverses, data, row, step);
     const map = atlasOf(meshes);
     for (const m of meshes) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
     // fingers move with the hand and face bones with the head at this distance
     const group = bones.map((b, i) => { let n = b; while (/Finger|Nub|Eye|Jaw|Lip|Mouth|Cheek|Nose|brow|Masseter|Caninus|Tongue|Toe/.test(n.name) && n.parent?.isBone) n = n.parent; return bones.indexOf(n) < 0 ? i : bones.indexOf(n); });
     const mid = decimate(data2, .034, group), low = decimate(data2, .085, group, 5);
-    return { name, sex, share, tints, row, map, stride: STRIDE[sex] * step, idle: IDLE_TIME[sex], foot: footLevel(data2, data, row), seat: footLevel(data2, data, row + CLIP.sit, 1), near: geometryOf(data2), mid: geometryOf(mid), low: geometryOf(low), caster: geometryOf(low), tris: [data2, mid, low].map(d => d.idx.length / 3) };
+    return { hands, name, sex, share, tints, row, map, stride: STRIDE[sex] * step, idle: IDLE_TIME[sex], foot: footLevel(data2, data, row), seat: footLevel(data2, data, row + CLIP.sit, 1), near: geometryOf(data2), mid: geometryOf(mid), low: geometryOf(low), caster: geometryOf(low), tris: [data2, mid, low].map(d => d.idx.length / 3) };
   });
   const bonesTex = new THREE.DataTexture(data, TEXW, ROWS * CAST.length, THREE.RGBAFormat, THREE.FloatType);
   bonesTex.needsUpdate = true;

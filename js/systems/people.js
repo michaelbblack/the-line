@@ -11,7 +11,7 @@ import { stopSpot } from './shuttles-parts.js';
 import { pathAt, bridgeBeds, plazaPools, ROOF_EDGE_SEATS, ROOF_EDGE_Z } from '../world/public-plan.js';
 import { patch } from '../core/shared.js';
 import { rng } from '../core/rng.js';
-import { loadCast, SPRITE, CLIP, WALK_FRAMES, IDLE_FRAMES } from './people-rig.js';
+import { loadCast, SPRITE, CLIP, WALK_FRAMES, IDLE_FRAMES, PHONE_FRAMES } from './people-rig.js';
 import { createAir } from './people-air.js';
 import { foot } from './demand.js';
 
@@ -559,9 +559,14 @@ export async function create(ctx) {
   const GUEST_TRIS = 15000, GUEST_NEW = 2;
   const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= GUEST_TRIS / 2); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
   let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
-  function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1) {      // walked: metres gone so far, for somebody on the move
+  function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1, pose = null) {      // walked: metres gone so far, for somebody on the move. pose 'selfie' or 'film': holds up a telephone; returns where it is
     const N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
     if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, true); return; }
+    if (pose) {
+      const u = it / IDLE_FRAMES * PHONE_FRAMES, r0 = ch.row + CLIP[pose], k = .95 + (id >>> 4) % 10 * .01, h = ch.hands[pose], s = Math.sin(yaw), e = Math.cos(yaw);
+      draw(X, y, z, yaw, c, k, ch.tints[(id >>> 8) % ch.tints.length], 1, r0 + Math.floor(u), r0 + (Math.floor(u) + 1) % PHONE_FRAMES, u % 1, false, 0, guestCam, minLod, false, true, true);
+      return [X + (h[0] * e + h[2] * s) * k, y + (h[1] - ch.foot) * k, z + (h[2] * e - h[0] * s) * k];
+    }
     draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, true);
   }
 
