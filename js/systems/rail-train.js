@@ -108,8 +108,8 @@ export function makeTrain(display, people = null) {
   leaves.add(...S.leaf.build(S.out, id()).children, ...S.leafIn.build(S.inn, id()).children);
   const fine = S.fine.build(S.inn, cars), plain = S.plain.build(S.inn, cars); g.add(hull, noses, leaves, fine, plain);
   // every seat and every place to stand has someone ready: group 0 sits, group 1 stands, and rail.js sets how full each is for the hour
-  if (people) { const r = rng(17, 3), spots = []; for (const x of CAR_X) { for (const [sx, sz] of SEATS) spots.push({ x: x + sx + .02, y: .0, z: sz, yaw: 0, sit: true, rank: r(), group: 0 }); for (const [sx, sz, lo, hi] of STANDING) spots.push({ x: x + sx + r.range(-.05, .05), y: 0, z: sz + r.range(-.04, .04), yaw: r.pick([0, Math.PI, Math.PI / 2, -Math.PI / 2]) + r.range(-.5, .5), rank: r.range(lo, hi), group: 1 }); }
-    g.riders = crowd(people, spots, 1, 23, null, { caps: [14, 40, 90], reach: [9, 22, 38], beyond: 115 }); g.add(g.riders); }
+  if (people) { const r = rng(17, 3), spots = []; for (const x of CAR_X) { for (const [sx, sz] of SEATS) spots.push({ seat: true, x: x + sx + .02, y: .0, z: sz, yaw: 0, sit: true, rank: r(), group: 0 }); for (const [sx, sz, lo, hi] of STANDING) spots.push({ x: x + sx + r.range(-.05, .05), y: 0, z: sz + r.range(-.04, .04), yaw: r.pick([0, Math.PI, Math.PI / 2, -Math.PI / 2]) + r.range(-.5, .5), rank: r.range(lo, hi), group: 1 }); }
+    g.riders = crowd(people, spots, 1, 23, null, { caps: [14, 40, 90], reach: [9, 22, 38], beyond: 115 }); g.add(g.riders); g.seats = spots.filter(s => s.seat); }
   const m = new THREE.Matrix4(); let was = [-1, -1];
   g.doors = (left, right) => {                           // fraction open on the -z and +z sides
     if (was[0] === left && was[1] === right) return; was = [left, right]; let i = 0;

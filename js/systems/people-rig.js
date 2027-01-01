@@ -240,6 +240,7 @@ export async function loadCast(ctx) {
   bonesTex.needsUpdate = true;
   const uniforms = { tBones: { value: bonesTex } };
   for (const c of chars) {
+    c.bones = bonesTex;
     c.material = skinned(new THREE.MeshStandardMaterial({ map: c.map, roughness: .82, metalness: 0, alphaTest: .35, side: THREE.DoubleSide }), 'ppl-skin', uniforms, true);
     c.depth = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: c.map, alphaTest: .35 }), 'ppl-depth', uniforms, false);
   }

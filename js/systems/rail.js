@@ -11,17 +11,21 @@ import { buildTunnels } from './rail-tunnel.js';
 import { loadPeople } from './rail-people.js';
 import { stationSigns, stationName, cabinDisplay } from './rail-signs.js';
 import { STATIONS, journey, clockText, kmh, CRUISE, PROMISE } from './rail-journey.js';
+import { createFlow } from './rail-flow.js';
+import { EYE } from '../core/player.js';
 import { rail as railDemand, railAt, RAIL } from './demand.js';
 
 const LAST = STATIONS.length - 1, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = x => x * x * (3 - 2 * x);
 const EXPOSURE = .60;
 const STAND = RAIL.stand;                                 // seconds a train stands at the platform; the time between trains comes from demand.js
 const PHASE = [.29, .70, .05, .90];                       // where in its headway each track is when the traveller comes down
+const SEAT_EYE = 1.27, SEAT_TIME = 1.1;                  // eye height of someone sitting down, and how long sitting or rising takes
 const SEAT_SHARE = 1 / RAIL.seats, STAND_PLACES = 110;     // figures a car can show: every seat, and 110 places to stand
 
 export async function create(ctx) {
   const P = ctx.player, scene = ctx.scene, signs = stationSigns(), screen = cabinDisplay(), people = await loadPeople().catch(() => null);
   const station = buildStation(ctx, signs, people), tunnels = buildTunnels(), trains = TRACKS.map(() => makeTrain(screen.texture, people));
+  const flow = people && station.crowd ? createFlow(ctx, station) : null, calls = TRACKS.map(() => ({})); if (flow) station.hall.add(flow.group);
   const root = new THREE.Group(); root.position.y = RAIL_Y; root.add(tunnels.group, ...trains); scene.add(root);
   const place = new THREE.Group(); place.position.y = RAIL_Y; place.add(station.hall, station.shaft); scene.add(place);
 
@@ -56,6 +60,15 @@ export async function create(ctx) {
   function crowds() {
     const c = station.crowd; if (!c) return; c.level(0, (.12 + .88 * Math.min(1, railDemand(ctx.env.hour))) * few);
     for (let k = 0; k < 4; k++) c.level(1 + k, !stopsHere(sn, k) ? 0 : waiting(k) * few * (isExpressTrack(k) ? svc[k].perDoor / QUEUE.express : svc[k].perDoor / 2 / QUEUE.local));
+  }
+
+  /** The moving people at the doors near the visitor (rail-flow.js). */
+  function moving(X, z) {
+    if (!flow) return; if (!station.hall.visible || steps || ride && ((ride.s?.v || 0) > 40 || Math.abs(X) > 260)) return flow.clear();
+    for (let k = 0; k < 4; k++) { const c = calls[k], s = svc[k], ex = isExpressTrack(k), on = ride?.k === k, t = on ? ride.flow : clock[k], per = period[k], st = on && ride.s ? standing(ride, ride.s) : null;
+      c.t = t; c.stay = on ? 1e9 : STAND; c.c = on ? 1e9 : t >= STAND ? t - STAND : Math.max(0, t + per - STAND); c.build = Math.max(20, per - STAND); c.shutting = on ? !!st && t > 0 && st[1] < 5.5 : t > STAND - 5;
+      c.n = !stopsHere(sn, k) ? 0 : Math.min(ex ? QUEUE.express : QUEUE.local, (ex ? s.perDoor : s.perDoor / 2) * few); c.left = Math.min(1, s.left); c.roomy = s.standing < 12; }
+    flow.update(time, sn, X, z, STAND, calls);
   }
 
   /* ---------- walking ---------- */
@@ -106,19 +119,39 @@ export async function create(ctx) {
   function start(service, k, n, dir) {
     const j = journey(service, n, dir); if (!j) return null;
     const X0 = STATIONS[n].X, dx = P.X - X0, door = DOORS.reduce((a, b) => Math.abs(b - dx) < Math.abs(a - dx) ? b : a);
-    ride = { j, k, dir, n0: n, t: -9, rate: 1, want: 1, X: X0, s: null, x: dx, z: P.z - TRACKS[k], path: [[door, (P.z > TRACKS[k] ? 1 : -1) * 2.6], [door, 0]], out: false, off: false, panel: 0, shown: 0, vf: 0, vs: 0, pass: 12, passX: 1e6, open: 1 };
+    ride = { j, k, dir, n0: n, t: -9, rate: 1, want: 1, X: X0, s: null, x: dx, z: P.z - TRACKS[k], path: [[door, (P.z > TRACKS[k] ? 1 : -1) * 2.6], [door, 0]], out: false, off: false, panel: 0, shown: 0, vf: 0, vs: 0, pass: 12, passX: 1e6, open: 1, flow: clamp(clock[k], 0, STAND - 5), fn: n, seat: null, down: 0, push: 0 };
     const R = ride, act = (label, f) => ({ label, act() { f(); R.panel = 0; } });
     R.speeds = [1, 4, 15].map(r => act(`×${r}`, () => { R.want = r; }));
     R.leave = service === 'direct' ? null : act('Get off at next stop', () => { R.off = !R.off; });
     R.skip = act('Skip to the approach', () => { const s = R.j.at(Math.max(0, R.t)); if (s.phase === 'run' && s.wait > 40) { R.t += s.wait - 40; R.jump = true; } });
-    R.exit = act('Step out', () => alight());
-    P.mount({ name: 'train', walk: true /* the train moves the rider itself; this tells the touch controls to stay */, step: rideStep, eject() { ride = null; ctx.ui.trip(null); } }, 'train');
+    R.exit = act('Step out', () => alight()); R.sit = act('Find a seat', () => { const s = seatNear(13, 0); if (s) takeSeat(s); else ctx.ui.toast('Every seat in this car is taken'); }); R.stand = act('Stand up', standUp);
+    P.mount({ name: 'train', walk: true /* the train moves the rider itself; this tells the touch controls to stay */, step: rideStep, eject() { emptySeat(ride); ride = null; ctx.ui.trip(null); } }, 'train');
     return R;
   }
   /** Seconds since the doors' station stop began, and until it ends; Infinity when held. */
   function standing(R, s) {
     if (R.t <= 0) return [99, -R.t]; if (s.phase === 'end') return [R.t - R.j.total, 1e9];
     if (s.phase === 'dwell') return [60 - s.wait, R.off ? 1e9 : s.wait]; return null;
+  }
+  /* ---------- a seat ---------- */
+  /** The nearest empty seat within reach metres along the aisle; look > 0 prefers one the visitor is facing. */
+  function seatNear(reach, look) {
+    const R = ride, g = R && trains[R.k]; if (!g?.seats || !g.riders || R.seat || R.path || Math.abs(R.z) > .6) return null; const d = P.dir(), car = Math.floor((R.x + 100) / 25); let b = null, bd = 1e9;
+    for (const s of g.seats) { const dx = s.x - R.x, dz = s.z - R.z; if (Math.abs(dx) > reach || Math.floor((s.x + 100) / 25) !== car || g.riders.filled(s)) continue; const h = Math.hypot(dx, dz), c = h - look * (dx * d.x + dz * d.z) / h; if (c < bd) { bd = c; b = s; } }
+    return b;
+  }
+  function takeSeat(s) { const R = ride; R.seat = s; R.down = 0; R.rise = false; R.push = 0; R.vf = R.vs = 0; R.zs = null; trains[R.k].riders.keep(s); }
+  function standUp() { const R = ride; if (R?.seat) { R.rise = true; R.panel = 0; } }
+  function emptySeat(R) { if (!R?.seat) return; trains[R.k].riders?.keep(null); R.seat = null; R.down = 0; P.eye = EYE; }
+  /** Along the aisle to the row, then across and down; the same way back. */
+  function seatStep(R, dt) {
+    const s = R.seat, I = P.input; P.speed = 0;
+    if (R.zs === null) { const dx = s.x - R.x, m = Math.min(Math.abs(dx), 1.5 * dt); R.x += Math.sign(dx) * m; R.z *= Math.exp(-dt * 6); P.bob += m; if (m) P.speed = 1.5; if (Math.abs(dx) < .02) { R.zs = R.z; R.turn = Math.atan2(Math.sin(-P.yaw), Math.cos(P.yaw)); } if (R.rise) return emptySeat(R); return; }
+    // pushing the stick or a movement key for a moment means getting up
+    R.push = Math.hypot(I.f, I.s) > .5 ? R.push + dt : 0; if (R.push > .3 && R.down >= 1) standUp();
+    const was = ease(R.down); R.down = clamp(R.down + (R.rise ? -dt : dt) / SEAT_TIME, 0, 1); const u = ease(R.down);
+    if (!R.rise) P.yaw += R.turn * (u - was);              // the seats face along the car; after that the visitor looks where they like
+    R.z = R.zs + (s.z - R.zs) * u; R.x = s.x - .10 * u; P.eye = EYE + (SEAT_EYE - EYE) * u; if (R.rise && R.down <= 0) emptySeat(R);
   }
   const free = (x, z) => { if (Math.abs(x) > 99.4) return false; const c = ((x + 100) % 25 + 25) % 25 - 12.5, a = Math.abs(z); return a < .27 || (a < 1.12 && Math.abs(Math.abs(c) - 8.2) < .62); };
   function rideStep(dt) {
@@ -128,18 +161,21 @@ export async function create(ctx) {
     if (!held) { let step = dt * (R.t < 0 || s0?.phase === 'end' ? 1 : R.rate); if (boarding) step = Math.min(step, Math.max(0, -5.5 - R.t)); R.t += step; }
     const s = R.s = R.j.at(Math.max(0, R.t)); R.X = s.X;
     const st = standing(R, s); R.open = st ? Math.min(clamp((st[0] - 1.5) / 2.2, 0, 1), clamp((st[1] - 1.5) / 2.2, 0, 1)) : 0; R.held = !!held;
+    // the clock for people getting off and on: it runs while the train stands, and starts again at the next station
+    if (R.fn !== sn) { R.fn = sn; R.flow = -1; } if (R.flow >= 0 || st && R.t > 0) R.flow = Math.max(0, R.flow) + dt * (R.t < 0 || held ? 1 : R.rate);
     // walking about the train
-    if (R.path) { const [tx, tz] = R.path[0], ddx = tx - R.x, ddz = tz - R.z, d = Math.hypot(ddx, ddz), m = Math.min(d, (d > 6 ? 6 : 2.1) * dt); if (d < .04) R.path.shift(); else { R.x += ddx / d * m; R.z += ddz / d * m; } P.speed = 1.6; P.bob += m; if (!R.path.length) { R.path = null; if (R.out) return leaveTrain(); } }
+    if (R.seat) { seatStep(R, dt); if (!R.seat && R.leaving) { R.leaving = false; alight(); } }
+    else if (R.path) { const [tx, tz] = R.path[0], ddx = tx - R.x, ddz = tz - R.z, d = Math.hypot(ddx, ddz), m = Math.min(d, (d > 6 ? 6 : 2.1) * dt); if (d < .04) R.path.shift(); else { R.x += ddx / d * m; R.z += ddz / d * m; } P.speed = 1.6; P.bob += m; if (!R.path.length) { R.path = null; if (R.out) return leaveTrain(); } }
     else { const I = P.input, d = P.dir(), n = Math.max(1, Math.hypot(I.f, I.s)), k = 1 - Math.exp(-dt * 9); R.vf += (I.f / n * 1.5 - R.vf) * k; R.vs += (I.s / n * 1.5 - R.vs) * k;
       const mx = (d.x * R.vf - d.z * R.vs) * dt, mz = (d.z * R.vf + d.x * R.vs) * dt; if (free(R.x + mx, R.z + mz)) { R.x += mx; R.z += mz; } else if (free(R.x + mx, R.z)) R.x += mx; else if (free(R.x, R.z + mz)) R.z += mz; else if (free(R.x + mx, R.z * .9)) { R.x += mx; R.z *= .9; }
       P.speed = Math.hypot(R.vf, R.vs); P.bob += P.speed * dt; }
     P.X = R.X + R.x; P.z = TRACKS[R.k] + R.z; P.y = RAIL_Y;
   }
   function alight() {
-    const R = ride; if (!R || R.out || !(R.open > .8)) return; const side = R.k === 3 ? 1 : R.k === 0 ? -1 : R.k === 2 ? 1 : -1;
+    const R = ride; if (!R || R.out || !(R.open > .8)) return; if (R.seat) { R.leaving = true; return standUp(); } const side = R.k === 3 ? 1 : R.k === 0 ? -1 : R.k === 2 ? 1 : -1;
     const door = DOORS.reduce((a, b) => Math.abs(b - R.x) < Math.abs(a - R.x) ? b : a); R.out = true; R.path = [[door, 0], [door, side * (R.k === 0 || R.k === 3 ? 3.3 : 3.4)]];
   }
-  function leaveTrain() { const R = ride, k = R.k; ride = null; ctx.ui.trip(null); sn = nearestStation(P.X); clock[k] = 8; P.dismount(P.X, RAIL_Y, P.z); ctx.ui.toast(stationName(sn).en); }
+  function leaveTrain() { const R = ride, k = R.k; ride = null; ctx.ui.trip(null); sn = nearestStation(P.X); clock[k] = clamp(R.flow, 8, STAND - 6); P.dismount(P.X, RAIL_Y, P.z); ctx.ui.toast(stationName(sn).en); }
 
   function panel(R, dt) {
     if ((R.panel -= dt) > 0) return; R.panel = .25; const s = R.s, j = R.j, t = clamp(R.t, 0, j.total), v = kmh(s.v), end = s.phase === 'end';
@@ -148,7 +184,7 @@ export async function create(ctx) {
     const promise = `Whole run ${clockText(j.total)}; promised 20:00`;
     const title = `${SERVICE[j.service]} to ${stationName(last.n).en}`;
     const detail = `${lead}. ${end ? '' : `${next.en} in ${clockText(R.t < 0 ? j.legs[0].h.T - R.t : s.phase === 'run' ? s.wait : s.wait + j.legs[s.leg + 1].h.T)}. `}${(done / 1000).toFixed(1)} of ${(j.distance / 1000).toFixed(1)} km. ${promise}.`;
-    const actions = []; if (R.open > .8 && R.t > 0) actions.push(R.exit); if (!end) { actions.push(...R.speeds); if (R.leave) actions.push(R.off ? (R.stay ??= { label: 'Stay on board', act: R.leave.act }) : R.leave); actions.push(R.skip); }
+    const actions = []; if (R.open > .8 && R.t > 0) actions.push(R.exit); if (!end) { actions.push(...R.speeds); if (R.leave) actions.push(R.off ? (R.stay ??= { label: 'Stay on board', act: R.leave.act }) : R.leave); actions.push(R.skip); } if (R.seat) actions.push(R.stand); else if (!R.path && Math.abs(R.z) < .6) actions.push(R.sit);
     ctx.ui.trip({ title, detail, progress: done / j.distance, speed: v, elapsed: t, rate: R.want, actions });
     const title2 = end ? stationName(last.n) : here && R.t > 0 ? here : next;
     screen.draw({ speed: v, elapsed: clockText(t), late: t > PROMISE, title: title2.en, ar: title2.ar, sub: end ? 'Final stop' : here && R.t > 0 ? 'This stop' : j.service === 'direct' ? 'Express, no stops, to' : 'Next stop', left: end ? `${(done / 1000).toFixed(1)} km travelled` : `${(Math.abs(s.next.X - R.X) / 1000).toFixed(1)} km to go`, next: s.next.n, pos: (R.X - STATIONS[0].X) / (STATIONS[LAST].X - STATIONS[0].X) });
@@ -194,7 +230,7 @@ export async function create(ctx) {
       if (ride) panel(ride, dt);
     }
     if (station.hall.visible || station.shaft.visible) {
-      station.update(time, gap); crowds(); station.crowd?.focus(local, P.z); const slow = !ride || (ride.s?.v || 0) < 60 || ride.s.next === S; if (slow && Math.abs(local) < 900) signs.draw(sn);
+      station.update(time, gap); crowds(); moving(local, P.z); station.crowd?.focus(local, P.z); const slow = !ride || (ride.s?.v || 0) < 60 || ride.s.next === S; if (slow && Math.abs(local) < 900) signs.draw(sn);
       if (slow && (signClock -= dt) < 0) { signClock = 5; signs.departures(sn, all.map(k => { const d = heading(sn, k), ex = isExpressTrack(k), to = stationName(d > 0 ? LAST : 0), t = clock[k], stop = stopsHere(sn, k), w = t < 0 ? -t : t < STAND ? 0 : period[k] - t; return { label: `${k + 1}  ${ex ? 'Express' : 'Local'}: ${to.en}`, ar: to.ar, due: !stop ? 'does not stop' : w < 1 ? 'now' : w < 60 ? 'under 1 min' : `${Math.round(w / 60)} min`, load: stop ? `${svc[k].word}: ${Math.round(svc[k].perCar)} a car, every ${clockText(period[k])}` : '' }; })); }
     }
     release(dt, down || inShaft);
@@ -207,7 +243,11 @@ export async function create(ctx) {
 
   function interactables(p) {
     if (steps) return []; const out = [];
-    if (ride) { if (ride.open > .8 && ride.t > 0 && !ride.out) out.push({ X: p.X, y: p.y, z: p.z, r: 2, label: `Step out at ${stationName(sn).en}`, act: alight }); return out; }
+    if (ride) { const R = ride, at = { X: p.X, y: p.y, z: p.z, r: 2 }; if (R.out) return out;
+      if (R.open > .8 && R.t > 0 && !R.seat && DOORS.some(d => Math.abs(d - R.x) < 4)) out.push({ ...at, label: `Step out at ${stationName(sn).en}`, act: alight });
+      else if (R.seat) { if (!R.rise) out.push({ ...at, label: 'Stand up', act: standUp }); }
+      else { const s = seatNear(.9, .5); if (s) out.push({ ...at, label: 'Sit down', act: () => takeSeat(s) }); }
+      return out; }
     if (p.mode !== 'walk') return out; const n = nearestStation(p.X), S = STATIONS[n];
     if (Math.abs(p.y - RAIL_Y) < 1 && Math.abs(p.X - S.X) < 102) for (let k = 0; k < 4; k++) {
       const d = Math.abs(p.z - TRACKS[k]); if (d > 5.4 || (isExpressTrack(k) && Math.sign(p.z) !== Math.sign(TRACKS[k]))) continue;
@@ -227,7 +267,7 @@ export async function create(ctx) {
     state: () => ({ underground: P.y < -20, riding: !!ride, escalator: !!steps, speed: ride?.s?.v || 0, rate: ride?.rate || 1, tunnel: !!ride && Math.abs(P.X - STATIONS[sn].X) > HALL, doors: ride ? ride.open : Math.max(...gap), service: ride?.j.service || null, time: ride?.t ?? 0 }),
     /** Start a run from the nearest station without the chooser: 'direct' | 'express' | 'local', dir 1 inland, -1 to the sea. */
     depart(service = 'direct', dir = 1) { sn = nearestStation(P.X); const k = service === 'local' ? (dir > 0 ? 3 : 0) : dir > 0 ? 2 : 1; if (Math.abs(P.y - RAIL_Y) > 1) P.teleport(STATIONS[sn].X, RAIL_Y, TRACKS[k] + (dir > 0 ? 3.4 : -3.4), 0); return !!start(service, k, sn, dir); },
-    get ride() { return ride; }, setClock(k, t) { clock[k] = t; }, station, trains, tunnels,
+    get ride() { return ride; }, setClock(k, t) { clock[k] = t; }, station, trains, tunnels, flow, seatNear, takeSeat, standUp,
     /** Service per track for the hour: { headway, perCar, standing, ofCrush, perDoor, word }; read only. */
     get service() { service(sn); return svc; },
   };

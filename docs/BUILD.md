@@ -48,7 +48,7 @@ tower |x|<9, 44<|z|<62, full height, lift doors on the canyon face at |z|=44.
 | heroes | world/hero-garden.js, hero-park.js, hero-falls.js (one engineer each; see HEROES in layout.js) |
 | marina | world/marina.js |
 | lifts, shuttles | systems/lifts.js, systems/shuttles.js |
-| rail | systems/rail.js |
+| rail | systems/rail.js (stations, trains, riding, seats); rail-flow.js moves the people at the doors within about 25 m of the visitor, timed from each track's clock; rail-people.js draws everyone who stands or sits still |
 | people | systems/people.js |
 | ui | ui/*, css/*, index.html, places.js |
 | climate, audio | systems/climate.js, systems/audio.js |

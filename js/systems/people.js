@@ -632,6 +632,8 @@ export async function create(ctx) {
 
   return {
     update, addArea, keepOut, guests,
+    /** the rigged characters and their baked poses, for other modules that move people */
+    chars, bones: chars[0].bones,
     /** everyone near the visitor, for tests; read only */
     agents: near,
     /** people simulated now, near and far */

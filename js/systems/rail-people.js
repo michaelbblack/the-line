@@ -66,10 +66,16 @@ export function crowd(people, spots, zone, seed, copies = null, opt = {}) {
   let total = 0;
   for (const [key, list] of lists) {
     const who = people[parseInt(key)], n = copies ? copies.length : 1, sit = key.endsWith('s'), pose = sit ? who.sit : who.stand, all = [], make = geo => { const o = new THREE.InstancedMesh(geo, mat('person', zone, who.map), list.length * n); o.frustumCulled = false; o.castShadow = o.receiveShadow = false; o.raycast = () => {}; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(o); return o; };
-    for (const c of copies || [null]) for (const s of list) { const k = r.range(.95, 1.05); m.compose(P.set(s.x, s.y || 0, s.z), q.setFromAxisAngle(Y, Math.PI / 2 - (s.yaw || 0)), S.set(k, k, k)); if (c) m.premultiply(c); all.push({ e: Float32Array.from(m.elements), rank: s.rank || 0, group: s.group || 0, sit }); }
+    for (const c of copies || [null]) for (const s of list) { const k = r.range(.95, 1.05); m.compose(P.set(s.x, s.y || 0, s.z), q.setFromAxisAngle(Y, Math.PI / 2 - (s.yaw || 0)), S.set(k, k, k)); if (c) m.premultiply(c); all.push({ e: Float32Array.from(m.elements), rank: s.rank || 0, group: s.group || 0, sit, face: s.face ?? -1, spot: s }); }
     total += all.length; sets.push({ all, lod: [make(pose.fine), make(pose.plain), make(pose.far), make(pose.tiny)], n: [0, 0, 0, 0] });
   }
-  const sorted = new Float32Array(total), lim = [0, 0, 0];
+  const sorted = new Float32Array(total), lim = [0, 0, 0]; let muted = null, kept = null;
+  const shown = t => t.rank < levels[t.group] && t.spot !== kept && !(t.face >= 0 && muted?.has(t.face));
+  /** Leave out the queues whose face is in this set (rail-flow.js draws those, moving). */
+  g.mute = s => { muted = s; urgent = true; };
+  /** Keep one spot empty (the visitor's seat), or null. */
+  g.keep = s => { kept = s; urgent = true; };
+  g.filled = s => s !== kept && (s.rank || 0) < levels[s.group || 0];
   // dirty: a level changed a little (a queue growing, a train boarding), which is shown within a few frames; urgent: it jumped
   let fx = 1e9, fz = 1e9, fc = 0, dirty = true, urgent = true, idle = 0;
   g.level = (group, v) => { v = Math.round(Math.min(1, Math.max(0, v)) * 128) / 128; const d = Math.abs(levels[group] - v); if (d) { levels[group] = v; dirty = true; if (d > .04) urgent = true; } };
@@ -77,11 +83,11 @@ export function crowd(people, spots, zone, seed, copies = null, opt = {}) {
     const moved = clear !== fc || Math.abs(x - fx) + Math.abs(z - fz) >= (clear ? .3 : step); idle++;
     if (!moved && !urgent && (!dirty || idle < LEVEL_EVERY)) return; fx = x; fz = z; fc = clear; dirty = urgent = false; idle = 0;
     // the nearest few get the detail: find the distances at which each allowance runs out (the unused tail sorts to the end)
-    let n = 0; for (const s of sets) for (const t of s.all) if (t.rank < levels[t.group]) sorted[n++] = Math.hypot(t.e[12] - x, t.e[14] - z);
+    let n = 0; for (const s of sets) for (const t of s.all) if (shown(t)) sorted[n++] = Math.hypot(t.e[12] - x, t.e[14] - z);
     const near = sorted; near.fill(Infinity, n); near.sort(); let c = 0; for (let k = 0; k < 3; k++) { c += caps[k]; lim[k] = Math.min(reach[k], c < n ? near[c] : 1e9); }
     for (const s of sets) {
       s.n.fill(0);
-      for (const t of s.all) { if (t.rank >= levels[t.group]) continue; const d = Math.hypot(t.e[12] - x, t.e[14] - z); if (d > beyond || (d < clear && !t.sit)) continue;
+      for (const t of s.all) { if (!shown(t)) continue; const d = Math.hypot(t.e[12] - x, t.e[14] - z); if (d > beyond || (d < clear && !t.sit)) continue;
         const k = d < lim[0] ? 0 : d < lim[1] ? 1 : d < lim[2] ? 2 : 3; s.lod[k].instanceMatrix.array.set(t.e, 16 * s.n[k]++); }
       for (let k = 0; k < 4; k++) { const o = s.lod[k]; o.count = s.n[k]; o.visible = s.n[k] > 0; o.instanceMatrix.needsUpdate = true; }
     }

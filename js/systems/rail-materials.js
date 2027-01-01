@@ -229,6 +229,23 @@ export function mat(kind, zone = 0, map = null, o = {}) {
   m.onBeforeCompile = () => {}; cache.set(key, m); return m;
 }
 
+/** People in motion at the train doors: posed from the baked bone texture of people-rig.js, lit by the hall and, once aboard, by the car. */
+const WALK_VS = /* glsl */`
+attribute vec4 aBone,aWeight,iAnim; attribute float aCloth; attribute vec3 iTint; uniform highp sampler2D tBones; uniform float uStn;
+varying vec3 vP,vS,vN,vL,vC; varying vec2 vUv; varying float vFade; vec4 r0,r1,r2;
+void take(float b,float w,float row){ if(w<=0.) return; ivec2 p=ivec2(int(b)*3,int(row)); r0+=w*texelFetch(tBones,p,0); r1+=w*texelFetch(tBones,p+ivec2(1,0),0); r2+=w*texelFetch(tBones,p+ivec2(2,0),0); }
+void main(){ r0=r1=r2=vec4(0.); for(int i=0;i<4;i++){ take(aBone[i],aWeight[i]*(1.-iAnim.z),iAnim.x); take(aBone[i],aWeight[i]*iAnim.z,iAnim.y); }
+  vec4 q=vec4(position,1.), p=instanceMatrix*vec4(dot(r0,q),dot(r1,q),dot(r2,q),1.); vec3 n=mat3(instanceMatrix)*vec3(dot(r0.xyz,normal),dot(r1.xyz,normal),dot(r2.xyz,normal));
+  vC=mix(vec3(1.),iTint,aCloth); vUv=uv+uv.yx*vec2(1e-4,-1e-4); vFade=iAnim.w; vL=p.xyz; vec4 w=modelMatrix*p; vN=mat3(modelMatrix)*n; vP=w.xyz; vS=vec3(w.x-uStn,w.y+48.,w.z); gl_Position=projectionMatrix*viewMatrix*w; }`;
+export function walkerMat(map, bones) {
+  const key = 'walker' + map.uuid; if (cache.has(key)) return cache.get(key);
+  const m = new THREE.ShaderMaterial({ vertexShader: WALK_VS, defines: { ZONE: 0 }, side: THREE.DoubleSide, uniforms: { ...uniformsOnly(), tA: { value: map }, tB: { value: map }, tBones: { value: bones } },
+    fragmentShader: HEAD + ZONE + `varying float vFade; void main(){ vec4 t=texture2D(tA,vUv); if(t.a<.4) discard; if(vFade<.999&&vFade<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
+      vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; float az=abs(vS.z), dz=az-(az<12.5?3.6:21.4), inn=dstep(1.4,2.,abs(dz))*step(0.,vS.y); vec3 a=min(t.rgb*vC,max(t.rgb,vec3(.78)));
+      put(a*mix(irr(n),cabIrr(vec3(0.,vS.y,dz),n),inn)*1.25); }` });
+  cache.set(key, m); return m;
+}
+
 /* ---------- tunnels ---------- */
 const TUN_VS = /* glsl */`
 attribute vec3 aIn; attribute float aK; attribute vec3 color; varying vec3 vP,vS,vN,vC; varying vec2 vUv; varying float vK, vR; ${COMMON.replace('fwidth(x)', '.01')}

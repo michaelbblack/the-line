@@ -148,19 +148,22 @@ export const QUEUE = { local: 16, express: 24 };
  * In a queue the rank rises from the door outwards, so a level of 0.5 is a queue half as long.
  */
 export function waitingSpots(density) {
-  const out = [];
+  const out = []; out.faces = [];
   for (let half = 0; half < 2; half++) {
     const r = rng(61 + half * 12, 9);
-    const put = (x, z, yaw, sit, rank, group = 0) => {
+    const put = (x, z, yaw, sit, rank, group = 0, face) => {
       if (!sit && (stationSolid(x, 0, z, .3, 1.7) || (!half && Math.hypot(x + 6, z - 8.6) < (group ? 1.3 : 3.4)))) return;      // nobody inside a wall, nor where the named place (x -6, z 8.6) puts the visitor
-      out.push(half ? { x: -x, y: sit ? .06 : 0, z: -z, yaw: yaw + Math.PI, sit, rank, group } : { x, y: sit ? .06 : 0, z, yaw, sit, rank, group });
+      out.push(half ? { x: -x, y: sit ? .06 : 0, z: -z, yaw: yaw + Math.PI, sit, rank, group, face } : { x, y: sit ? .06 : 0, z, yaw, sit, rank, group, face });
+      return true;
     };
     for (const x of BENCH_X) for (const s of [-1, 1]) for (let k = -1; k <= 1; k++) if (r.chance(.5 + .5 * density)) { const t = r.chance(.5) ? 1 : -1; put(x + s * 1.9 + k * .95, COL_Z + t * .10, t * Math.PI / 2, true, r() * .9); }
     // queues at the platform doors: two files either side of each doorway, leaving the middle for those getting off
     PSD.forEach((zf, row) => {
       const face = row === 1 ? -1 : 1, track = half ? 3 - PSD_TRACK[row] : PSD_TRACK[row], express = row === 0, cols = express ? 3 : 2, max = express ? QUEUE.express : QUEUE.local;
-      for (const d of DOORS) { let j = 0; for (let q = 0; q < 4; q++) for (let c = 0; c < cols; c++) for (const s of [-1, 1])
-        put(d + s * (1.02 + c * .6) + r.range(-.07, .07), zf + face * (.66 + q * .62 + r.range(-.07, .07)), -face * Math.PI / 2 + r.range(-.32, .32) + (r.chance(.12) ? s * 1.2 : 0), false, (j++ + r() * .95) / max, 1 + track); }
+      for (const d of DOORS) { let j = 0; const id = out.faces.length, spots = [], m = half ? -1 : 1; out.faces.push({ id, track, half, row, d, zf, face, spots, X: d * m, Z: zf * m });
+        for (let q = 0; q < 4; q++) for (let c = 0; c < cols; c++) for (const s of [-1, 1]) {
+          const x = d + s * (1.02 + c * .6) + r.range(-.07, .07), z = zf + face * (.66 + q * .62 + r.range(-.07, .07)), yaw = -face * Math.PI / 2 + r.range(-.32, .32) + (r.chance(.12) ? s * 1.2 : 0);
+          if (put(x, z, yaw, false, (j++ + r() * .95) / max, 1 + track, id)) spots.push({ x, z, yaw, c, q, s }); } }
     });
     // people standing or crossing between the columns
     for (let i = 0; i < 70 * density; i++) { const x = r.range(-112, 112), z = r.range(9.4, 15.6), a = r.range(0, 6.28), k = r(); if (Math.abs(z - COL_Z) < .7) continue; put(x, z, a, false, k); if (r.chance(.5)) put(x + Math.cos(a) * 1.05, z + Math.sin(a) * 1.05, a + Math.PI + r.range(-.4, .4), false, k); }
@@ -263,7 +266,7 @@ export function buildStation(ctx, signs, people) {
   for (let h = 0; h < 2; h++) for (const x of LIFT_X) cabState.push({ h, x, ph: ((x * 7.31 + h * 13.7) % 34 + 34) % 34 });
   const set = (g, i) => { for (const o of g.children) o.setMatrixAt(i, mt); };
   const open = [-1, -1, -1, -1];
-  return { hall, shaft, lidMesh, pav, crowd: waiting,
+  return { hall, shaft, lidMesh, pav, crowd: waiting, faces: spots.faces, loiter: spots.filter(p => !p.group && !p.sit).map(p => p.z < 0 ? { x: -p.x, z: -p.z } : p),
     /** t: seconds; doors: how far each track's platform doors are open, 0..1. */
     update(t, doors) {
       const P = 34, H = 48; let i = 0;
