@@ -30,8 +30,6 @@ export const U = {
   uShInv: { value: new THREE.Vector3(.0125, .0025, .0005) },   // 1 / width of each cascade
   uShM0: { value: new THREE.Matrix4() }, uShM1: { value: new THREE.Matrix4() }, uShM2: { value: new THREE.Matrix4() },
   tSh0: { value: null }, tSh1: { value: null }, tSh2: { value: null },
-  // Speed experiment (URL cheap=1|2): 0 shading as shipped; 1 cheaper shading for distant surfaces; 2 cheapest shading everywhere
-  uCheap: { value: 0 },
 };
 
 /** Clear-sky light, written by sky.js. applyLight() derives the live values, dimmed by dust, every frame. */
@@ -59,18 +57,14 @@ float lnSh${i}(vec3 p, vec3 n, float a){
   float r=mix(max(${r1.toFixed(2)},tx*1.2),max(${r2.toFixed(2)},tx*2.),1.-s*.25);
   q=(uShM${i}*vec4(p+n*(r*sl*.9+tx*1.2)+uSunDir*tx*.5,1.)).xyz; r*=iv;
   for(int i=0;i<${taps};i++){ float f=(float(i)+.5)/${taps}., b=an+float(i)*2.3999632; c+=textureLod(tSh${i},vec3(q.xy+vec2(cos(b),sin(b))*r*sqrt(f),q.z),0.); }
-  return c/${taps}.; }
-// the cheap form: one bilinear comparison, the receiver pushed off its surface by about a texel
-float lnShOne${i}(vec3 p, vec3 n){
-  float tx=uShTexel[${i}], nl=clamp(dot(n,uSunDir),0.,1.), sl=sqrt(1.-nl*nl);
-  return textureLod(tSh${i},(uShM${i}*vec4(p+n*tx*(1.2+1.1*sl)+uSunDir*tx*.5,1.)).xyz,0.); }`;
+  return c/${taps}.; }`;
 
 export const GLSL = /* glsl */`
 #ifndef LN_SHARED
 #define LN_SHARED
 uniform float uTime, uOriginX, uNight, uInside, uCamY;
 uniform vec3 uSunDir, uSunColor, uSkyAmb, uWind, uDustCol, uShTexel, uShInv; uniform vec4 uBounce;
-uniform float uDust, uVol, uShN, uShSign, uCheap;
+uniform float uDust, uVol, uShN, uShSign;
 uniform sampler2D tSky;
 uniform mat4 uShM0, uShM1, uShM2; uniform highp sampler2DShadow tSh0, tSh1, tSh2;
 float lnHash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -78,11 +72,6 @@ float lnNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(lnHash(i),lnHash(i+vec2(1,0)),f.x),mix(lnHash(i+vec2(0,1)),lnHash(i+vec2(1,1)),f.x),f.y); }
 float lnFbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*lnNoise(p); p=p*2.03+17.1; a*=.5; } return s; }
 float lnIGN(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
-// Speed experiment. How far a point's shading may be simplified: 0 not at all (always, unless uCheap is set), 1 fully.
-// uCheap 1: fades in between d0 and d1 metres from the camera; uCheap 2: everywhere. Callers branch on the result,
-// so skipped work is not run; inside such a branch textures need explicit gradients (textureGrad, textureLod).
-float lnCheapK(vec3 p, float d0, float d1){ if(uCheap<.5) return 0.; if(uCheap>1.5) return 1.; return smoothstep(d0,d1,distance(p,cameraPosition)); }
-float lnCheap(vec3 p){ return lnCheapK(p,130.,180.); }
 // sky radiance in a direction; below the horizon it returns lit desert
 vec3 lineSky(vec3 d){
   vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5, asin(clamp(d.y,-1.,1.))*.31830989+.5);
@@ -201,15 +190,11 @@ float lnSunShadow(vec3 p, vec3 n){
   float ws=lnWallShade(p); if(ws<=0.) return 0.;
   float sf=lnSunFar(p), s=sf;
   if(uShN>.5){
-    float a=lnIGN(gl_FragCoord.xy), ck=lnCheap(p), full=sf;
+    float a=lnIGN(gl_FragCoord.xy);
     float e0=lnEdge((uShM0*vec4(p,1.)).xyz), e1=uShN>1.5?lnEdge((uShM1*vec4(p,1.)).xyz):1., e2=uShN>2.5?lnEdge((uShM2*vec4(p,1.)).xyz):1.;
     float k0=smoothstep(.49,.40,e0), k1=smoothstep(.49,.42,e1), k2=smoothstep(.49,.42,e2);
-    if(ck<1.){                                                                       // soft: four probes and a disc of taps in each map
-      if(k0<1.){ if(k1<1.&&k2>0.) s=mix(s,lnSh2(p,n,a),k2); if(k1>0.) s=mix(s,lnSh1(p,n,a),k1); }
-      if(k0>0.) s=mix(s,lnSh0(p,n,a),k0); full=s; }
-    if(ck>0.){                                                                       // cheap: one tap in each map that covers the point
-      s=sf; if(k0<1.){ if(k1<1.&&k2>0.) s=mix(s,lnShOne2(p,n),k2); if(k1>0.) s=mix(s,lnShOne1(p,n),k1); }
-      if(k0>0.) s=mix(s,lnShOne0(p,n),k0); if(ck<1.) s=mix(full,s,ck); } }
+    if(k0<1.){ if(k1<1.&&k2>0.) s=mix(s,lnSh2(p,n,a),k2); if(k1>0.) s=mix(s,lnSh1(p,n,a),k1); }
+    if(k0>0.) s=mix(s,lnSh0(p,n,a),k0); }
   lnNearShade=sf*ws*(1.-min(s,1.)); return min(s,ws); }
 /** Irradiance of direct sun on a surface point, shadows included. Handy in custom shaders. */
 vec3 lnSunLight(vec3 p, vec3 n){ return uSunColor*lnGlassSun(p)*max(dot(n,uSunDir),0.)*lnSunShadow(p,n); }

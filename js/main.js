@@ -21,7 +21,6 @@ const TIERS = {
 };
 const phone = matchMedia('(pointer:coarse)').matches;
 let saved = null; try { saved = localStorage.getItem('line-quality'); } catch {}
-{ const c = +Q.get('cheap'); if (c === 1 || c === 2) U.uCheap.value = c; }   // speed experiment: cheaper surface shading (see lnCheap in core/shared.js)
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true });
@@ -49,7 +48,8 @@ const ctx = {
   systems: {},
 };
 ctx.sky = createSky(renderer, scene); ctx.env = ctx.sky.state;
-ctx.pipeline = createPipeline(renderer, scene, camera, q); ctx.pipeline.opt.prepass = Q.get('prepass') === '1'; ctx.shadows = createShadows(scene, q);
+ctx.pipeline = createPipeline(renderer, scene, camera, q); ctx.pipeline.opt.prepass = Q.has('prepass') ? Q.get('prepass') === '1' : q.name !== 'low';   // depth of the solid shapes first: measured faster on Apple GPUs
+ctx.shadows = createShadows(scene, q);
 ctx.player = createPlayer(ctx); ctx.chunks = createChunks(ctx); ctx.ui = createUI(ctx);
 /** Things to press E at: a system may expose interactables(player) -> [{ X, y, z, r, label, act() }] */
 ctx.setHour = h => { ctx.sky.set(h); ctx.shadows.invalidate(); ctx.emit('hour', ctx.env.hour); };
