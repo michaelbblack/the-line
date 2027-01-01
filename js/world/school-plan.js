@@ -5,7 +5,7 @@
 // free, otherwise on the roof, in the paved gap between the lawns behind a core. Everything is a
 // function of the module number, so the same class is in the same place whoever looks.
 import { BAY, BAYS, HARBOUR_BAYS, MODULE, X_WEST } from '../config.js';
-import { planOf, heroOf } from '../layout.js';
+import { planOf, heroOf, cutOf } from '../layout.js';
 import { hash, rng } from '../core/rng.js';
 
 /** Half width (across) and half depth (towards the teacher) of the lawn, metres. */
@@ -14,7 +14,7 @@ export const LAWN = { a: 4.9, b: 5.75, n: 2.7 };
 export const rim = t => { const c = Math.abs(Math.cos(t)) / LAWN.a, s = Math.abs(Math.sin(t)) / LAWN.b; return (c ** LAWN.n + s ** LAWN.n) ** (-1 / LAWN.n); };
 
 const PLAZA_Z = 14.75;      // the lawn's back kerb is then 1.1 m short of the nearest cafe chair, and its front 4 m from the pool's benches
-const ok = i => i >= HARBOUR_BAYS && i < BAYS - 1 && !heroOf(i);
+const ok = i => i >= HARBOUR_BAYS && i < BAYS - 1 && !heroOf(i) && !cutOf(i);
 const sites = new Map();
 /**
  * The school of module m (1-based, as config.moduleAt counts them), or null:

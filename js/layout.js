@@ -79,5 +79,10 @@ export const HEROES = [
   { id: 'park', bays: [34, 35, 36] },        // terrace parkland under a pixelated steel facade, open to the desert
   { id: 'falls', bays: [40, 41, 42] },       // cascading terraces and huge timber-lined cantilevers
 ];
+/** The stadium (world/stadium.js) takes the place of everything above `cut` metres in these bays; the city below it stays as it is. */
+export const STADIUM = { bays: [15, 16, 17], cut: 411 };
+export const cutOf = i => STADIUM.bays.includes(i) ? STADIUM.cut : 0;
+/** Where a part of the city is left open for the stadium's steps, in bay-local metres, both sides of the canyon. */
+export const gapOf = i => i === STADIUM.bays[0] ? { x0: -71, x1: -64.8, y0: 400.06, y1: 403.6, z0: 25.6, z1: 33 } : i === STADIUM.bays[2] ? { x0: 64.8, x1: 71, y0: 400.06, y1: 403.6, z0: 25.6, z1: 33 } : null;
 export const HERO_REPLACES = ['buildings', 'public', 'greenery'];
 export const heroOf = i => HEROES.find(h => h.bays.includes(i))?.id ?? null;

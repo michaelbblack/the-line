@@ -2,7 +2,8 @@
 // of detail; this file caches it, places it, and answers walking queries.
 import * as THREE from 'three';
 import { BAY, BAYS, X_WEST, X_EAST, HALF, EDGE, FACE, GATE_BAYS, bayAt, kindOf } from '../config.js';
-import { variantOf, heroOf, HERO_REPLACES, VARIANTS } from '../layout.js';
+import { variantOf, heroOf, cutOf, gapOf, HERO_REPLACES, VARIANTS } from '../layout.js';
+import { cutPart } from './cut.js';
 
 /*
  * A builder is { name, buildVariant?(v, lod, kind), buildBay?(i, lod) }. Both return null or a Part:
@@ -158,11 +159,12 @@ export function createChunks(ctx) {
   function shadowPass(near) { if (near !== wide) return; wide = !near; for (const c of live.values()) if (c.group.userData.fine) for (const o of c.group.children) if (o.userData.fine) o.castShadow = near; }
   /** The parts a bay needs, as [builder, cache key, maker]. */
   function needs(i, lod) {
-    const v = variantOf(i), kind = kindOf(i), hero = builders.some(b => b.heroes?.includes(heroOf(i))), out = [];
+    const v = variantOf(i), kind = kindOf(i), hero = builders.some(b => b.heroes?.includes(heroOf(i))), out = [], cut = cutOf(i);
     for (const b of builders) {
       if (hero && HERO_REPLACES.includes(b.name)) continue;
-      if (b.buildVariant) out.push([b, `${b.name}|${kind}|${v}|${lod}`, () => b.buildVariant(v, lod, kind)]);
-      if (b.buildBay) out.push([b, `${b.name}|#${i}|${lod}`, () => b.buildBay(i, lod)]);
+      const low = make => cut && b.name !== 'exterior' ? () => cutPart(make(), cut, gapOf(i)) : make, tail = cut && b.name !== 'exterior' ? `|cut${i}` : '';
+      if (b.buildVariant) out.push([b, `${b.name}|${kind}|${v}|${lod}${tail}`, low(() => b.buildVariant(v, lod, kind))]);
+      if (b.buildBay) out.push([b, `${b.name}|#${i}|${lod}`, low(() => b.buildBay(i, lod))]);
     }
     return out;
   }

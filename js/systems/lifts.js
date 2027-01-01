@@ -2,7 +2,7 @@
 // through the deck and sideways along the canyon, and across it under a beam.
 import * as THREE from 'three';
 import { BAY, BAYS, GATE_BAYS, LANE_Z, RAIL_Y, bayAt, isStation, kindOf, levelY } from '../config.js';
-import { variantOf } from '../layout.js';
+import { variantOf, cutOf } from '../layout.js';
 import { hash } from '../core/rng.js';
 import { M } from '../materials.js';
 import { profile, smooth, Geo, F, materials, createRiders } from './lifts-kit.js';
@@ -28,8 +28,12 @@ const IN_CAB = [[-.9, .62], [.9, .6], [-.93, -.72], [.93, -.7]];
 const SOLID = 12;      // figures the lobbies and the cabin may show in the round: what that allowance holds at the coarse level
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
+/** In the stadium's bays the shafts stop under its deck: no cabin, landing door or lane is shown above it. */
+function underStadium(ctx, f) { const gone = (x, y) => y > 404 && cutOf(bayAt(x + ctx.originX)) > 0, { car, leaf } = f; f.car = (x, y, z, w) => gone(x, y) ? false : car(x, y, z, w); f.leaf = (x, y, z, w, o) => { if (!gone(x, y)) leaf(x, y, z, w, o); }; return f; }
+const top = i => cutOf(i) ? 4 : 5;
+
 export async function create(ctx) {
-  const car = createCar(ctx.scene), fleet = createFleet(ctx.scene, ctx.camera, 420, 500), hall = stationLobbies(ctx), riders = createRiders(ctx, 1600);
+  const car = createCar(ctx.scene), fleet = underStadium(ctx, createFleet(ctx.scene, ctx.camera, 420, 500)), hall = stationLobbies(ctx), riders = createRiders(ctx, 1600);
   // the cabin that answers the player
   const cab = { i: 0, side: 1, level: 0, X: 0, y: 0, z: 0, yaw: 0, state: 'parked', open: 0, t: 0, v: 0, trip: null, aboard: false, asked: false };
   let time = 1000, readout = 0;
@@ -42,7 +46,7 @@ export async function create(ctx) {
     const h = ctx.env.hour, c = bayAt(ctx.player.X); if (Math.abs(h - demandHour) < 2e-4 && c === queueBay) return; demandHour = h; queueBay = c; lineKey = '';
     liftsAt(h, false, deckNow); liftsAt(h, true, groundNow);
     for (let d = 0; d < 5; d++) for (let e = 0; e < 2; e++) for (let k = 0; k < 6; k++) { const i = c + d - 2, q = (k === 0 ? groundNow.queue : k === 5 ? deckNow.queue * .3 : deckNow.queue) * few;
-      queues[(d * 2 + e) * 6 + k] = has(i) ? Math.min(QMAX, Math.floor(q * (.65 + .7 * (hash(i, e, k, 11) % 1000) / 1000) + (hash(i, e, k, 12) % 1000) / 1000)) : 0; }
+      queues[(d * 2 + e) * 6 + k] = has(i) && k <= top(i) ? Math.min(QMAX, Math.floor(q * (.65 + .7 * (hash(i, e, k, 11) % 1000) / 1000) + (hash(i, e, k, 12) % 1000) / 1000)) : 0; }
   }
   const queueAt = (i, side, k) => { const d = i - queueBay + 2; return d < 0 || d > 4 || k < 0 || k > 5 ? 0 : queues[(d * 2 + (side > 0 ? 1 : 0)) * 6 + k]; };
   /** Walkers keep out of the lines at the lift doors. */
@@ -79,7 +83,7 @@ export async function create(ctx) {
     const XE = to.i * BAY + SHAFTS[CALL], lane = L => levelY(L) + LANE_FLOOR;
     if (to.i === from.i && to.side === from.side) S('y', yb);
     else if (to.side === from.side) {
-      let L = 1; for (let k = 1; k <= 5; k++) if (Math.abs(ya - lane(k)) + Math.abs(yb - lane(k)) < Math.abs(ya - lane(L)) + Math.abs(yb - lane(L)) - 1) L = k;
+      let L = 1, K = 5; for (let i = Math.min(from.i, to.i); i <= Math.max(from.i, to.i); i++) K = Math.min(K, top(i)); for (let k = 1; k <= K; k++) if (Math.abs(ya - lane(k)) + Math.abs(yb - lane(k)) < Math.abs(ya - lane(L)) + Math.abs(yb - lane(L)) - 1) L = k;
       S('y', lane(L)); S('z', from.side * LANE_Z); S('X', XE); S('z', to.side * CAR_Z); S('y', yb);
     } else {
       let best = null; const a = Math.min(from.i, to.i), b = Math.max(from.i, to.i);
@@ -104,7 +108,7 @@ export async function create(ctx) {
 
   /* ---------- the player's side ---------- */
   const at = p => { const i = bayAt(p.X), side = p.z < 0 ? -1 : 1, k = levelAt(i, side, p.y), dx = p.X - i * BAY;
-    return has(i) && Math.abs(dx) < 11 && Math.abs(p.z) > 36 && Math.abs(p.z) < 47.5 && k >= -1 && k <= 5 && Math.abs(p.y - level(k)) < 1.5 && (k >= 0 || isStation(i)) ? { i, side, level: k } : null; };
+    return has(i) && Math.abs(dx) < 11 && Math.abs(p.z) > 36 && Math.abs(p.z) < 47.5 && k >= -1 && k <= top(i) && Math.abs(p.y - level(k)) < 1.5 && (k >= 0 || isStation(i)) ? { i, side, level: k } : null; };
   const same = (a, b) => a && b && a.i === b.i && a.side === b.side && a.level === b.level;
   function placeAt(s, dy = 0) { Object.assign(cab, { i: s.i, side: s.side, level: s.level, X: s.i * BAY + SHAFTS[CALL], y: level(s.level) + dy, z: s.side * CAR_Z, yaw: yawOf(s.side), open: 0, v: 0, trip: null, turn: 0 }); }
   /** Bring a cabin to a lobby: { X | i, side, level | y } (defaults: where the player stands). Resolves when the doors are open. */
@@ -120,12 +124,12 @@ export async function create(ctx) {
   }
   function options() {
     const o = [], i = cab.i, k = cab.level, here = v => ({ i, side: cab.side, level: k, ...v });
-    for (let l = 5; l >= 0; l--) o.push({ label: nameOf(l, i), sub: l === k ? 'You are here' : `${Math.abs(level(l) - level(k))} m ${l > k ? 'up' : 'down'}`, value: here({ level: l }), disabled: l === k });
+    for (let l = top(i); l >= 0; l--) o.push({ label: nameOf(l, i), sub: l === k ? 'You are here' : `${Math.abs(level(l) - level(k))} m ${l > k ? 'up' : 'down'}`, value: here({ level: l }), disabled: l === k });
     for (const s of homeStops(i, cab.side)) o.splice(5 - Math.floor(s.level), 0, { label: s.name, sub: s.level === k ? 'You are here' : `${Math.round(Math.abs(s.level - k) * 100)} m ${s.level > k ? 'up' : 'down'}`, value: here({ level: s.level }), disabled: s.level === k });
     if (isStation(i)) o.push({ label: nameOf(-1, i), sub: k < 0 ? 'You are here' : `${Math.abs(level(k) - RAIL_Y)} m down`, value: here({ level: -1 }), disabled: k < 0 });
     const kk = Math.max(0, Math.round(k));
     if (crossingFrom(i)) o.push({ label: `Across to the ${cab.side > 0 ? 'north' : 'south'} side`, sub: 'Hanging under a beam, 52 m over the canyon', value: here({ side: -cab.side, level: kk }) });
-    for (const d of [1, 2, 3, 6]) for (const s of [1, -1]) if (has(i + s * d)) o.push({ label: `${d} core${d > 1 ? 's' : ''} ${s > 0 ? 'inland' : 'towards the sea'}`, sub: `Sideways ${d * BAY} m to core ${i + s * d}`, value: here({ i: i + s * d, level: kk }) });
+    for (const d of [1, 2, 3, 6]) for (const s of [1, -1]) if (has(i + s * d) && kk <= top(i + s * d)) o.push({ label: `${d} core${d > 1 ? 's' : ''} ${s > 0 ? 'inland' : 'towards the sea'}`, sub: `Sideways ${d * BAY} m to core ${i + s * d}`, value: here({ i: i + s * d, level: kk }) });
     return o;
   }
   const crossingFrom = i => { for (let d = 0; d <= 9; d++) if (crossAt(i + d) || crossAt(i - d)) return true; return false; };
@@ -262,7 +266,7 @@ export async function create(ctx) {
         if (!cab.busy && !inCar && (!same(here, cab) || cab.t > 45)) { cab.state = 'gone'; cab.t = 0; }
       } else if (cab.state === 'gone') { cab.open = Math.min(cab.open, 1 - smooth(0, DOOR, cab.t)); if (cab.t > DOOR + 1) cab.state = 'parked'; }
       if (cab.state === 'parked') {      // wait above the nearest lobby
-        const i = Math.max(FIRST, bayAt(p.X)), side = p.z < 0 ? -1 : 1, k = Math.max(-1, Math.min(5, levelAt(i, side, p.y))), s = { i, side, level: k };
+        const i = Math.max(FIRST, bayAt(p.X)), side = p.z < 0 ? -1 : 1, k = Math.max(-1, Math.min(top(i), levelAt(i, side, p.y))), s = { i, side, level: k };
         if (has(i) && !same(cab, s) && cab.t > 1) { placeAt(s, k === 5 ? -36 : k < 0 ? 30 : 36); cab.t = 0; }
       }
     }

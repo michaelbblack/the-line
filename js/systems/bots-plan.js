@@ -12,7 +12,7 @@
 //                 and the same in reverse; some routes join two levels, with a
 //                 vertical climb in the lane beside the upper pad
 import { BAY, BAYS, HARBOUR_BAYS, DECK_PITCH, hasShuttleStop } from '../config.js';
-import { planOf, heroOf } from '../layout.js';
+import { planOf, heroOf, cutOf } from '../layout.js';
 import { hash } from '../core/rng.js';
 
 export const PATROL = 0, SWEEPER = 1, CART = 2, SCOUT = 3, COURIER = 4;
@@ -23,7 +23,7 @@ const wrapPi = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Bays with ordinary boulevards: not the gateway or the harbour, not a hand-made district. */
-export const bayOk = i => i >= HARBOUR_BAYS && i < BAYS - 1 && !heroOf(i);
+export const bayOk = i => i >= HARBOUR_BAYS && i < BAYS - 1 && !heroOf(i) && !cutOf(i);
 
 /* ---------- beats ---------- */
 const RAMP = 1.2;                                  // seconds to reach speed or to stop

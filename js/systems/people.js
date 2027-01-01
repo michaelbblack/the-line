@@ -6,7 +6,7 @@
 // Also birds and delivery drones (people-air.js).
 import * as THREE from 'three';
 import { BAY, QUAY_Z, DECK_PITCH, X_WEST, X_EAST, kindOf, bayAt, hasShuttleStop } from '../config.js';
-import { planOf, variantOf, heroOf } from '../layout.js';
+import { planOf, variantOf, heroOf, cutOf } from '../layout.js';
 import { stopSpot } from './shuttles-parts.js';
 import { pathAt, bridgeBeds, plazaPools, ROOF_EDGE_SEATS, ROOF_EDGE_Z } from '../world/public-plan.js';
 import { patch } from '../core/shared.js';
@@ -119,7 +119,7 @@ export async function create(ctx) {
   function footing(X, z, level, y) {
     if (X < X_WEST + 1 || X > X_EAST - 1) return null;
     const i = bayAt(X), x = X - i * BAY, az = Math.abs(z), kind = kindOf(i), base = level * DECK_PITCH;
-    if (az > 96) return null;
+    if (az > 96 || level === 5 && cutOf(i)) return null;
     if (Math.abs(x) < 9.5 && az > 43.6 && az < 62.4) return null;           // core tower
     for (const f of keepOut) if (f(i, x, z, level)) return null;            // a queue at the lifts
     if (onEscalator(i, x, z, level)) return null;
@@ -242,6 +242,7 @@ export async function create(ctx) {
       const i = bayAt(alongX()); if (level === 0 || kindOf(i) !== 'std' || heroOf(i)) return spawners.group(level, fill);
       const p = planOf(i); let x, z, out, y = level * DECK_PITCH, half = .9;
       const g = p.portals.filter(q => q.level === level);
+      if (level === 5 && cutOf(i)) return spawners.group(level, fill);
       if (level === 5) { const side = pickSide(); out = -side; x = side * r.pick(ROOF_EDGE_SEATS); z = side * ROOF_EDGE_Z; }      // backs to the parapet, facing the gardens
       else if (g.length && r.chance(.25)) { const q = r.pick(g); out = q.side; x = (q.x0 + q.x1) / 2 + (r.chance(.5) ? .3 : -.3) * (q.x1 - q.x0); z = out * 92.78; y += .03; half = 1.2; }
       else {
@@ -286,7 +287,7 @@ export async function create(ctx) {
     let dx = r.range(-FAR_X, FAR_X);
     if (!fill) dx = Math.sign(dx || 1) * r.range(FAR_X * .65, FAR_X);
     const X = p.X + dx, i = bayAt(X), kind = kindOf(i);
-    if (X < X_WEST + 2 || X > X_EAST - 2 || kind === 'gate' || heroOf(i)) return false;      // the districts drawn in detail bring their own
+    if (X < X_WEST + 2 || X > X_EAST - 2 || kind === 'gate' || heroOf(i) || level === 5 && cutOf(i)) return false;      // the districts drawn in detail bring their own
     const s = r.chance(.5) ? 1 : -1, c = pickChar(), speed = chars[c].stride / 1.1667 * r.range(.9, 1.15);
     f.level = level; f.y = level * DECK_PITCH; f.c = c; f.tint = r.pick(chars[c].tints); f.scale = r.range(.94, 1.045); f.phase = r(); f.vx = f.vz = f.path = 0; f.X = X;
     const u = r(), list = planOf(i).bridges.filter(b => b.level === level);
