@@ -14,7 +14,7 @@ export const views = NAMES.flatMap(([id, name], k) => { const s = firstOf(k); if
 
 export async function create(ctx) {
   const mat = worksMaterial(), bays = []; for (let i = 0; i < 1400; i++) if (worksOf(i).length) bays.push(i);
-  const zones = []; for (const i of bays) for (const s of worksOf(i)) for (const x of s.slots) { const c = s.side < 0 ? x : -x; zones.push({ mod: 'public', bays: [i], x: [c - 6.9, c + 6.9], y0: s.level * 100 - .05, y1: s.level * 100 + 9, z0: s.side < 0 ? -43.95 : 36.9, z1: s.side < 0 ? -36.9 : 43.95, deck: s.level * 100 + .004 }); }
+  const zones = []; for (const i of bays) for (const s of worksOf(i)) for (const x of s.slots) { const c = s.side < 0 ? x : -x; zones.push({ mod: 'public', bays: [i], x: [c - 7.25, c + 7.25], y0: s.level * 100 - .05, y1: s.level * 100 + 9, z0: s.side < 0 ? -45.2 : 36.6, z1: s.side < 0 ? -36.6 : 45.2, deck: s.level * 100 + .004 }); }
   const byBay = new Map(zones.map(z => [z.bays[0], []])); for (const z of zones) byBay.get(z.bays[0]).push(z); const tidy = new Map();      // one small clearing per bay, made when the bay first appears
   const info = new Map(), flip = (p, n) => { for (let k = 0; k < p.length; k += 3) { p[k] = -p[k]; p[k + 2] = -p[k + 2]; n[k] = -n[k]; n[k + 2] = -n[k + 2]; } };
   function buildBay(i, lod) {

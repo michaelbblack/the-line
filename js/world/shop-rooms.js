@@ -6,6 +6,7 @@ import { Skin } from './luxury-kit.js';
 import { shaderMaterial } from '../core/shared.js';
 import { ball, limb } from './strip-art.js';
 import { rng } from '../core/rng.js';
+import { NAMED } from './strip-plan.js';
 
 export const DEPTH = 11, HIGH = 4.55, FRONT = -44.06, WALL = .55, DOOR = 1.3;      // DOOR: half the width of the opening
 const ALL = 'flrtb', WHITE = 0xf4f2ee, DARK = 0x15151a, STEEL = 0xb9bcc2, OAK = 0xb98a5a, GOLD = 0xd9a441;
@@ -21,7 +22,7 @@ const LOOK = {
 };
 
 /** Shops that share a trade do not share a look, by sign. */
-const OWN = { 12: [0x3f6f6a, 0xf0dcb8, 0xb8530c, 0xffe6bc], 18: [0xe4dcf6, 0xf0e8ff, 0x8a5bdc, 0xf8f2ff], 22: [0xb9b9be, 0xf4f4f4, 0x15151a, 0xffffff] };
+const OWN = { 4: [0x9a7a54, 0xe6d5b8, 0x5a3820, 0xffdfb0], 13: [0x1a1a1e, 0x232327, 0x0e0e11, 0xffe6bc], 12: [0xd9d2c2, 0xf1ebdd, 0x1f4fa8, 0xfff2dc], 18: [0xe4dcf6, 0xf0e8ff, 0x8a5bdc, 0xf8f2ff], 22: [0xb9b9be, 0xf4f4f4, 0x15151a, 0xffffff] };
 
 class Room {
   constructor(S, B, G, shop, y, seed) {
@@ -151,12 +152,13 @@ const FIT = {
 function menu(R, w, hex) { R.c(hex, .5).box(w * .2, w * .84, 2.5, 3.5, 7.2, 7.26, 'flrub'); const a = w * .24; for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) R.c(j ? 0xfff0d8 : 0xffc21e, .5, 0, 1.1).box(a + k * w * .2, a + k * w * .2 + w * (j ? .09 + .03 * ((j + k) % 3) : .1), 3.28 - j * .2, 3.34 - j * .2 + (j ? 0 : .04), 7.19, 7.2, 'f'); R.c(DARK, .5); for (const u of [w * .22, w * .82]) R.box(u - .01, u + .01, 3.5, HIGH, 7.22, 7.24, 'flrb'); }
 /** What the walls carry: the name over the back wall where no picture hangs, and on the side walls slats, a poster or a stripe. */
 function walls(R, w, trade) {
-  const a = Math.min(w * .5, 3.8) / 2; if (!['phones', 'homes', 'gaming', 'merch', 'snacks', 'studio', 'coffee', 'pizza', 'burgers', 'donuts'].includes(trade) && R.id !== 18) R.picture(w / 2 - a, w / 2 + a, 4.4 - a / 2 > 3.45 ? 4.4 - a / 2 : 3.45, 4.4, DEPTH - .02, 2, R.id);
+  const own = NAMED[R.id]; if (own !== undefined) { const h = 1.1, q = h * 2 / 3, u = trade === 'coffee' ? w / 2 : w / 2, top = trade === 'coffee' ? 2.35 : 4.45; if (trade !== 'coffee') R.picture(u - q, u + q, top - h, top, DEPTH - .02, 6, own); }
+  const a = Math.min(w * .5, 3.8) / 2; if (!['phones', 'homes', 'gaming', 'merch', 'snacks', 'studio', 'coffee', 'pizza', 'burgers', 'donuts'].includes(trade) && R.id !== 18 && own === undefined) R.picture(w / 2 - a, w / 2 + a, 4.4 - a / 2 > 3.45 ? 4.4 - a / 2 : 3.45, 4.4, DEPTH - .02, 2, R.id);
   if (trade === 'donuts' || trade === 'burgers') R.picture(.3, .3 + a * 1.3, 3.5, 3.5 + a * .325, DEPTH - .02, 2, R.id);
   const bare = { fashion: [1, 0], gowns: [0, 2], coffee: [1, 4], donuts: [2, 5], pizza: [1, 7], burgers: [2, 8], phones: [0, 1], homes: [0, 3], merch: [2, 8], studio: [2, 9] }[trade]; if (!bare) return; const [kind, ad] = bare, accent = R.look[2];
   for (const s of ['l', 'r']) { const T = R.on(s); if (kind === 1) { R.c(0x9a6c44, .6); for (let k = 0; k < 46; k++) { const q = .25 + k * .235; T.box(q, q + .09, .02, 2.5 + .9 * Math.sin(k * .21 + R.seed % 7) ** 2, 0, .05); } } else if (kind === 2) { R.c(accent, .5); T.box(0, DEPTH, 0, .95, 0, .03, s === 'l' ? 'rt' : 'lt'); R.c(0xffffff, .5); for (let k = 0; k < 22; k++) for (let j = 0; j < 2; j++) if ((k + j) & 1) T.box(k * .5, k * .5 + .5, .95 + j * .25, 1.2 + j * .25, 0, .03, s === 'l' ? 'r' : 'l'); R.c(accent, .5); for (let k = 0; k < 22; k++) for (let j = 0; j < 2; j++) if (!((k + j) & 1)) T.box(k * .5, k * .5 + .5, .95 + j * .25, 1.2 + j * .25, 0, .03, s === 'l' ? 'r' : 'l'); } else { R.c(accent, .5); T.box(0, DEPTH, 2.9, 3.0, 0, .02, s === 'l' ? 'rt' : 'lt'); }
     // one poster, a different one on each side
-    const n = s === 'l' ? ad : (ad + 3) % 12, d0 = 8.9, x = s === 'l' ? R.x0 + .09 : R.x0 + w - .09; R.c(0x15151a, .4); T.box(d0 - .05, d0 + 1.35, 1.25, 3.95, 0, .085); R.B.side(x, R.y + 1.3, R.y + 3.9, FRONT - d0 - 1.3, FRONT - d0, s === 'l' ? 1 : -1, 4, n); }
+    const n = s === 'l' ? ad : (ad + 3) % 12, d0 = 8.9, x = s === 'l' ? R.x0 + .09 : R.x0 + w - .09; if (own !== undefined) { if (s === 'l' && trade === 'coffee') { const q = 3.4; R.c(R.look[2], .4); T.box(q - .06, q + 2.46, 1.34, 3.26, 0, .085); R.B.side(x, R.y + 1.4, R.y + 3.2, FRONT - q - 2.4, FRONT - q, 1, 6, own); } continue; } R.c(0x15151a, .4); T.box(d0 - .05, d0 + 1.35, 1.25, 3.95, 0, .085); R.B.side(x, R.y + 1.3, R.y + 3.9, FRONT - d0 - 1.3, FRONT - d0, s === 'l' ? 1 : -1, 4, n); }
 }
 /** Something in the window on each side of the door. */
 function window_(R, put) { for (let u = .6; u < R.w - .5; u += 1.05) if (Math.abs(u - R.door) > DOOR + .45) put(u); }

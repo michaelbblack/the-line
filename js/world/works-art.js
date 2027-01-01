@@ -2,23 +2,11 @@
 // and the surface that carries it. Every firm is invented, and each has its own colours, mark and words.
 import * as THREE from 'three';
 import { patch } from '../core/shared.js';
+import { tex } from '../core/assets.js';
+import { FIRMS } from './works-firms.js';
+export { FIRMS };
 
 const LAT = '"Avenir Next","Segoe UI","Helvetica Neue",Inter,"DejaVu Sans",Arial,sans-serif', AR = '"Geeza Pro","Segoe UI","Noto Kufi Arabic","Noto Sans Arabic","DejaVu Sans",Tahoma,Arial,sans-serif', TAU = Math.PI * 2;
-/** name, Arabic, what it says, background, ink, second colour (index in TONE), mark */
-export const FIRMS = [
-  ['Crumb & Ember', 'خبز وجمر', 'Bread from six every morning', '#5a2416', '#ffe2b8', 0, 'loaf'], ['Hilal Barbers', 'حلاق هلال', 'Short back and skies', '#0f2f3a', '#f2e9d8', 1, 'moon'],
-  ['Paw Level', 'عيادة الأليف', 'Vet. Grooming. Dignity.', '#f2c230', '#22201a', 2, 'paw'], ['Lend', 'استعارة', 'Borrow the drill. Keep the shelf.', '#e9e4d8', '#1e3b2c', 3, 'grid'],
-  ['Molar Studio', 'استوديو الأسنان', 'Dentists who explain things', '#bfe3df', '#0e4a52', 1, 'drop'], ['Third Chapter', 'الفصل الثالث', 'Books, old and older', '#213a2b', '#f0dca8', 0, 'book'],
-  ['Stem', 'ساق', 'Flowers grown two decks down', '#f4b8c0', '#5b1430', 3, 'flower'], ['Overhang', 'جرف', 'Climb before work', '#2b2f38', '#ff8a3c', 4, 'peaks'],
-  ['Khayt', 'خيط', 'Tailor. One chair, no queue.', '#1b1b1f', '#e7d6b6', 0, 'thread'], ['Long Noodle', 'نودلز طويلة', 'Pulled while you watch', '#d8321f', '#fff3dc', 2, 'waves'],
-  ['Brrr', 'برّ', 'Ice cream. That is all.', '#9fdcf2', '#143a78', 5, 'cone'], ['Fixhouse', 'بيت التصليح', 'We mend what you were told to replace', '#34495a', '#ffd34d', 2, 'cog'],
-  ['Little Dunes', 'كثبان', 'Nursery, ages one to five', '#ffd9a0', '#9c3d1c', 1, 'dunes'], ['Maqam Room', 'غرفة المقام', 'Learn the oud by winter', '#3b1d4a', '#f3c98b', 4, 'strings'],
-  ['Kiln 9', 'فرن ٩', 'Make your own cups', '#c9b39a', '#4a2a1a', 4, 'pot'], ['Two Leaves', 'ورقتان', 'Tea, and somewhere to sit', '#2f5a3a', '#eef2d2', 2, 'leaf'],
-  ['Cinema Petite', 'سينما صغيرة', 'Thirty seats. Real curtains.', '#7a0f22', '#ffdf9e', 0, 'rays'], ['Warp', 'سدى', 'Carpets with a past', '#8a3a22', '#f6e2c0', 1, 'weave'],
-  ['Gearshed', 'كراج الدراجات', 'Bicycles for a city with no cars', '#0f6a5f', '#f5f0e0', 2, 'wheel'], ['Blank Wall', 'جدار أبيض', 'A gallery. Bring opinions.', '#f5f3ee', '#151515', 4, 'square'],
-  ['Inkwell', 'محبرة', 'Paper, pens, patience', '#1d2c6b', '#f7f1de', 2, 'nib'], ['Saffron Lab', 'مختبر الزعفران', 'Spices weighed to the gram', '#e88a12', '#3a1206', 4, 'star'],
-  ['Deep End', 'العمق', 'Swimming lessons for grown-ups', '#1276a8', '#eafaff', 5, 'rings'], ['Night Pharmacy', 'صيدلية الليل', 'Open when it matters', '#0c3b2a', '#8ff0b4', 3, 'cross'],
-];
 export const TONES = [[.72, .46, .16], [.10, .42, .44], [.86, .30, .12], [.16, .36, .20], [.52, .12, .16], [.08, .20, .48]];
 const MARK = {
   loaf: (g, c) => { g.beginPath(); g.ellipse(0, 6, 46, 30, 0, Math.PI, 0); g.rect(-46, 6, 92, 22); g.fill(); g.strokeStyle = c; g.lineWidth = 6; for (const x of [-20, 2, 24]) { g.beginPath(); g.moveTo(x - 8, -12); g.lineTo(x + 6, 10); g.stroke(); } },
@@ -41,7 +29,10 @@ export function workSheet() {
   const say = (s, x, y, size, col, max, al = 'left', w = 800) => { const ar = /[\u0600-\u06ff]/.test(s); g.direction = ar ? 'rtl' : 'ltr'; g.textAlign = al; g.textBaseline = 'middle'; g.fillStyle = col; const f = k => { g.font = `${w} ${k}px ${ar ? AR : LAT}`; }; f(size); const m = g.measureText(s).width; if (m > max) f(size * max / m); g.fillText(s, x, y); };
   const mark = (q, x, y, k, ink, bg) => { g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = g.strokeStyle = ink; MARK[q](g, bg); g.restore(); }, cut = (x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(); g.restore(); };
   const SOON = [['OPENING SOON', 'قريباً'], ['ALMOST THERE', 'اقتربنا'], ['COMING THIS SEASON', 'هذا الموسم'], ['SOON, WE PROMISE', 'قريباً، وعد']];
-  FIRMS.forEach(([n, ar, line, bg, ink, , q], i) => {
+  FIRMS.forEach(([n, ar, line, bg, ink, , q, logo], i) => {
+    if (logo !== undefined) {      // the picture is laid over the left part, or over all of a sign (works-build.js)
+      cut((i % 4) * 512, (i >> 2) * 170.67, 512, 170.67, () => { g.fillStyle = bg; g.fillRect(0, 0, 513, 172); say(SOON[i % 4][0], 244, 52, 40, ink, 250, 'left', 900); say(SOON[i % 4][1], 494, 98, 34, ink, 250, 'right'); say(line, 245, 140, 20, ink, 250, 'left', 600); }); cut((i % 6) * 341.33, 1408 + (i / 6 | 0) * 128, 341.33, 128, () => { g.fillStyle = bg; g.fillRect(0, 0, 342, 129); }); return;
+    }
     cut((i % 4) * 512, (i >> 2) * 170.67, 512, 170.67, () => { g.fillStyle = bg; g.fillRect(0, 0, 513, 172); const r = i % 3; if (r === 0) { mark(q, 78, 86, 1.15, ink, bg); say(n, 156, 62, 56, ink, 340); say(line, 158, 108, 21, ink, 336, 'left', 500); say(SOON[i % 4][0], 158, 144, 17, ink, 190, 'left', 700); say(ar, 496, 144, 24, ink, 150, 'right'); } else if (r === 1) { mark(q, 434, 72, 1.1, ink, bg); say(SOON[i % 4][0], 18, 26, 17, ink, 220, 'left', 700); say(n, 16, 78, 66, ink, 350); say(line, 18, 134, 22, ink, 330, 'left', 500); say(ar, 494, 146, 26, ink, 150, 'right'); } else { say(ar, 256, 34, 36, ink, 460, 'center'); say(n, 256, 86, 60, ink, 390, 'center'); say(line, 256, 132, 21, ink, 460, 'center', 500); say(SOON[i % 4][0], 256, 156, 13, ink, 400, 'center', 700); for (const x of [34, 478]) mark(q, x, 86, .5, ink, bg); } });
     cut((i % 6) * 341.33, 1408 + (i / 6 | 0) * 128, 341.33, 128, () => { g.fillStyle = bg; g.fillRect(0, 0, 342, 129); mark(q, 52, 64, .78, ink, bg); say(n, 104, i % 2 ? 50 : 78, 44, ink, 226); say(ar, 328, i % 2 ? 98 : 30, 28, ink, 216, 'right'); });
   });
@@ -54,14 +45,19 @@ const box = (x, y, w, h) => [x / 2048, 1 - (y + h) / 2048, (x + w) / 2048, 1 - y
 export const PIC = { soon: i => box(i % 4 * 512 + 1, (i >> 2) * 170.67 + 1, 510, 168.6), sale: i => box(i % 16 * 128 + 1, 1025, 126, 190), note: i => box(i % 16 * 128 + 1, 1217, 126, 190), sign: i => box(i % 6 * 341.33 + 1, 1409 + (i / 6 | 0) * 128, 339, 126), net: i => box(i % 4 * 512 + 1, 1921, 510, 126) };
 
 /** Kinds: 0 plain (rough, metal, glow) 1 picture (u, v, glow) 2 net (metres) 3 brown paper 4 whitewashed glass 5 hazard stripes 6 chipboard; 10..16 a printed pattern in the vertex colour and tone z. */
-export const KIND = { PLAIN: 0, PICTURE: 1, NET: 2, PAPER: 3, WASH: 4, HAZARD: 5, BOARD: 6, PRINT: 10 };
-export function worksMaterial() {
+export const KIND = { PLAIN: 0, PICTURE: 1, NET: 2, PAPER: 3, WASH: 4, HAZARD: 5, BOARD: 6, LOGO: 7, PRINT: 10 };
+/** Where picture n stands on the brand sheet: four to a row, four rows. */
+export const logoBox = n => [(n % 4 + .002) / 4, 1 - ((n >> 2) + .997) / 4, (n % 4 + .998) / 4, 1 - ((n >> 2) + .003) / 4];
+export const logoSheet = () => tex('brands/logos.webp', { srgb: true, repeat: false });
+let one = null;
+export const worksMaterial = () => one ??= makeMaterial();
+function makeMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .7, vertexColors: true, side: THREE.DoubleSide });
   return patch(m, 'works', {
-    uniforms: { tWk: { value: workSheet() } }, vPars: 'attribute vec4 aS; varying vec4 vS;', vertex: 'vS = aS;',
-    fPars: `varying vec4 vS; uniform sampler2D tWk; vec3 wkTone(float i){ ${TONES.map((t, i) => `if (i < ${i}.5) return vec3(${t.map(v => v.toFixed(3)).join()});`).join(' ')} return vec3(.2); }`,
+    uniforms: { tWk: { value: workSheet() }, tLg: { value: logoSheet() } }, vPars: 'attribute vec4 aS; varying vec4 vS;', vertex: 'vS = aS;',
+    fPars: `varying vec4 vS; uniform sampler2D tWk, tLg; vec3 wkTone(float i){ ${TONES.map((t, i) => `if (i < ${i}.5) return vec3(${t.map(v => v.toFixed(3)).join()});`).join(' ')} return vec3(.2); }`,
     color: /* glsl */`
-float kw = floor(vS.w + .5), wR = .75, wM = 0.; vec3 wE = vec3(0.); vec2 wu = vS.xy; vec4 wp = texture2D(tWk, wu); float wf = max(length(dFdx(wu)), length(dFdy(wu)));
+float kw = floor(vS.w + .5), wR = .75, wM = 0.; vec3 wE = vec3(0.); vec2 wu = vS.xy; vec4 wp = texture2D(tWk, wu), wl = texture2D(tLg, wu); float wf = max(length(dFdx(wu)), length(dFdy(wu)));
 if (kw < .5) { wR = vS.x; wM = vS.y; wE = vColor * vS.z * mix(.5, 1., uNight); }
 else if (kw < 1.5) { diffuseColor.rgb = wp.rgb * .88; wE = wp.rgb * vS.z * mix(.25, 1., uNight); wR = .5; }
 else if (kw < 2.5) { vec2 q = abs(fract(wu / .05) - .5); if (wf < .016 && max(q.x, q.y) < .36) discard; float bay = abs(fract(wu.y / 2.05) - .5), fold = sin(wu.x * 5.2 + 2.6 * lnNoise(wu * .9)) * .5 + .5, sag = lnNoise(vec2(wu.x * .8, wu.y * .35) + 7.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.4, .5, .1))), .35); diffuseColor.rgb *= (.50 + .34 * fold + .34 * sag) * (.8 + .35 * lnNoise(wu * .4)) * (1. - .28 * smoothstep(.44, .5, bay)) * (1. - .22 * step(.47, abs(fract(wu.x / 1.8) - .5))); wE = diffuseColor.rgb * .22 * uNight * (.4 + .6 * lnNoise(wu * .25 + 3.)); }
@@ -69,6 +65,7 @@ else if (kw < 3.5) { vec2 s = wu / vec2(.92, 1.9); s.y += .37 * floor(s.x); vec2
 else if (kw < 4.5) { vec2 q = wu * 1.5; float r = lnFbm(q + vec2(lnNoise(q * .8), lnNoise(q * .8 + 9.)) * 2.4 + vS.z), s = sin(length(fract(q * .55) - .5) * 42. + r * 9.); if (r + .16 * s < .36) discard; diffuseColor.rgb = vec3(.78, .79, .77) * (.8 + .3 * r); wE = diffuseColor.rgb * .18 * uNight; }
 else if (kw < 5.5) { float s = step(.5, fract((wu.x + wu.y) / .5)); diffuseColor.rgb = mix(vec3(.80, .80, .76), vColor, s); wR = .45; }
 else if (kw < 6.5) { vec2 q = vec2(lnNoise(wu * vec2(26., 9.)), lnNoise(wu * vec2(8., 31.) + 5.)); diffuseColor.rgb = vec3(.56, .40, .22) * (.55 + .5 * q.x + .35 * q.y); vec2 e = .5 - abs(fract(wu / vec2(1.22, 2.44)) - .5); diffuseColor.rgb *= 1. - .5 * step(min(e.x * 1.22, e.y * 2.44), .006); }
+else if (kw < 7.5) { diffuseColor.rgb = wl.rgb * .62; wE = wl.rgb * vS.z * mix(.3, .8, uNight); wR = .45; }
 else { float k = kw - 10.; vec2 q = wu; vec3 b = wkTone(vS.z), a = vColor; float f = wf + .004, t = 0.;
   if (k < .5) t = smoothstep(-f, f, abs(fract((q.x + q.y) / 1.6) - .5) * 1.6 - .4);
   else if (k < 1.5) { float w = q.y - .35 * sin(q.x * 1.9); t = smoothstep(-f, f, abs(fract(w / .62) - .5) * .62 - .17); }

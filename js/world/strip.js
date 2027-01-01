@@ -9,7 +9,7 @@ import { rng, hash } from '../core/rng.js';
 import { Skin } from './luxury-kit.js';
 import { skinMaterial } from './luxury-materials.js';
 import { createClearing } from './luxury-clear.js';
-import { PARADE, stripsOf, signedShops, wallsOf, allStrips } from './strip-plan.js';
+import { NAMED, PARADE, stripsOf, signedShops, wallsOf, allStrips } from './strip-plan.js';
 import { Boards, Washes, boardMaterial, washMaterial, signColours } from './strip-ads.js';
 import { art, ringLight, ball, SIZE, ART_Z } from './strip-art.js';
 import { buildShop, shopGeometry, glassGeometry, shopMaterial, DEPTH, FRONT, WALL } from './shop-rooms.js';
@@ -35,8 +35,9 @@ function dress(S, B, W, v, s, i, lod, solid) {
   let pic = s.seed % 12; const next = () => (pic = (pic + 5) % 12) + r() * .98;
   for (const { k, x0, x1, id } of signedShops(i, s)) {
     const w = x1 - x0, c = (x0 + x1) / 2, sw = Math.min(w * .66, 6.8), sh = sw / 4;
+    if (NAMED[id] !== undefined) { const ww = Math.min(w - 1, 2.9), h = ww * .75, a = y + 5.16; if (lod < 2) { S.set(FRAME, .45, .3); S.box(c - ww / 2 - .07, c + ww / 2 + .07, a - .07, a + h + .07, Z - .9, Z - .02, 'flrtu'); } B.front(c - ww / 2, c + ww / 2, a, a + h, Z, 6, NAMED[id]); } else {
     if (lod < 2) { S.set(FRAME, .45, .3); S.box(c - sw / 2 - .07, c + sw / 2 + .07, y + 5.3 - .07, y + 5.3 + sh + .07, Z - .9, Z - .02, 'flrtu'); }
-    B.front(c - sw / 2, c + sw / 2, y + 5.3, y + 5.3 + sh, Z, 2, id);
+    B.front(c - sw / 2, c + sw / 2, y + 5.3, y + 5.3 + sh, Z, 2, id); }
     const top = y + 13.55, seed = next();
     if (w < 8.6) screen(S, B, c - 1.5, c + 1.5, top - 6, top, Z, Z - 1, seed, lod); else if (!s.full || k % 4 !== 3) { const ww = Math.min(w - 1.5, 12.4); screen(S, B, c - ww / 2, c + ww / 2, top - ww / 2, top, Z, Z - 1, seed, lod); }
     else for (const e of [-1, 1]) screen(S, B, c + e * w * .25 - 1.55, c + e * w * .25 + 1.55, top - 6.2, top, Z, Z - 1, next(), lod);

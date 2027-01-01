@@ -5,6 +5,7 @@
 //   sheet B: four printed walls (2:1), then twenty-four shop signs (4:1), in the order of TRADES in strip-plan.js
 import * as THREE from 'three';
 import { patch, shaderMaterial, U } from '../core/shared.js';
+import { logoSheet } from './works-art.js';
 import { mediaUniforms } from './buildings-media.js';
 
 const LAT = '"Avenir Next","Segoe UI","Helvetica Neue",Inter,"DejaVu Sans",Arial,sans-serif', AR = '"Geeza Pro","Segoe UI","Noto Kufi Arabic","Noto Sans Arabic","DejaVu Sans",Tahoma,Arial,sans-serif';
@@ -85,8 +86,8 @@ const PRINT = [
   t => { t.bg('#1e1a5e', '#2a2585'); for (const x of [110, 914]) { for (let i = 0; i < 9; i++) t.poly('#fff', x - 60 + i * 13, 190 - i * 12, x - 54 + i * 13, 190 - i * 12, x - 54 + i * 13, 330 - i * 6, x - 60 + i * 13, 330 - i * 6); } t.say('نعمل على تحسين تجربتك', 512, 200, 76, '#fff', 620, 'center', 600); t.say('We are working to enhance', 512, 310, 50, '#fff', 620, 'center', 500); t.say('your experience', 512, 368, 50, '#fff', 620, 'center', 500); },
   (t, g) => { t.bg('#ff5fa2', '#ffb14a'); for (let i = 0; i < 5; i++) { const x = 130 + i * 190, y = 250 + (i % 2) * 36, r = 84; g.save(); g.translate(x, y); g.scale(r / 84, r / 84); g.fillStyle = ['#fff', '#16130a', '#2bd1ff', '#ffe14a', '#fff'][i]; g.beginPath(); g.moveTo(0, 70); g.bezierCurveTo(-120, -10, -60, -95, 0, -38); g.bezierCurveTo(60, -95, 120, -10, 0, 70); g.fill(); g.restore(); } t.say('BE DIFFERENT, TOGETHER', 512, 440, 64, '#16130a', 940, 'center', 900); t.say('معاً مختلفون', 512, 84, 76, '#fff', 800, 'center'); },
 ];
-const SIGNS = [['ZAZA', 'زازا', '#ff7a00', '#fff'], ['QAMAR', 'قمر', '#0a3ea8', '#9ff7ff'], ['LAYALI', 'ليالي', '#5b1070', '#ffe2b0'], ['KHATWA', 'خطوة', '#101014', '#00e0ff'], ['BEAN THERE', 'قهوة', '#4a230c', '#ffdf9e'], ['GLOW BAR', 'إشراقة', '#ff5f95', '#fff'], ['TAMR FIZZ', 'تمر', '#0d8a3e', '#f6ff8a'], ['MEGA MINI', 'ميني', '#ffe02e', '#16130a'],
-  ['PIZZA SAMA', 'بيتزا سما', '#c50018', '#fff'], ['DONUT WORRY', 'دونات', '#ff3b8d', '#fff3b0'], ['GAMEPLEX', 'ألعاب', '#3b12c9', '#35ffd0'], ['ABAYA EDIT', 'عباية', '#16130a', '#f4d9a6'], ['KARAK & CO', 'كرك', '#b8530c', '#fff'], ['OPTICA', 'نظارات', '#fff', '#16130a'], ['SKY HOMES', 'منازل', '#00695a', '#ffe3a0'], ['PHONE CASE WORLD', 'أغطية', '#00b0d8', '#fff'],
+const SIGNS = [['ZAZA', 'زازا', '#ff7a00', '#fff'], ['QAMAR', 'قمر', '#0a3ea8', '#9ff7ff'], ['LAYALI', 'ليالي', '#5b1070', '#ffe2b0'], ['KHATWA', 'خطوة', '#101014', '#00e0ff'], ['LEVEL GROUNDS', 'قهوة', '#c6a97e', '#2e1c10'], ['GLOW BAR', 'إشراقة', '#ff5f95', '#fff'], ['TAMR FIZZ', 'تمر', '#0d8a3e', '#f6ff8a'], ['MEGA MINI', 'ميني', '#ffe02e', '#16130a'],
+  ['PIZZA SAMA', 'بيتزا سما', '#c50018', '#fff'], ['DONUT WORRY', 'دونات', '#ff3b8d', '#fff3b0'], ['GAMEPLEX', 'ألعاب', '#3b12c9', '#35ffd0'], ['ABAYA EDIT', 'عباية', '#16130a', '#f4d9a6'], ['SALT TO SIP', 'شاي', '#1f4fa8', '#f1ebdd'], ['MIRRORLINE', 'نظارات', '#0b0b0d', '#d2aa5a'], ['SKY HOMES', 'منازل', '#00695a', '#ffe3a0'], ['PHONE CASE WORLD', 'أغطية', '#00b0d8', '#fff'],
   ['MAX STORE', 'ماكس', '#ffd000', '#e00018'], ['MAX BITES', 'برغر ماكس', '#e00018', '#ffe14a'], ['LULU LABS', 'لولو', '#ff9ad2', '#6a0f4a'], ['UMM CRUNCH', 'أم كرنش', '#e2571e', '#ffe9b0'], ['ZIZO ARENA', 'زيزو', '#1b0b46', '#35ffd0'], ['MAX CHOC', 'شوكولاتة', '#7b2c12', '#ffcf3d'], ['COLLAB CAFE', 'كولاب', '#111318', '#ffffff'], ['CREATOR CAMP', 'صناع', '#e9e9f2', '#101014']];
 export const signColours = n => [SIGNS[n][2], SIGNS[n][3]];
 
@@ -118,8 +119,8 @@ export const boardMaterial = quality => shared ??= makeBoard(quality);
 function makeBoard(quality) {
   const [A, B] = sheets(quality), m = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: .42, metalness: 0 });
   return patch(m, 'strip-board', {
-    uniforms: { tAdA: { value: A }, tAdB: { value: B }, uMediaT: mediaUniforms().uMediaT }, vPars: 'attribute vec2 aU; attribute vec4 aA; varying vec2 vU; varying vec4 vA;', vertex: 'vU = aU; vA = aA;',
-    fPars: /* glsl */`varying vec2 vU; varying vec4 vA; uniform sampler2D tAdA, tAdB; uniform float uMediaT; vec3 spPic, spLit;
+    uniforms: { tAdA: { value: A }, tAdB: { value: B }, tLg: { value: logoSheet() }, uMediaT: mediaUniforms().uMediaT }, vPars: 'attribute vec2 aU; attribute vec4 aA; varying vec2 vU; varying vec4 vA;', vertex: 'vU = aU; vA = aA;',
+    fPars: /* glsl */`varying vec2 vU; varying vec4 vA; uniform sampler2D tAdA, tAdB, tLg; uniform float uMediaT; vec3 spPic, spLit;
       vec4 spCell(float kind, float n){                                       // lower left corner and size of a picture on its sheet
         if (kind < .5) return vec4(mod(n, 2.) * .25, (5. - floor(n / 2.)) / 6., .25, 1. / 6.);
         if (kind < 1.5) return vec4(.5 + mod(n, 4.) * .125, (2. - floor(n / 4.)) / 3., .125, 1. / 3.);
@@ -133,6 +134,7 @@ function makeBoard(quality) {
         vec3 t = textureGrad(tAdA, c.xy + q * c.zw, gx * c.zw, gy * c.zw).rgb;
         vec2 e = abs(fract(vU * vA.zw / .05) - .5); float led = mix(1., 1.35 - 1.1 * smoothstep(.22, .5, max(e.x, e.y)), 1. - smoothstep(.006, .022, fp));       // the lamps of the screen, close to
         float band = u.x + u.y * .5 - fract(uMediaT * .07 + vA.y * .31) * 3.2 + .6; spLit = t * led * (1. + .35 * exp(-band * band * 60.)) * mix(1.15, .95, uNight);
+      } else if (kind > 5.5) { float n = floor(vA.y + .5); vec2 q = (vec2(mod(n, 4.), 3. - floor(n / 4.)) + u) / 4.; spLit = textureGrad(tLg, q, gx / 4., gy / 4.).rgb * mix(.5, .7, uNight);      // 6: a brand's own picture, 4:3
       } else if (kind > 3.5) { vec4 c = spCell(5. - kind, floor(vA.y + .5)); spLit = textureGrad(tAdA, c.xy + u * c.zw, gx * c.zw, gy * c.zw).rgb * mix(.8, .95, uNight);      // 4 tall, 5 wide: a picture that stays
       } else { vec4 c = spCell(kind, floor(vA.y + .5)); vec3 t = textureGrad(tAdB, c.xy + u * c.zw, gx * c.zw, gy * c.zw).rgb;
         if (kind < 2.5) spLit = t * mix(.9, 1.25, uNight); else { diffuseColor.rgb = t * .8; spLit = t * lnArt(vWP) * .22; } } }`,

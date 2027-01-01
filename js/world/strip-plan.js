@@ -33,8 +33,10 @@ function face(v, s) {
 }
 /** What each sign sells, in the order of the signs in strip-ads.js; the fit-outs are in shop-rooms.js. */
 export const TRADES = ['fashion', 'phones', 'perfume', 'shoes', 'coffee', 'beauty', 'cans', 'toys', 'pizza', 'donuts', 'arcade', 'gowns', 'coffee', 'glasses', 'homes', 'cases', 'merch', 'burgers', 'beauty', 'snacks', 'gaming', 'chocolate', 'coffee', 'studio'];
+/** Signs whose shop carries a picture of the brand sheet instead (brand-plan.js): sign, picture. */
+export const NAMED = { 4: 0, 12: 12, 13: 13 };
 /** Signs put up by hand, by bay, side and place in the row: the creator's own shops stand either side of the park. */
-const GIVEN = { '20,-1,0': 11, '20,-1,7': 23, '20,1,3': 19, '21,-1,3': 20, '21,1,8': 18, '22,-1,5': 21, '22,-1,6': 16, '22,-1,7': 17 };
+const GIVEN = { '20,-1,0': 11, '20,-1,7': 23, '20,1,3': 19, '21,-1,3': 20, '21,1,3': 12, '21,1,8': 18, '22,-1,5': 21, '22,-1,6': 16, '22,-1,7': 17 };
 /** The park in the hall that opens off the parade (maxland.js): bay, side and level. */
 export const PARK = { bay: 22, side: -1, level: 3 };
 export function parkBox() { const q = plan(variantOf(PARK.bay)).portals.find(p => p.level === PARK.level && p.side === PARK.side); return { x0: q.x0, x1: q.x1, h: q.h }; }
