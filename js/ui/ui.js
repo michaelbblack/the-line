@@ -6,6 +6,7 @@ import { h, clamp, whole, clock } from './dom.js';
 import { settings, unpark } from './settings.js';
 import { createInput } from './input.js';
 import { createMap, miniSection, levelName } from './map.js';
+import { createAtlas } from './atlas.js';
 import { timePanel, climatePanel, placesPanel, settingsPanel } from './panels.js';
 import { factsSheet } from './facts.js';
 import { PLACES, START } from '../places.js';
@@ -34,7 +35,7 @@ export function createUI(ctx) {
   const tripEl = h('div', { id: 'trip', hidden: true }, h('p', {}, tripTitle, tripDetail, tripNote), h('div', { class: 'run' }, tripBar), tripActs);
   const foot = h('div', { id: 'foot' }, prompt, tripEl);
   const dock = h('div', { id: 'dock' }), holder = h('div', { id: 'holder' }), veil = h('div', { id: 'veil', 'aria-hidden': 'true' }, h('p')), photoHint = h('p', { id: 'photohint' });
-  const ITEMS = [['Map', 'KeyM', 'M'], ['Places', 'KeyG', 'G'], ['Time', 'KeyT', 'T'], ['Climate', 'KeyK', 'K'], ['Photo', 'KeyP', 'P'], ['About', 'KeyI', 'I'], ['Settings', 'KeyO', 'O']];
+  const ITEMS = [['Map', 'KeyM', 'M'], ['Atlas', 'KeyL', 'L'], ['Places', 'KeyG', 'G'], ['Time', 'KeyT', 'T'], ['Climate', 'KeyK', 'K'], ['Photo', 'KeyP', 'P'], ['About', 'KeyI', 'I'], ['Settings', 'KeyO', 'O']];
   const bar = h('nav', { id: 'bar', 'aria-label': 'Interface' }, h('button', { type: 'button', class: 'menu', 'aria-expanded': 'false', onclick: () => setMenu(!menu) }, 'Menu'),
     h('div', { class: 'items' }, ITEMS.map(([t, code, k]) => h('button', { type: 'button', 'data-c': code, onclick: () => { setMenu(false); command(code); } }, t, h('kbd', {}, k)))));
   root.append(h('div', { id: 'shade', 'aria-hidden': 'true' }), compass, loc, foot, toastEl, bar, dock, holder, veil, photoHint);
@@ -53,7 +54,9 @@ export function createUI(ctx) {
     if (dialog) return dialog.key(c);
     if (!entered) { if (sheet) { if (c === 'Escape') { closeSheet(); return true; } return false; } if (isReady && c === 'Enter' && !e?.target?.closest?.('button,a')) { enter(); return true; } return false; }
     if (body.classList.contains('photo') && (c === 'Escape' || c === 'KeyP')) { photo(false); return true; }
+    if (sheet === 'atlas' && c !== 'Escape' && panels.atlas.key(c)) return true;
     switch (c) {
+      case 'KeyL': toggleSheet('atlas'); return true;
       case 'KeyE': if (sheet) return false; use(); return true;
       case 'KeyF': if (!sheet) { if (p.vehicle) toast('You can fly once you get off'); else p.toggleDrone(); } return true;
       case 'KeyM': toggleSheet('map'); return true;
@@ -76,6 +79,7 @@ export function createUI(ctx) {
   // ================================================================ panels
   const map = createMap(ctx, travel);
   const panels = {
+    atlas: createAtlas(ctx, { travel }),
     time: timePanel(ctx), climate: climatePanel(ctx), places: placesPanel(ctx, pl => travel({ place: pl.id })), settings: settingsPanel(ctx, apply),
     map: { title: 'Section map', el: map.el, open: map.open, update: map.update }, facts: { title: 'About the numbers', el: factsSheet() },
   };
@@ -238,7 +242,7 @@ export function createUI(ctx) {
     if (leaving) stepTravel(dt); if (framed && !leaving && p.speed > .4) { zoom += (1 - zoom) * Math.min(1, dt * 1.5); if (zoom > .995) { zoom = 1; framed = false; } }
     const b = (p.yaw / D2R + BEARING) % 360, a = b < 0 ? b + 360 : b; card.style.transform = `translate3d(${(-a * PX).toFixed(1)}px,0,0)`;
     if (toastLeft > 0 && (toastLeft -= dt) <= 0) toastEl.classList.remove('on');
-    panels.time.tick(dt, panels.time.box.isConnected); if (panels.climate.box.isConnected) panels.climate.update(dt); if (sheet === 'map') map.update();
+    panels.time.tick(dt, panels.time.box.isConnected); if (panels.climate.box.isConnected) panels.climate.update(dt); if (sheet === 'map') map.update(); if (sheet === 'atlas') panels.atlas.update();
     if ((tick -= dt) > 0) return; tick = .1; where(); if (p.vehicle) body.classList.toggle('stuck', !p.vehicle.walk);
     const n = sheet || dialog || leaving ? null : ctx.nearest(); if (!!n === prompt.hidden) prompt.hidden = !n; if (n) put(promptText, n.label); { const c = input.usingPad() ? 'A' : 'E'; if (cap.textContent !== c) cap.textContent = c; }
     const dark = ctx.env.night > .5; if (dark !== wasNight) { wasNight = dark; body.classList.toggle('night', dark); }
