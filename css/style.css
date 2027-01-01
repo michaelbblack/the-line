@@ -321,3 +321,5 @@ body:not(.photo) #photohint{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:3s!important}}
 .still *{transition-duration:.01s!important}
+
+body:not(.explorer):not(.flying) .flybtn{display:none}

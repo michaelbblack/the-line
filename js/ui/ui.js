@@ -50,6 +50,7 @@ export function createUI(ctx) {
   });
   const use = () => { if (entered && !sheet && !dialog) ctx.nearest()?.act(); };
 
+  const OFF = 'Flying and jumping to places are off. Turn on Explorer tools in Settings (O), or go by lift, shuttle and train.';
   function command(c, e) {
     if (dialog) return dialog.key(c);
     if (!entered) { if (sheet) { if (c === 'Escape') { closeSheet(); return true; } return false; } if (isReady && c === 'Enter' && !e?.target?.closest?.('button,a')) { enter(); return true; } return false; }
@@ -58,7 +59,7 @@ export function createUI(ctx) {
     switch (c) {
       case 'KeyL': toggleSheet('atlas'); return true;
       case 'KeyE': if (sheet) return false; use(); return true;
-      case 'KeyF': if (!sheet) { if (p.vehicle) toast('You can fly once you get off'); else p.toggleDrone(); } return true;
+      case 'KeyF': if (!sheet) { if (p.vehicle) toast('You can fly once you get off'); else if (!settings.explorer && p.mode !== 'drone') toast(OFF); else p.toggleDrone(); } return true;
       case 'KeyM': toggleSheet('map'); return true;
       case 'KeyG': toggleSheet('places'); return true;
       case 'KeyI': toggleSheet('facts'); return true;
@@ -79,7 +80,7 @@ export function createUI(ctx) {
   // ================================================================ panels
   const map = createMap(ctx, travel);
   const panels = {
-    atlas: createAtlas(ctx, { travel }),
+    atlas: createAtlas(ctx, { travel, canTravel: () => settings.explorer }),
     time: timePanel(ctx), climate: climatePanel(ctx), places: placesPanel(ctx, pl => travel({ place: pl.id })), settings: settingsPanel(ctx, apply),
     map: { title: 'Section map', el: map.el, open: map.open, update: map.update }, facts: { title: 'About the numbers', el: factsSheet() },
   };
@@ -114,6 +115,7 @@ export function createUI(ctx) {
   /** travel({ place: id }) or travel({ bay, level 0..5, side -1|1 }). Fades out, moves, waits for the bays, fades in. */
   function travel(to) {
     const pl = to.place && PLACES.find(a => a.id === to.place); if (to.place && !pl || leaving) return;
+    if (!settings.explorer && entered) { toast(OFF); return; }      // on foot, by lift, shuttle and train unless the visitor asked for more
     closeSheet(); let t;
     if (pl) t = { X: pl.X, y: pl.y, z: pl.z, yaw: pl.yaw * D2R, pitch: pl.pitch * D2R, mode: pl.mode || 'walk', name: pl.name, hour: pl.hour, day: pl.day || 80, fov: pl.fov, weather: pl.weather, arrive: pl.arrive };
     else {
@@ -199,7 +201,7 @@ export function createUI(ctx) {
     if (p.mode === 'drone') ctx.emit('mode', 'drone');
     toast(input.isTouch() ? 'Left thumb walks, right thumb looks. Lifts and shuttles take you up, down and along.' : 'W A S D to walk, mouse to look, E to use lifts and shuttles, M for the map, Esc for the menu', 9);
   }
-  function apply(key) { ctx.reduceMotion = settings.still; if (key === 'volume') ctx.systems.audio?.setVolume?.(settings.volume); body.classList.toggle('still', settings.still); }
+  function apply(key) { ctx.reduceMotion = settings.still; if (key === 'volume') ctx.systems.audio?.setVolume?.(settings.volume); body.classList.toggle('still', settings.still); body.classList.toggle('explorer', !!settings.explorer); }
   apply(); ctx.on('hour', () => { if (panels.time.box.isConnected) panels.time.sync(); });
 
   // While the bays are being built, draw the scene now and then so the city assembles behind the title.

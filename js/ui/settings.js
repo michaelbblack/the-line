@@ -2,7 +2,7 @@
 import { store } from './dom.js';
 const KEY = 'line-settings';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const settings = { sens: 1, invert: false, fov: 68, still: calm, volume: .7 };
+export const settings = { sens: 1, invert: false, fov: 68, still: calm, volume: .7, explorer: false };
 try { Object.assign(settings, JSON.parse(store.get(KEY) || '{}')); } catch {}
 export const save = () => store.set(KEY, JSON.stringify(settings));
 

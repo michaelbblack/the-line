@@ -90,7 +90,7 @@ export function createInput(ctx, root, host) {
   // ---- touch buttons
   const pressHold = (label, glyph, v) => h('button', { type: 'button', class: 'vert', 'aria-label': label,
     onpointerdown: e => { hold.up = v; sync(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} }, onpointerup: () => { hold.up = 0; sync(); }, onpointercancel: () => { hold.up = 0; sync(); } }, glyph);
-  const fly = h('button', { type: 'button', onclick: () => p.toggleDrone() }, 'Fly');
+  const fly = h('button', { type: 'button', class: 'flybtn', onclick: () => host.command('KeyF') }, 'Fly');
   const touchPad = h('div', { id: 'touch' }, pressHold('Up', 'Up', 1), pressHold('Down', 'Down', -1), fly); root.append(touchPad);
   function setTouch() { if (touch) return; touch = true; document.body.classList.add('touch'); }
   if (matchMedia('(pointer:coarse)').matches) setTouch();
