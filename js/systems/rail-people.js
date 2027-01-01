@@ -50,6 +50,7 @@ export async function loadPeople() {
     for (const m of meshes) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } return out;
   });
 }
+const LEVEL_EVERY = 10;      // frames between refills when only the share of filled places has crept
 const REACH = [11, 30, 55], CAPS = [18, 60, 200];      // metres: full figures, thinned ones, a coarse stand-in, then a few dozen triangles; and the most of each
 /**
  * spots: [{ x, y, z, yaw, sit, rank, group }]; yaw 0 faces +x, 90 degrees faces +z. Returns a Group of instanced figures.
@@ -69,18 +70,20 @@ export function crowd(people, spots, zone, seed, copies = null, opt = {}) {
     total += all.length; sets.push({ all, lod: [make(pose.fine), make(pose.plain), make(pose.far), make(pose.tiny)], n: [0, 0, 0, 0] });
   }
   const sorted = new Float32Array(total), lim = [0, 0, 0];
-  let fx = 1e9, fz = 1e9, fc = 0, dirty = true;
-  g.level = (group, v) => { v = Math.round(Math.min(1, Math.max(0, v)) * 128) / 128; if (levels[group] !== v) { levels[group] = v; dirty = true; } };
+  // dirty: a level changed a little (a queue growing, a train boarding), which is shown within a few frames; urgent: it jumped
+  let fx = 1e9, fz = 1e9, fc = 0, dirty = true, urgent = true, idle = 0;
+  g.level = (group, v) => { v = Math.round(Math.min(1, Math.max(0, v)) * 128) / 128; const d = Math.abs(levels[group] - v); if (d) { levels[group] = v; dirty = true; if (d > .04) urgent = true; } };
   g.focus = (x, z, clear = 0) => {
-    if (!dirty && clear === fc && Math.abs(x - fx) + Math.abs(z - fz) < (clear ? .3 : step)) return; fx = x; fz = z; fc = clear; dirty = false;
-    // the nearest few get the detail: find the distances at which each allowance runs out
+    const moved = clear !== fc || Math.abs(x - fx) + Math.abs(z - fz) >= (clear ? .3 : step); idle++;
+    if (!moved && !urgent && (!dirty || idle < LEVEL_EVERY)) return; fx = x; fz = z; fc = clear; dirty = urgent = false; idle = 0;
+    // the nearest few get the detail: find the distances at which each allowance runs out (the unused tail sorts to the end)
     let n = 0; for (const s of sets) for (const t of s.all) if (t.rank < levels[t.group]) sorted[n++] = Math.hypot(t.e[12] - x, t.e[14] - z);
-    const near = sorted.subarray(0, n); near.sort(); let c = 0; for (let k = 0; k < 3; k++) { c += caps[k]; lim[k] = Math.min(reach[k], c < n ? near[c] : 1e9); }
+    const near = sorted; near.fill(Infinity, n); near.sort(); let c = 0; for (let k = 0; k < 3; k++) { c += caps[k]; lim[k] = Math.min(reach[k], c < n ? near[c] : 1e9); }
     for (const s of sets) {
       s.n.fill(0);
       for (const t of s.all) { if (t.rank >= levels[t.group]) continue; const d = Math.hypot(t.e[12] - x, t.e[14] - z); if (d > beyond || (d < clear && !t.sit)) continue;
         const k = d < lim[0] ? 0 : d < lim[1] ? 1 : d < lim[2] ? 2 : 3; s.lod[k].instanceMatrix.array.set(t.e, 16 * s.n[k]++); }
-      s.lod.forEach((o, k) => { o.count = s.n[k]; o.visible = s.n[k] > 0; o.instanceMatrix.needsUpdate = true; });
+      for (let k = 0; k < 4; k++) { const o = s.lod[k]; o.count = s.n[k]; o.visible = s.n[k] > 0; o.instanceMatrix.needsUpdate = true; }
     }
   };
   g.count = () => { let n = 0; for (const s of sets) for (const k of s.n) n += k; return n; };

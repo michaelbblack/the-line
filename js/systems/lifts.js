@@ -20,8 +20,11 @@ const crossAt = i => has(i) ? crossLevel(variantOf(i)) : 0;
 const nameOf = (k, i) => k < 0 ? 'Railway station' : k === 0 ? kindOf(i) === 'harbour' ? 'Marina jetty' : 'Canyon floor' : k === 5 ? 'Open roof' : `${k * 100} m`;
 const yawOf = side => side > 0 ? 0 : Math.PI;
 const LINES = [0, 2, 3];                                                // shafts people queue at; the one a called cabin comes to stays clear
-// where the others stand in the visitor's cabin (x across, z towards the back): a pocket is left inside the doors
-const IN_CAB = [[-.9, .5], [.9, .5], [-.3, .52], [.32, .48], [-.93, -.1], [.93, -.12], [-.88, -.7], [.88, -.68]];
+// where the others stand in the visitor's cabin (x across, z towards the back): in the four corners, about a metre from
+// the visitor, who has the middle. At 08:00 a cabin holds 13 or 14; four are shown. A face a metre away needs the crowd's
+// full detail, and the allowance for guests (people.js) pays for two such figures: no view takes in more than two corners.
+const IN_CAB = [[-.9, .62], [.9, .6], [-.93, -.72], [.93, -.7]];
+const SOLID = 12;      // figures the lobbies and the cabin may show in the round: what that allowance holds at the coarse level
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 export async function create(ctx) {
@@ -31,7 +34,7 @@ export async function create(ctx) {
   let time = 1000, readout = 0;
 
   /* ---------- demand for the hour (demand.js): queues in the lobbies, people in the cabins, cabins on the move ---------- */
-  const deckNow = {}, groundNow = {}, few = ctx.q.name === 'low' ? .6 : 1, QMAX = 15, queues = new Int8Array(5 * 2 * 6), line = new Float32Array(6 * QMAX * 4), lineId = new Uint32Array(6 * QMAX);
+  const deckNow = {}, groundNow = {}, few = ctx.q.name === 'low' ? .6 : 1, QMAX = 15, queues = new Int8Array(5 * 2 * 6), line = new Float32Array(6 * QMAX * 4), lineId = new Uint32Array(6 * QMAX), lineBay = new Int32Array(6 * QMAX);
   let demandHour = -1, queueBay = -9, lineKey = '', lineN = 0;
   /** People waiting at every lobby of the five nearest cores: the hour's average, with a steady difference from lobby to lobby. */
   function demand() {
@@ -48,11 +51,23 @@ export async function create(ctx) {
     const p = ctx.player, c = bayAt(p.X), k = Math.max(0, Math.min(5, Math.round(p.y / 100))); demand();
     const key = c * 8 + k; if (key !== lineKey) { lineKey = key; lineN = 0;
       for (let i = c - 1; i <= c + 1; i++) for (const side of [-1, 1]) { const n = queueAt(i, side, k); for (let j = 0; j < n; j++) { const id = hash(i * 2 + (side > 0 ? 1 : 0), k, j, 21), o = lineN * 4, row = (j / 3) | 0;
-        line[o] = i * BAY + SHAFTS[LINES[j % 3]] + (id % 9 - 4) * .04; line[o + 1] = side * (43.05 - row * .72 - (id >>> 4) % 7 * .03); line[o + 2] = (side > 0 ? 0 : Math.PI) + ((id >>> 8) % 11 - 5) * .07; lineId[lineN++] = id >>> 3; } } }
-    // at most twelve as figures (about 1,200 triangles each), nearest lobby first; the rest as the crowd's flat far figures
-    let solid = 0; if (Math.abs(p.y - k * 100) < 60) for (let pass = 0; pass < 2; pass++) for (let j = 0; j < lineN; j++) { const near = Math.abs(line[j * 4] - p.X) < 26 && line[j * 4 + 1] * p.z > 0; if (near === !pass) stand(line[j * 4], k * 100, line[j * 4 + 1], line[j * 4 + 2], lineId[j], near && solid++ < 12 ? 2 : 3); }
-    if (!car.group.visible) return; const n = Math.min(IN_CAB.length, Math.round((deckNow.load - 1.4) * few)), cs = Math.cos(cab.yaw), sn = Math.sin(cab.yaw);
-    for (let j = 0; j < n; j++) { const lx = IN_CAB[j][0], lz = IN_CAB[j][1], X = cab.X + cs * lx + sn * lz, z = cab.z - sn * lx + cs * lz; if (cab.aboard && Math.hypot(X - p.X, z - p.z) < .55) continue; stand(X, cab.y, z, cab.yaw + Math.PI + (j * 2.4 % 1.3 - .65), 977 + j * 131 + cab.i * 7, j < 4 ? 1 : 2); }
+        line[o] = i * BAY + SHAFTS[LINES[j % 3]] + (id % 9 - 4) * .04; line[o + 1] = side * (43.05 - row * .72 - (id >>> 4) % 7 * .03); line[o + 2] = (side > 0 ? 0 : Math.PI) + ((id >>> 8) % 11 - 5) * .07; lineBay[lineN] = i; lineId[lineN++] = id >>> 3; } } }
+    // riders in the cabin that answers the visitor, while it is at a lobby or the visitor is in it; no more than IN_CAB has places for
+    const inCab = cab.aboard || (cab.state === 'open' && Math.abs(p.X - cab.X) < 1.3 && Math.abs(p.y - cab.y) < 1 && Math.abs(p.z) > 44.6 && Math.sign(p.z) === cab.side);
+    const shown = car.group.visible && (cab.aboard || cab.state === 'open' || cab.state === 'arriving' || cab.state === 'gone');
+    const n = shown ? Math.min(few < 1 ? 3 : IN_CAB.length, Math.round((deckNow.load - 1.4) * few)) : 0;
+    // the crowd allows its guests about twelve coarse figures in all (people.js), and gives them out in the order asked:
+    // sharing the cabin, the riders are at arm's length and come first in finer detail; seen from the lobby, the line comes first
+    if (inCab) fellows(stand, n, 0, true);
+    let solid = inCab ? 0 : n; if (Math.abs(p.y - k * 100) < 60) for (let pass = 0; pass < 2; pass++) for (let j = 0; j < lineN; j++) { const near = Math.abs(line[j * 4] - p.X) < 26 && line[j * 4 + 1] * p.z > 0; if (near === !pass) stand(line[j * 4], k * 100, line[j * 4 + 1], line[j * 4 + 2], lineId[j], near && solid++ < SOLID ? 2 : 3, lineBay[j]); }
+    if (!inCab) fellows(stand, n, 2);
+  }
+  /** The others in the visitor's cabin. inside: the visitor is in it too, and only those the view can take in are drawn. */
+  function fellows(stand, n, detail, inside) {
+    const p = ctx.player, cs = Math.cos(cab.yaw), sn = Math.sin(cab.yaw), cam = ctx.camera, vx = Math.cos(p.yaw), vz = Math.sin(p.yaw);
+    const edge = Math.cos(Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) + .45));      // half the view's width, and a shoulder
+    for (let j = 0; j < n; j++) { const lx = IN_CAB[j][0], lz = IN_CAB[j][1], X = cab.X + cs * lx + sn * lz, z = cab.z - sn * lx + cs * lz, d = Math.hypot(X - p.X, z - p.z); if (cab.aboard && d < .55) continue;
+      if (inside && (X - p.X) * vx + (z - p.z) * vz < d * edge) continue; stand(X, cab.y, z, cab.yaw + Math.PI + (j * 2.4 % 1.3 - .65), 977 + j * 131 + cab.i * 7, detail, cab.i); }
   }
   ctx.on('ready', () => { const crowd = ctx.systems.people; if (crowd?.guests) { crowd.guests.push(guests); crowd.keepOut.push(inQueue); } });
 
@@ -259,7 +274,7 @@ export async function create(ctx) {
     if (same(cab, s) && cab.state === 'open') return [{ X: cab.X, y, z: s.side * 44, r: 6, label: 'Choose a destination', act: ask }];
     if (same(cab, s) && cab.state === 'arriving') return [];
     demand(); const n = queueAt(s.i, s.side, s.level), now = s.level <= 0 ? groundNow : deckNow;
-    return [{ X: X + Math.max(-7, Math.min(7, p.X - X)), y, z, r: 5, label: n || now.wait > 20 ? `Call lift: ${n} waiting, about ${mmss(now.wait)} for a cabin with room` : 'Call lift', act: () => { call(s); cab.greet = true; cab.turned = false; } }];
+    return [{ X: X + Math.max(-7, Math.min(7, p.X - X)), y, z, r: 5, label: n || now.wait > 20 ? `Call lift: ${n} waiting here, about ${mmss(now.wait)} each for a cabin with room (yours comes at once)` : 'Call lift', act: () => { call(s); cab.greet = true; cab.turned = false; } }];
   }
   return {
     name: 'lifts', buildVariant: (v, lod, kind) => buildCore(v, lod, kind, ctx.q.density), update, interactables,

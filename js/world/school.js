@@ -14,13 +14,16 @@ import { noise } from './public-plan.js';
 import { schoolOf, schoolInBay, classPlan, rim, LAWN } from './school-plan.js';
 import { loadClass, Soft, CHILDREN, TEACHER, ADULT, FLOWER_TILE } from './school-figures.js';
 
-// Vertex colour alpha marks the surface: 1 lawn (rgb is then only its shade), .5 sail cloth, 0 anything else.
-const LAWN_A = 1, CLOTH_A = .5;
+// Vertex colour alpha marks the surface: 1 lawn (green is then its shade, blue the shade of somebody standing there, which
+// goes when the class does), .5 sail cloth, .12 the stone slab at the balustrade (green its shade while the class is there), 0 anything else.
+const LAWN_A = 1, CLOTH_A = .5, SLAB_A = .12;
+const DAY = { value: 1 };                       // 1 while the class is in session
 const hard = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .74, metalness: 0, side: THREE.DoubleSide }), 'school-hard', {
-  uniforms: { tSchoolGrass: T.grass.a }, fPars: 'uniform sampler2D tSchoolGrass;',
-  color: /* glsl */`{ float lw=step(.75,vColor.a);
+  uniforms: { tSchoolGrass: T.grass.a, uSchoolDay: DAY }, fPars: 'uniform sampler2D tSchoolGrass; uniform float uSchoolDay;',
+  color: /* glsl */`{ float lw=step(.75,vColor.a), slab=step(.06,vColor.a)*step(vColor.a,.2);
     vec3 k=texture2D(tSchoolGrass,vWP.xz/2.5).rgb/vec3(.126,.161,.0347); float m=dot(texture2D(tSchoolGrass,vWP.xz/7.).rgb,vec3(.3,.6,.1))/.138;
-    diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.078,.128,.036)*vColor.g*clamp(k*mix(1.,m,.6),.35,2.2), lw); diffuseColor.a=1.; }`,
+    diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.078,.128,.036)*vColor.g*mix(1.,vColor.b,uSchoolDay)*clamp(k*mix(1.,m,.6),.35,2.2), lw);
+    diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.29,.25,.2)*mix(1.,vColor.g,uSchoolDay), slab); diffuseColor.a=1.; }`,
   rough: 'roughnessFactor=mix(roughnessFactor,.95,step(.75,vColor.a));',
   // the sail glows a little from below when the sun is on it
   emissive: 'totalEmissiveRadiance+=step(.25,vColor.a)*step(vColor.a,.75)*(gl_FrontFacing?0.:1.)*diffuseColor.rgb*uSunColor*.05*lnSkyVis(vWP)*max(uSunDir.y,0.);' });
@@ -34,7 +37,7 @@ let cast = null, density = 1;
 const lawnY = (u, w) => { const d = Math.hypot(u, w), q = d < 1e-6 ? 0 : Math.min(1, d / rim(Math.atan2(w, u))); return .075 + .11 * (1 - q * q); };
 
 /** The solid parts of one class, drawn into K, which is already set to the class's frame. full: with the seats. */
-function terrace(K, plan, seats, full) {
+function terrace(K, plan, seats, full, standing = [], feet = null) {
   // lawn and kerb; the angle runs clockwise seen from above so that the faces look up
   const NU = full ? 32 : 16, Q = full ? [.004, .5, 1] : [.004, 1];
   K.tint(0xffffff, LAWN_A); K.grid('hard', NU, Q.length - 1, (i, j) => { const t = -i / NU * 6.2832, R = rim(t) * Q[j], u = Math.cos(t) * R, w = Math.sin(t) * R; return [u, lawnY(u, w), w]; });
@@ -59,12 +62,23 @@ function terrace(K, plan, seats, full) {
   if (!full) return;
   // seats, each the height its child needs, and a soft shade on the grass under each
   for (const s of seats) {
-    const y = lawnY(s.u, s.w), h = s.seat; if (s.on === 'pebble') pebble(s.u, s.w, .78, SEAT_TINTS[s.tint], h + .04, 10);
+    const y = lawnY(s.u, s.w), h = s.seat; if (s.on === 'pebble') pebble(s.u, s.w, .78, SEAT_TINTS[s.tint], h + .04, 8);
     else if (s.on === 'stool') { K.tint(SEAT_TINTS[s.tint]); K.lathe('hard', s.u, s.w, [[.15, y - .03], [.2, y + h - .05], [.18, y + h], [0, y + h + .004]], 6); }
     const k = 0xffffffff, R = .5, dark = (0x74 | 0x74 << 8 | 0x74 << 16 | 255 << 24) >>> 0;
     for (let i = 0; i < 6; i++) { const a = -i / 6 * 6.2832, b = -(i + 1) / 6 * 6.2832, p = t => [s.fu + Math.cos(t) * R, lawnY(s.fu + Math.cos(t) * R, s.fw + Math.sin(t) * R) + .006, s.fw + Math.sin(t) * R];
       shade(K, [s.fu, lawnY(s.fu, s.fw) + .022, s.fw], p(a), p(b), dark, k); }
   }
+  // whoever stands on the grass darkens it round the feet, while they are there
+  for (const s of standing) { const R0 = .2 * s.size, R1 = .58 * s.size, k = 0xffffffff, dark = (255 | 255 << 8 | 0x5c << 16 | 255 << 24) >>> 0;
+    const p = (t, R, lift) => [s.u + Math.cos(t) * R, lawnY(s.u + Math.cos(t) * R, s.w + Math.sin(t) * R) + lift, s.w + Math.sin(t) * R];
+    for (let i = 0; i < 6; i++) { const a = -i / 6 * 6.2832, b = -(i + 1) / 6 * 6.2832;
+      shade(K, p(0, 0, .024), p(a, R0, .02), p(b, R0, .02), dark, dark); shade(K, p(a, R0, .02), p(a, R1, .006), p(b, R1, .006), dark, k); shade(K, p(b, R1, .006), p(b, R0, .02), p(a, R0, .02), k, dark); } }
+  // at the balustrade they stand on a slab of darker stone, a place marked out for looking, which takes the shade at their feet
+  if (feet) { const buf = K.buf('hard'), NA = 10, NB = 4, A0 = -1.3, A1 = 1.45, B0 = -.34, B1 = .84; buf.room((NA + 1) * (NB + 1), NA * NB * 6); const k0 = buf.n;
+    for (let j = 0; j <= NB; j++) for (let i = 0; i <= NA; i++) { const a = A0 + (A1 - A0) * i / NA, b = B0 + (B1 - B0) * j / NB, [u, w] = feet.at(a, b);
+      let g = 1; for (const [fa, fb] of feet.who) { const d = Math.min(1, Math.hypot(a - fa, b - fb) / .55); g = Math.min(g, .36 + .64 * d * d * (3 - 2 * d)); }
+      K.col = (255 | Math.round(g * 255) << 8 | 255 << 16 | Math.round(SLAB_A * 255) << 24) >>> 0; K.vert(buf, u, .006, w, 0, 1, 0); }
+    for (let j = 0; j < NB; j++) for (let i = 0; i < NA; i++) { const a = k0 + j * (NA + 1) + i, b = a + 1, c = a + NA + 1, d = c + 1; buf.i.set(feet.flip ? [a, b, c, b, d, c] : [a, c, b, b, c, d], buf.t); buf.t += 6; } }
 }
 /** One triangle of lawn with its own shade at each corner. */
 function shade(K, a, b, c, ca, cb) {
@@ -94,15 +108,19 @@ function build(site, lod) {
   const P = cast.poses, seats = [];
   for (const s of plan.seats) { const f = P[s.who][s.pose], back = f.hipsBack * s.size; seats.push({ ...s, f, seat: f.seat * s.size, tint: r.int(0, SEAT_TINTS.length - 1), fu: s.u + Math.sin(s.yaw) * back, fw: s.w + Math.cos(s.yaw) * back }); }
   const few = density <= .5, standing = [{ ...plan.teacher, f: P[TEACHER].teach, size: 1 }, ...(few ? [] : plan.arriving).map(a => ({ ...a, f: P[a.who][a.pose] }))];   // low quality: nobody is late
+  // at the balustrade: two children and the adult who is showing them something out there. side along the rail, back away from it
+  const L = site.look, lc = Math.cos(L.rot), ls = Math.sin(L.rot), lookers = few ? [[0, 0], [.78, .2]] : [[0, 0], [-.62, .12], [.78, .2]];
+  const spot = (side, back) => [L.x + side * lc - back * ls, L.z - side * ls - back * lc];                                   // -> bay
+  const feet = { who: lookers, at: (side, back) => { const [x, z] = spot(side, back), dx = x - site.x, dz = z - site.z; return [dx * cs - dz * sn, dx * sn + dz * cs]; } };   // -> class frame
+  { const o = feet.at(0, 0), p = feet.at(1, 0), q = feet.at(0, 1); feet.flip = (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]) < 0; }   // so that the slab faces up
   const K = new Kit(MATS); K.at(site.x, y0, site.z, site.rot);
-  terrace(K, plan, full ? seats : [], full);
+  terrace(K, plan, full ? seats : [], full, full ? standing : [], feet);
   const meshes = K.meshes().map(m => ({ ...m, y0: site.y, y1: site.y + 5, reach: 130 }));
   if (!full) return { meshes };
   const S = new Soft();
   for (const s of seats) { const p = at(s.fu, lawnY(s.u, s.w) + s.seat - s.f.seat * s.size, s.fw); S.figure(s.f, p[0], p[1], p[2], site.rot + s.yaw, s.size, 2, r(), r()); }
   for (const s of standing) { const p = at(s.u, lawnY(s.u, s.w) - .015, s.w); S.figure(s.f, p[0], p[1], p[2], site.rot + s.yaw, s.size, 1, r(), r()); }
-  // at the balustrade: two children and the adult who is showing them something out there
-  const L = site.look, lc = Math.cos(L.rot), ls = Math.sin(L.rot), put = (f, side, back, turn, size, kind) => S.figure(f, L.x + side * lc - back * ls, y0 - .012, L.z - side * ls - back * lc, L.rot + turn, size, kind, r(), r());
+  const put = (f, side, back, turn, size, kind) => { const [x, z] = spot(side, back); S.figure(f, x, y0 + .006, z, L.rot + turn, size, kind, r(), r()); };
   const a = r.int(0, CHILDREN - 1), b = (a + 1 + r.int(0, 2)) % CHILDREN;
   put(P[a].rail, 0, 0, 0, .97, 1); if (!few) put(P[b].stand, -.62, .12, .2, 1.02, 1); put(P[ADULT].point, .78, .2, -.12, 1, 1);
   planting(S, site, plan, at, density >= 1 ? 100 : density > .5 ? 64 : 36);
@@ -146,7 +164,7 @@ export async function create(ctx) {
   return {
     name: 'school', views, schoolOf, schoolInBay,
     // the school day: outside it the lawn, the seats and the flowers are there, the class is not
-    update: () => { const h = ctx.env.hour; cast.inSession.value = h > HOURS[0] && h < HOURS[1] ? 1 : 0; ctx.chunks.live.forEach(hook); },
+    update: () => { const h = ctx.env.hour; cast.inSession.value = DAY.value = h > HOURS[0] && h < HOURS[1] ? 1 : 0; ctx.chunks.live.forEach(hook); },
     /** The nearest class to absolute X: { X, y, z, kind } */
     nearest: X => { const m = Math.max(1, Math.floor((X - X_WEST) / MODULE) + 1); let best = null; for (const k of [m - 1, m, m + 1]) { const s = k > 0 && schoolOf(k); if (s && (!best || Math.abs(s.bay * BAY + s.x - X) < Math.abs(best.X - X))) best = { X: s.bay * BAY + s.x, y: s.y, z: s.z, kind: s.kind }; } return best; },
     buildBay: (i, lod) => { const s = lod < 2 && schoolInBay(i); return s ? build(s, lod) : null; },

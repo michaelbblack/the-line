@@ -120,7 +120,7 @@ export async function loadClass() {
       if (pose === 'keen') { legs(-1.55, 1.4, .16); turn('Spine', X, .3); turn('Spine1', X, .14); turn('Neck', X, -.3); arms(-.85, -.95); }
       if (pose === 'hand') { legs(-1.5, 1.5, .08); turn('Spine', X, .04); arms(-.45, -.75, 'L'); turn('R UpperArm', X, -2.75); turn('R UpperArm', Z, -.12); turn('R Forearm', X, -.18); }
       if (pose === 'rail') { turn('Spine', X, .16); turn('Neck', X, -.12); arms(-1.18, -.28); }
-      if (pose === 'teach') { turn('L UpperArm', X, -.55); turn('L Forearm', X, -1.25); turn('R UpperArm', X, -.95); turn('R UpperArm', Y, -.3); turn('R Forearm', X, -.7); turn('Head', X, .1); }
+      if (pose === 'teach') { turn('L UpperArm', X, -.55); turn('L Forearm', X, -1.25); turn('R UpperArm', X, -.95); turn('R UpperArm', Y, -.3); turn('R Forearm', X, -.7); turn('Head', X, .1); turn('Head', Y, .32); }
       if (pose === 'point') { turn('R UpperArm', X, -1.32); turn('R UpperArm', Y, .2); turn('R Forearm', X, -.12); turn('L UpperArm', X, -.2); turn('Head', Y, -.25); }
       scene.updateMatrixWorld(true);
       const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3); let o = 0; for (const s of skins) o += frozen(s, P, N, o);

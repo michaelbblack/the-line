@@ -25,8 +25,9 @@ if (vS.w > .5 && vS.w < 1.5) {                        // travertine: level strat
   float br = lnNoise(vec2(lxU.x * 90., lxU.y * 1.3)); diffuseColor.rgb *= (.92 + .16 * br * lxFine) * (.80 + .40 * lxSlow);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.72, .86, .78), .35 * smoothstep(.55, .85, lnNoise(lxU * .9 + 40.)));
   lxRough += .16 * (br - .5) * lxFine + .10 * (lxSlow - .5);
-} else if (vS.w < 3.5 && vS.w > 2.5) {                // cast glass: cloudy, with seeds, lit from inside
-  float cl = lnFbm(lxU * 1.7 + lxP.z * 2.); diffuseColor.rgb *= .85 + .3 * cl; lxGlow *= .55 + .9 * cl;
+} else if (vS.w < 3.5 && vS.w > 2.5) {                // cast glass: cloudy and deep, with seeds and cords, lit from inside
+  float cl = lnFbm(lxU * 1.7 + lxP.z * 2.), cord = lnNoise(vec2(lxU.x * 1.3 + cl * 2., lxU.y * 11.));
+  diffuseColor.rgb *= (.62 + .3 * cl) * (.94 + .12 * cord * lxMid); lxGlow *= (.5 + 1.0 * cl) * (.9 + .25 * cord * lxMid);
   lxGlow *= 1. + 1.2 * lxFine * smoothstep(.80, .95, lnNoise(lxU * 38.)); lxRough += .18 * cl;
 } else if (vS.w < 4.5 && vS.w > 3.5) {                // timber: grain runs up
   float g = lnFbm(vec2(lxU.x * 34., lxU.y * .9) + floor(lxU.x * 1.8) * 7.); diffuseColor.rgb *= mix(1., .72 + .56 * g, lxMid) * (.88 + .24 * lxSlow); lxRough += .15 * g;
@@ -38,25 +39,33 @@ if (vS.w > .5 && vS.w < 1.5) {                        // travertine: level strat
   vec2 q = lxU * .42 + vec2(lnNoise(lxU * .7), lnNoise(lxU * .7 + 19.)) * 1.1; float v = abs(lnFbm(q) - .5), v2 = abs(lnNoise(q * 3.1 + 5.) - .5);
   diffuseColor.rgb *= .95 + .07 * lxSlow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .46, .45), lxMid * (.55 * (1. - smoothstep(0., .011, v)) + .22 * (1. - smoothstep(0., .009, v2))));
   float jx = abs(fract(lxU.x / 2.4) - .5) * 2.4, jy = abs(fract(lxU.y / 1.6) - .5) * 1.6; diffuseColor.rgb *= 1. - .3 * lxMid * (1. - smoothstep(0., .006 + lxF, min(1.2 - jx, .8 - jy)));
-} else if (vS.w < 8.5 && vS.w > 7.5) {                // mirror-polished metal: only the panel joints show
+} else if (vS.w < 8.5 && vS.w > 7.5) {                // polished metal: the panel joints show, and a slow drift in the polish
   float jx = abs(fract(lxU.x / 3.) - .5) * 3.; diffuseColor.rgb *= 1. - .5 * lxMid * (1. - smoothstep(0., .006 + lxF, 1.5 - jx));
+  diffuseColor.rgb *= .95 + .08 * lxSlow; lxRough += .07 * (lxSlow - .5);
 } else if (vS.w < 9.5 && vS.w > 8.5) {                // paving: honed stone in long slabs with inlaid brass strips
   lxTint = vColor; vec2 q = vec2(lxP.x / 1.5, lxP.z / .5); float row = floor(q.y); q.x += row * .5; vec2 c = floor(q);
   float tone = lnHash(c + 7.), jt = min(.5 - abs(fract(q.x) - .5), .5 - abs(fract(q.y) - .5)) ;
-  vec3 stone = mix(vec3(.50, .47, .43), vec3(.62, .58, .52), tone) * (.9 + .2 * lnNoise(lxU * 3.));
+  vec3 stone = mix(vec3(.60, .57, .52), vec3(.72, .68, .61), tone) * (.9 + .2 * lnNoise(lxU * 3.));
   stone *= 1. - .35 * lxMid * (1. - smoothstep(0., .012 + lxF * 1.5, jt * .5));
   float bx = abs(fract(lxP.x / 7. + .5) - .5) * 7., bz = abs(lxP.z + 38.6), brass = lxMid * max(1. - smoothstep(.022, .03 + lxF, bx), 1. - smoothstep(.022, .03 + lxF, bz));
   diffuseColor.rgb = mix(stone, vec3(.78, .58, .30), brass); lxMetal = brass; lxRough = mix(.34 + .2 * tone, .28, brass);
-} else if (vS.w > 9.5) {                               // gold leaf: small squares, each a shade of its own
-  vec2 c = floor(lxU / .085); diffuseColor.rgb *= (.86 + .28 * lnHash(c)) * (.9 + .2 * lxSlow); lxRough += .12 * lnHash(c + 3.) * lxFine;
+} else if (vS.w > 9.5) {                               // gold leaf: the leaves barely differ, and only from near by; the hand-laid surface is finished with the normal, below
+  vec2 c = floor(lxU / .16 + vec2(0., floor(lxU.x / .16) * .37)); float leaf = lnHash(c) - .5;
+  diffuseColor.rgb *= (1. + .06 * leaf * lxFine) * (.93 + .14 * lxSlow) * (.96 + .08 * lxN1); lxRough += .03 * leaf * lxFine + .08 * (lxSlow - .5);
+  lxMetal *= .62; lxGlow += .07;
 }`;
 const SKIN_ROUGH = /* glsl */`roughnessFactor = clamp(lxRough, .03, 1.); metalnessFactor = clamp(lxMetal, 0., 1.);`;
 const SKIN_NORMAL = /* glsl */`
-if (lxTint.x < 0.) { float fr = 1. - abs(dot(normal, normalize(vViewPosition))); fr = fr * sqrt(fr);
+if (vS.w > 9.5) {                                      // leaf laid by hand is never flat: what it mirrors breaks into a soft shimmer
+  vec2 g = lxU * 5.3, f = lxU * 27.;
+  normal = normalize(normal + (vec3(lnNoise(g), lnNoise(g + 31.7), .5) - .5) * .2 * lxMid + (vec3(lnNoise(f + 7.), lnNoise(f + 53.), .5) - .5) * .13 * lxFine); }
+if (lxTint.x < 0.) { float fr = max(1. - abs(dot(normal, normalize(vViewPosition))), 0.); fr = fr * sqrt(fr);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.93, .60, .66), vec3(.98, .86, .62), lnNoise(lxU * .4)), clamp(fr * 1.5, 0., .85)); lxTint = vec3(1.); }`;
 const SKIN_EMISSIVE = /* glsl */`
 { float art = lnArt(vWP);
-  if (vS.w > 8.5 && vS.w < 9.5) totalEmissiveRadiance += diffuseColor.rgb * lxTint * vS.z * (.05 + .34 * art) * exp(-max(vWP.z + 42.4, 0.) / 2.6);   // light from the shop fronts lying on the paving
+  if (vS.w > 8.5 && vS.w < 9.5) { totalEmissiveRadiance += diffuseColor.rgb * lxTint * vS.z * (.06 + .55 * art) * exp(-max(vWP.z + 42.4, 0.) / 3.4);   // light from the shop fronts lying on the paving
+    vec2 lxD = vec2(abs(fract(lxP.x / 14. + .5) - .5) * 14., lxP.z + 35.45);                                       // and a warm pool under each lamp of the street
+    totalEmissiveRadiance += diffuseColor.rgb * art * vec3(1., .8, .58) * (.2 + .75 * exp(-dot(lxD, lxD) / 14.)); }
   else totalEmissiveRadiance += vColor * lxGlow * (.14 + 1.15 * art); }`;
 
 export function skinMaterial() {
@@ -145,7 +154,7 @@ const GLASS_EMISSIVE = /* glsl */`
 { vec3 lxV = normalize(vWP - cameraPosition), lxN = normalize(vON), lxT = vec3(lxN.z, 0., -lxN.x);
   vec3 lxR = normalize(vec3(dot(lxV, lxT), lxV.y, max(-dot(lxV, lxN), .03)));
   float lxF = max(fwidth(vW.x), fwidth(vW.y));
-  totalEmissiveRadiance += lxRoom(vW.xy, lxR, vW.zw, vR.x, floor(vR.y + .5), floor(vR.z + .5), floor(vO + .002 * vec4(1., 0., 1., 0.)) * vec4(1., 0., 1., 0.) + vO * vec4(0., 1., 0., 1.), vC, vK, lxF, lnArt(vWP)) * vR.w * vec3(.95, .98, .97); }`;
+  totalEmissiveRadiance += lxRoom(vW.xy, lxR, vW.zw, vR.x, floor(vR.y + .5), floor(vR.z + .5), floor(vO + .002 * vec4(1., 0., 1., 0.)) * vec4(1., 0., 1., 0.) + vO * vec4(0., 1., 0., 1.), vC, vK, lxF, lnArt(vWP)) * vR.w * vec3(.95, .98, .97) * (1. + .7 * smoothstep(.03, .3, lxF)); }`;   // a little more from afar, where a front is a few pixels of light
 
 export function glassMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0x030404, roughness: .28, metalness: 0 });   // smooth enough to mirror the canyon as soft light, not as its blocks

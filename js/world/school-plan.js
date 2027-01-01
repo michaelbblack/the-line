@@ -13,6 +13,7 @@ export const LAWN = { a: 4.9, b: 5.75, n: 2.7 };
 /** Edge of the lawn at angle t, as distance from the centre: a rounded rectangle. */
 export const rim = t => { const c = Math.abs(Math.cos(t)) / LAWN.a, s = Math.abs(Math.sin(t)) / LAWN.b; return (c ** LAWN.n + s ** LAWN.n) ** (-1 / LAWN.n); };
 
+const PLAZA_Z = 14.75;      // the lawn's back kerb is then 1.1 m short of the nearest cafe chair, and its front 4 m from the pool's benches
 const ok = i => i >= HARBOUR_BAYS && i < BAYS - 1 && !heroOf(i);
 const sites = new Map();
 /**
@@ -31,7 +32,7 @@ export function schoolOf(m) {
     const plazas = planOf(i).bridges.filter(b => b.kind === 'plaza' && b.level < 5); if (!plazas.length) continue;
     const b = plazas[hash(m, i, 5) % plazas.length], s = hash(m, i, 9) & 1 ? 1 : -1, e = hash(m, i, 11) & 1 ? 1 : -1;
     // between the two walking lines round the pool, clear of the inlaid ring and the cafe at the bridge head
-    site = { bay: i, level: b.level, y: b.level * 100, x: b.x, z: s * 15.35, rot: s > 0 ? Math.PI : 0, kind: 'plaza',
+    site = { bay: i, level: b.level, y: b.level * 100, x: b.x, z: s * PLAZA_Z, rot: s > 0 ? Math.PI : 0, kind: 'plaza',
       look: { x: b.x + e * (b.w / 2 - .66), z: s * 10.4, rot: e * Math.PI / 2 } };
     break;
   }
@@ -51,6 +52,7 @@ export function schoolInBay(i) { const s = schoolOf(moduleOf(i)); return s && s.
  * n: children seated. Returns { seats: [{ u, w, yaw, pose, on: 'stool' | 'pebble' | 'bench', who }], teacher, arriving: [...], masts, pebbles, bench }.
  * yaw is measured like rot: 0 faces the front (+w).
  */
+const SPACE = .8;
 export function classPlan(seed, n) {
   const r = rng(seed, 5), seats = [], T = { u: r.range(-.4, .4), w: 3.15 };
   const inner = Math.round(n * .42), rows = [[inner, 2.55], [n - inner, 3.75]], C = { u: 0, w: 1.15 };
@@ -62,13 +64,19 @@ export function classPlan(seed, n) {
       seats.push({ u, w, yaw: Math.atan2(T.u - u, T.w - w) + r.range(-.22, .22), on: row && k % 3 === 1 ? 'pebble' : 'stool', pose: 'sit', who: r.int(0, 3), size: r.range(.93, 1.04) });
     }
   });
+  // nobody sits in a neighbour's lap: seats closer than SPACE move apart, along the line between them
+  for (let pass = 0; pass < 8; pass++) for (let i = 0; i < seats.length; i++) for (let j = i + 1; j < seats.length; j++) {
+    const a = seats[i], b = seats[j], du = b.u - a.u, dw = b.w - a.w, d = Math.hypot(du, dw); if (d >= SPACE || d < 1e-6) continue;
+    const k = (SPACE - d) / 2 / d; a.u -= du * k; a.w -= dw * k; b.u += du * k; b.w += dw * k;
+  }
   // two or three put a hand up, a few lean forward on their knees
   const order = seats.map((s, i) => [r(), i]).sort((a, b) => a[0] - b[0]).map(e => e[1]);
   order.slice(0, n > 13 ? 3 : 2).forEach(i => { seats[i].pose = 'hand'; }); order.slice(3, 3 + Math.round(n / 4)).forEach(i => { seats[i].pose = 'keen'; });
   // no two neighbours the same child
   for (let i = 1; i < seats.length; i++) if (seats[i].who === seats[i - 1].who) seats[i].who = (seats[i].who + 1 + (i & 1)) % 4;
   const side = r.chance(.5) ? 1 : -1;
-  const arriving = [{ u: side * 1.5, w: -4.75, yaw: -side * .3, pose: 'walk', who: r.int(0, 3), size: 1 }, { u: side * 2.3, w: -5.05, yaw: -side * .42, pose: 'walk2', who: r.int(0, 3), size: .95 }];
+  // the two who come late stand at the edge of the class: a baked figure cannot walk, and nobody is left in mid-stride
+  const arriving = [{ u: side * 1.5, w: -4.75, yaw: -side * .3, pose: 'stand', who: r.int(0, 3), size: 1 }, { u: side * 2.3, w: -5.05, yaw: -side * .42, pose: 'stand', who: r.int(0, 3), size: .95 }];
   if (arriving[1].who === arriving[0].who) arriving[1].who = (arriving[0].who + 2) % 4;
   return {
     seats, arriving, teacher: { u: T.u, w: T.w, yaw: Math.PI + r.range(-.2, .2) },

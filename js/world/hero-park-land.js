@@ -154,5 +154,6 @@ function people(S, core, r) {
   for (let i = 0; i < 22; i++) { const a = r.range(core - 60, core + 60), k = r.int(1, N - 2), c = contours(a), w = c[k] - c[k - 1]; if (w > 2.2 && free(a, c[k], 0)) S.person(r.pick(['sit', 'lounge', 'sit']), a, Y - DH * k, c[k] - w * .5, r.range(-.7, .7)); }
   for (const f of FLIGHTS) if (Math.abs(f - core) < 70) { r.int(3, 10); r.range(-1, 1); r.chance(.5); }      // there was a figure halfway down each flight, in mid-step for ever
 }
-/** The paving along the pool, for people who really walk: its height, the line of its upper edge at a, and the strip to keep to beside that line. */
-export const QUAY_WALK = { y: Y + LOW, a0: A0 + 3, a1: A1 - 3, edge: a => contours(a)[N - 1], from: 1.7, to: 3.1 };
+/** The paving along the pool, for people who really walk: its height, the line of its upper edge at a, the strip to keep to beside that line, and the stretch of a to leave empty.
+ * The line is smooth (contours() moves in steps of 1/8 m), so that whoever follows it can face the way they go. */
+export const QUAY_WALK = { y: Y + LOW, a0: A0 + 3, a1: A1 - 3, edge: a => { const k = Math.floor(a * 8), f = a * 8 - k; return contours(k / 8)[N - 1] * (1 - f) + contours((k + 1) / 8)[N - 1] * f; }, from: 1.7, to: 3.1, gap: [86.7, 91.5] };      // gap: where a pair of the ring's columns stands in the strip

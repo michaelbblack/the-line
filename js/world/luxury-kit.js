@@ -24,6 +24,13 @@ export class Skin {
   tri(a, b, c, n) { n ??= unit(cross(sub(b, a), sub(c, a))); const k = this.vert(a, n); this.vert(b, n); this.vert(c, n); this.i.push(k, k + 1, k + 2); }
   /** Upright face looking to +z (into the canyon from the north side) in the plane z. */
   front(x0, x1, y0, y1, z) { if (x1 - x0 > 1e-4 && y1 - y0 > 1e-4) this.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], [0, 0, 1]); }
+  /** As front, with the glow running from g0 at the foot to g1 at the head (light rising inside a block). */
+  frontGlow(x0, x1, y0, y1, z, g0, g1) {
+    const n = [0, 0, 1], g = this.mat[2]; this.mat[2] = g0; const k = this.vert([x0, y0, z], n); this.vert([x1, y0, z], n); this.mat[2] = g1; this.vert([x1, y1, z], n); this.vert([x0, y1, z], n); this.mat[2] = g;
+    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  /** One vertex with a colour and glow of its own (for surfaces shaded by hand); returns its index. */
+  vertC(q, n, shade, glow) { const c = this.col, g = this.mat[2]; this.col = [c[0] * shade, c[1] * shade, c[2] * shade]; this.mat[2] = glow; const k = this.vert(q, n); this.col = c; this.mat[2] = g; return k; }
   /** Level face looking up (dir 1) or down (dir -1); z0 < z1. */
   flat(x0, x1, z0, z1, y, dir = 1) { if (dir > 0) this.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0]); else this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, -1, 0]); }
   /** Upright face in the plane x, looking to +x (dir 1) or -x; z0 < z1. */
@@ -106,6 +113,11 @@ export class Cards {
   /** rect: [u0, v0, u1, v1] in the atlas; tint: colour and brightness of the letters. */
   front(x0, x1, y0, y1, z, rect, tint = [1, 1, 1]) {
     const k = this.p.length / 3; this.p.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z); this.uv.push(rect[0], rect[1], rect[2], rect[1], rect[2], rect[3], rect[0], rect[3]);
+    for (let j = 0; j < 4; j++) this.c.push(tint[0], tint[1], tint[2]); this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  /** A card with corners a (lower left as it is read), b, c, d anywhere in space. */
+  quad(a, b, c, d, rect, tint = [1, 1, 1]) {
+    const k = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); this.uv.push(rect[0], rect[1], rect[2], rect[1], rect[2], rect[3], rect[0], rect[3]);
     for (let j = 0; j < 4; j++) this.c.push(tint[0], tint[1], tint[2]); this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   geometry() {

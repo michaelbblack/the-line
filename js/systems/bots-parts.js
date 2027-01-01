@@ -228,7 +228,7 @@ export function spriteMaterial() {
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: `attribute vec4 iP; attribute vec4 iC; varying vec2 vQ; varying vec4 vC; varying float vDist;
       void main(){ vQ=position.xy*2.; vC=iC; vec4 mv;
-        if(iC.a<.5){ mv=viewMatrix*vec4(iP.xyz,1.); mv.xy+=position.xy*max(iP.w,-mv.z*.006); }
+        if(iC.a<.5){ mv=viewMatrix*vec4(iP.xyz,1.); mv.xy+=position.xy*max(iP.w,-mv.z*.012); }
         else mv=viewMatrix*vec4(iP.xyz+vec3(position.x,0.,position.y)*iP.w,1.);
         vDist=-mv.z; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: `varying vec2 vQ; varying vec4 vC; varying float vDist;

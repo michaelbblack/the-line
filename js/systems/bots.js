@@ -1,7 +1,8 @@
 // The city runs itself: machines on every boulevard and in the canyon air.
 //  patrol units   walk a beat, halt and look round, turn their heads to a visitor
 //  sweepers, carts  keep to the same lines; all of them steer round people and the
-//                 visitor, or wait (status light turns amber) when there is no room
+//                 visitor, or wait (status light turns amber) when there is no room,
+//                 and turn back if nobody moves; they are solid to the visitor and to walkers
 //  scouts         small camera drones on a beat just outside the balustrade
 //  couriers       parcel drones between landing pads on the balustrade and a lane in mid-canyon
 // Where they are comes from bots-plan.js (a function of place and time), what they look
@@ -21,7 +22,7 @@ const TIER = {
   medium: { share: .7, scouts: .7, bays: 2, nearG: 22, nearA: 26, capP: 3, capS: 3, capD: 4, up: 2 },
   high: { share: .8, scouts: .8, bays: 2, nearG: 30, nearA: 34, capP: 4, capS: 4, capD: 5, up: 2 },
 };
-const BLOCKS = 220, FAR_AIR = 60, DISCS = 300, STATES = 16;
+const BLOCKS = 220, FAR_AIR = 60, DISCS = 300, STATES = 24, LOCAL = 60;      // LOCAL: metres within which ground units give way
 const WHEEL_R = [.15, .1, .13], SHADOW = [.95, 1.4, 1.35], LIGHT_Y = [.67, .77, .81];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrap = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -79,44 +80,84 @@ export async function create(ctx) {
   const light = (x, y, z, size, k) => disc(x, y, z, size, ACCENT[0] * k, ACCENT[1] * k, ACCENT[2] * k, 0);
 
   /* ---------- giving way ---------- */
-  // Only units near the visitor remember anything: how long they have been held up (they make it up later),
-  // how far they have moved aside, and where the head is looking.
-  const states = Array.from({ length: STATES }, () => ({ id: -1, lag: 0, off: 0, k: 1, wait: 0, amber: 0, head: 0, seen: 0, X: 0, z: 0, type: 0 }));
+  // Only units near the visitor remember anything: how long they have been held up (they make it up later), how far they
+  // have moved aside, which way they have turned from their line, and where the head is looking.
+  const states = Array.from({ length: STATES }, () => ({ id: -1, lag: 0, off: 0, k: 1, wait: 0, amber: 0, head: 0, yaw: 0, spin: 0, turn: -1, off0: 0, seen: 0, X: 0, z: 0, heading: 0, type: 0 }));
   let frameNo = 0;
   const stateOf = id => { for (let j = 0; j < STATES; j++) if (states[j].id === id) return states[j]; return null; };
   function claim(id) {
     let best = null; for (const s of states) if (s.id < 0) { best = s; break; } else if (s.seen < frameNo - 1 && (!best || s.lag < best.lag)) best = s;
-    if (best) { best.id = id; best.lag = best.off = best.wait = best.amber = best.head = 0; best.k = 1; }
+    if (best) { best.id = id; best.lag = best.off = best.wait = best.amber = best.head = best.yaw = best.spin = 0; best.k = 1; best.turn = -1; }
     return best;
   }
   const o = {};                                    // the unit being placed
-  /** Steer round whoever is in the way; slow and stop for anyone there is no room to pass. */
-  function avoid(st, k, dt) {
-    const ln = o.lane, s = o.z < 0 ? -1 : 1, hx = Math.cos(o.heading), hz = Math.sin(o.heading), zn = o.z, zc = s * clamp(Math.abs(zn + st.off), ln.lo, ln.hi), p = ctx.player;
+  const GAP = .35, SPIN = 1.1, PATIENCE = 8;      // room kept from a person's centre; rad/s turning on the spot; seconds
+  /**
+   * Move a unit's line sideways by `err` metres the way a thing on wheels does: it turns (st.yaw, limited) and its forward
+   * speed vf carries it across. Standing still it cannot move sideways at all. hx: cosine of its heading on the beat.
+   */
+  function steer(st, err, vf, hx, dt) {
+    if (o.turn >= 0) {                              // in the U-turn at the end of a beat it comes round onto the line itself
+      if (st.turn < 0) st.off0 = st.off;
+      st.off = st.off0 * (1 - o.turn); st.yaw -= clamp(st.yaw, -1.6 * dt, 1.6 * dt); st.turn = o.turn; return;
+    }
+    st.turn = -1;
+    if (vf > .03) {
+      const want = clamp(Math.atan(clamp(err * 2, -.55, .55) * (hx < 0 ? -1 : 1) / vf), -.6, .6);
+      st.yaw += clamp(want - st.yaw, -1.6 * dt, 1.6 * dt);
+    }
+    const d = vf * Math.tan(st.yaw) * hx * dt;
+    st.off += Math.abs(err) < 1e-3 && Math.abs(st.yaw) < .01 ? err : d;
+  }
+  /**
+   * Steer round whoever is in the way, slow and stop for anyone there is no room to pass, turn back if they stay.
+   * A unit only moves sideways as fast as it moves forward allows (it has wheels), and never onto a line where it would
+   * not clear everybody by its half width and theirs.
+   */
+  function avoid(st, k, dt, i, side, slot) {
+    const p = ctx.player, type = o.type, pass = P.HALF_W[type] + GAP, nose = P.HALF_L[type] + .6;
+    if (st.spin) {                                  // turning round on the spot: nothing else until it is done
+      st.spin += clamp(-st.spin, -SPIN * dt, SPIN * dt); st.k = 0; st.lag += dt; st.wait = 0; st.yaw -= clamp(st.yaw, -dt, dt); return;
+    }
+    const ln = o.lane, s = o.z < 0 ? -1 : 1, hx = Math.cos(o.heading), hz = Math.sin(o.heading), zn = o.z, zc = s * clamp(Math.abs(zn + st.off), ln.lo, ln.hi);
     let n = 0;
     if (Math.abs(p.y - k * DECK_PITCH) < 2.5) n = addObs(n, p.X - o.X, p.z, zc);
     const ag = ctx.systems.people?.agents;
     if (ag) for (let j = 0; j < ag.length; j++) { const a = ag[j]; if (a.on && a.level === k) n = addObs(n, a.X - o.X, a.z, zc); }
-    let best = zn, score = -1e9, stop = 1;
-    if (n) for (let c = 0; c <= 8; c++) {           // the line with the most room, preferring the one it is on, then its own
+    // the line with the most room, preferring the one it is on, then its own; where it is now if no line is clear
+    let best = zc, score = -1e9;
+    if (n) for (let c = 0; c <= 8; c++) {
       const cz = c === 8 ? zn : s * (ln.lo + (ln.hi - ln.lo) * c / 7); let room = 1.2;
       for (let j = 0; j < n; j++) { const f = obsX[j] * hx + (obsZ[j] - zc) * hz; if (f > -2.5 && f < 7.5) room = Math.min(room, Math.abs(obsZ[j] - cz)); }
+      if (room < pass) continue;
       const sc = room - .12 * Math.abs(cz - zc) - .06 * Math.abs(cz - zn); if (sc > score) { score = sc; best = cz; }
-    }
-    st.off += clamp(best - zn - st.off, -.55 * dt, .55 * dt);
+    } else best = zn;
+    let stop = 1, tight = false;
     for (let j = 0; j < n; j++) {
       const dx = obsX[j], dz = obsZ[j] - zc, f = dx * hx + dz * hz, l = Math.abs(dz * hx - dx * hz);
-      if (f > -.15 && f < 2.1 && l < .72) stop = Math.min(stop, clamp((f - .95) / 1.1, 0, 1)); else if (dx * dx + dz * dz < .55 && f > -.3) stop = 0;
+      if (f > -.15 && f < nose + 1.1 && l < pass) { stop = Math.min(stop, clamp((f - nose) / 1.1, 0, 1)); if (f < nose + .15) tight = true; }
+      if (dx * dx + dz * dz < 1.1) tight = true;
     }
+    if (stop < .3 && !tight && score > -1e8 && Math.abs(best - zc) > .03) stop = .3;      // there is a way round: creep and turn into it
     st.wait = stop < .05 ? st.wait + dt : Math.max(0, st.wait - 2 * dt);
-    if (st.wait > 6) stop = Math.max(stop, .3);     // held up too long: edge forward
     st.k += clamp(stop - st.k, -3 * dt, 1.5 * dt);
+    steer(st, best - zn - st.off, o.v * st.k, hx, dt);
     st.lag += (1 - st.k) * dt; if (st.k > .95) st.lag = Math.max(0, st.lag - .25 * dt);
     st.amber += clamp((st.k < .5 ? 1 : 0) - st.amber, -2 * dt, 2 * dt);
+    // nobody has moved: turn round where it stands (if there is room to swing) and go back the way it came
+    if (st.wait > PATIENCE && o.rev >= 0) {
+      const reach = Math.hypot(P.HALF_W[type], P.HALF_L[type]) + .3; let room = true;
+      for (let j = 0; j < n; j++) { const dx = obsX[j], dz = obsZ[j] - zc; if (dx * dx + dz * dz < reach * reach) room = false; }
+      if (room) {
+        const held = (1 - st.k) * dt; st.lag += o.rev; st.wait = 0; st.spin = Math.PI * s;
+        P.ground(i, k, side, slot, t, shareG, o, st.lag - held); st.off = zc - o.z;      // the same spot, seen from the other line of the beat
+      }
+    }
   }
   function relax(st, dt) {
-    st.off -= clamp(st.off, -.4 * dt, .4 * dt); st.lag = Math.max(0, st.lag - .3 * dt); st.k = 1; st.amber = Math.max(0, st.amber - 2 * dt); st.wait = 0;
-    if (!st.lag && !st.off) st.id = -1;
+    steer(st, -st.off, o.v, Math.cos(o.heading), dt); st.lag = Math.max(0, st.lag - .3 * dt); st.k = 1; st.amber = Math.max(0, st.amber - 2 * dt); st.wait = 0;
+    st.spin -= clamp(st.spin, -SPIN * dt, SPIN * dt);
+    if (!st.lag && !st.off && !st.spin && Math.abs(st.yaw) < .01) st.id = -1;
   }
 
   /* ---------- the fleet ---------- */
@@ -124,26 +165,27 @@ export async function create(ctx) {
   function groundUnit(i, k, side, slot, dt) {
     const id = P.groundId(i, k, side, slot); let st = stateOf(id);
     if (!P.ground(i, k, side, slot, t, shareG, o, st ? st.lag : 0)) return;
-    const p = ctx.player, local = k === level && Math.abs(o.X - p.X) < 45 && Math.abs(p.y - o.y) < 6;
-    if (local) { st ??= claim(id); if (st) { st.seen = frameNo; avoid(st, k, dt); } } else if (st) relax(st, dt);
+    const p = ctx.player, local = k === level && Math.abs(o.X - p.X) < LOCAL && Math.abs(p.y - o.y) < 6;
+    if (local) { st ??= claim(id); if (st) { st.seen = frameNo; avoid(st, k, dt, i, side, slot); } } else if (st) relax(st, dt);
     const ln = o.lane, X = o.X, type = o.type, z = st ? (o.z < 0 ? -1 : 1) * clamp(Math.abs(o.z + st.off), ln.lo, ln.hi) : o.z;
-    if (st) { st.X = X; st.z = z; st.type = type; }
+    const heading = st ? o.heading + st.yaw - st.spin : o.heading;
+    if (st) { st.X = X; st.z = z; st.heading = heading; st.type = type; }
     let y = o.y; const x = ctx.rx(X), d = Math.hypot(X - ex, y + .6 - ey, z - ez), b = type === P.PATROL ? patrol : service;
     if (d < T.nearG && b.n < b.cap) {
       if (local) { const g = ctx.chunks.groundAt(X, z, y + .4); if (g != null && Math.abs(g - y) < .6) y = g; }
       let aux = 0;
       if (type === P.PATROL) {                      // the head: to the visitor when close, round about at a halt, else a slow sway
         const dx = p.X - X, dz = p.z - z;
-        let look = Math.abs(p.y - y) < 3 && dx * dx + dz * dz < 30 ? clamp(wrap(Math.atan2(dz, dx) - o.heading), -2.4, 2.4)
+        let look = Math.abs(p.y - y) < 3 && dx * dx + dz * dz < 30 ? clamp(wrap(Math.atan2(dz, dx) - heading), -2.4, 2.4)
           : o.halt >= 0 ? Math.sin(o.halt * TAU) * 1.2 * Math.min(1, Math.sin(o.halt * Math.PI) * 4) : .25 * Math.sin(t * .6 + id);
         if (st) { st.head += (look - st.head) * (1 - Math.exp(-dt * 4)); look = st.head; }
         aux = -look;
       } else if (type === P.SWEEPER) aux = (t * 7) % TAU;
-      stand(b, x, y, z, o.heading, 1, (o.d / WHEEL_R[type]) % TAU, aux, st ? st.amber : 0, type === P.CART ? 1 : 0);
+      stand(b, x, y, z, heading, 1, (o.d / WHEEL_R[type]) % TAU, aux, st ? st.amber : 0, type === P.CART ? 1 : 0);
     } else if (type === P.PATROL) {
-      box(x, y + .07, z, .62, .8, .5, o.heading, .72, .71, .68, .2, .25, 2.2, .52); box(x, y + .89, z, .33, .21, .33, o.heading, .16, .16, .17, 0, 0, 0, .8);
-    } else if (type === P.SWEEPER) box(x, y + .03, z, 1, .47, .78, o.heading, .72, .71, .68, .17, .24, 2.2, .8);
-    else box(x, y + .13, z, 1.06, .79, .62, o.heading, .72, .71, .68, .35, .39, 2.2, .94);
+      box(x, y + .07, z, .62, .8, .5, heading, .72, .71, .68, .2, .25, 2.2, .52); box(x, y + .89, z, .33, .21, .33, heading, .16, .16, .17, 0, 0, 0, .8);
+    } else if (type === P.SWEEPER) box(x, y + .03, z, 1, .47, .78, heading, .72, .71, .68, .17, .24, 2.2, .8);
+    else box(x, y + .13, z, 1.06, .79, .62, heading, .72, .71, .68, .35, .39, 2.2, .94);
     if (d < 40) disc(x, y + .025, z, SHADOW[type], .5, 0, 0, 2);
     else if (night > .15) light(x, y + LIGHT_Y[type], z, .4, 3 * night);
   }
@@ -156,9 +198,10 @@ export async function create(ctx) {
       fly(drone, x, y, o.z, heading, o.pitch + w * Math.sin(t * 2.3 + id), o.roll + w * Math.sin(t * 1.7 + id * 2.1), scale, (t * 13 * o.power) % TAU, variant ? 0 : -.9 * scan + .3 * Math.sin(t * .8 + id), variant);
     } else if (farAir.n < farAir.cap) {
       stand(farAir, x, y, o.z, heading, scale, 0, 0, 0, 0);
-      light(x, y + .02, o.z, .2 + .2 * night, .8 + 3.2 * night);
+      light(x, y + .02, o.z, .2 + .2 * night, 2 + 2 * night);       // by day too: at this size the status light is what says it is a machine
     }
-    if (!variant && night > .15) light(x, y - .32, o.z, .85, .45 * night);   // the glow of the sensor that looks down
+    // the sensor that looks down: a faint disc of light lying flat under the drone, seen from below and as a sliver from the side
+    if (!variant && night > .15) disc(x, y - .36, o.z, .5, ACCENT[0] * .3 * night, ACCENT[1] * .3 * night, ACCENT[2] * .3 * night, 1);
   }
   function pads(b, i, k) {
     for (let s = 0; s < 2; s++) {
@@ -198,12 +241,32 @@ export async function create(ctx) {
     }
   }
 
-  // the masts of the landing pads stand on the boulevard
+  // What is solid: the masts of the landing pads, and every ground unit, to the visitor and to walkers alike (people ask
+  // the same question before each step). A unit is found from the place asked about, like everything else here.
+  const q = {};
+  /** Is (X, y, z) within r of a ground unit? ahead: extra metres before and behind it, for walkers who need time to step aside. */
+  function unitAt(X, y, z, r, ahead) {
+    const az = Math.abs(z); if (az < 27 || az > 46 || (az > 30.2 && az < 33.8)) return false;
+    const k = Math.round(y / DECK_PITCH); if (k < 0 || k > 5 || y - k * DECK_PITCH > 1.2 || y - k * DECK_PITCH < -1.5) return false;
+    const i = bayAt(X); if (!P.bay(i).ok) return false;
+    const side = z > 0 ? 1 : -1, slot = P.slotAt(X - i * BAY), st = stateOf(P.groundId(i, k, side, slot));
+    if (!P.ground(i, k, side, slot, t, shareG, q, st ? st.lag : 0)) return false;
+    const ux = st ? st.X : q.X, uz = st ? st.z : q.z, h = st ? st.heading : q.heading, c = Math.cos(h), n = Math.sin(h), hl = P.HALF_L[q.type], hw = P.HALF_W[q.type];
+    const dx = X - ux, dz = z - uz; if (Math.abs(dx * c + dz * n) > hl + r + ahead || Math.abs(dz * c - dx * n) > hw + r) return false;
+    if (ahead) return true;
+    // never a trap: if a unit has come to rest against the visitor, every step away from it is free
+    const p = ctx.player, px = p.X - ux, pz = p.z - uz;
+    return !(Math.abs(p.y - y) < 1 && Math.abs(px * c + pz * n) < hl + r && Math.abs(pz * c - px * n) < hw + r && dx * dx + dz * dz > px * px + pz * pz);
+  }
   ctx.chunks.extraSolid.push((X, y, z, r = .35) => {
+    if (unitAt(X, y, z, r, 0)) return true;
     if (Math.abs(Math.abs(z) - P.PAD.mast) > r + .05) return false;
     const k = Math.round(y / DECK_PITCH); if (k < 1 || k > 4 || Math.abs(y - k * DECK_PITCH) > P.PAD.top) return false;
     const x = P.padX(bayAt(X), k, z > 0 ? 1 : -1); return x === x && Math.abs(X - x) < r + .05;
   });
+
+  // walkers look only a stride ahead, too late to step round a machine: keep them out of the stretch before and behind it
+  ctx.on('ready', () => ctx.systems.people?.keepOut?.push((i, x, z, level) => unitAt(i * BAY + x, level * DECK_PITCH, z, .3, 1.2)));
 
   return {
     update, plan: P,

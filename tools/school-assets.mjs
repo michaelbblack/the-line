@@ -17,13 +17,14 @@ import { execFileSync } from 'child_process';
 const S = '/tmp/claude-0/s/450599321351/scratchpad', OUT = process.argv[2] || `${S}/school-out`;
 fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync(`${S}/school-tmp`, { recursive: true });
 const UNIFORM = [66, 138, 140];                    // school top: soft teal
-// [name, glb, texture dir, triangles, hue range of the top in degrees (or null), min saturation, min value, lowest row of the top (0..1), max value, colour]
+// [name, glb, texture dir, triangles, hue range of the top in degrees (or null), min saturation, min value, lowest row of the top (0..1), max value, colour,
+//  scarf: { above: metres, within: metres from the middle, rgb } - the part of the body's cloth that high up gets its own colour]
 const CAST = [
   ['Female_Child_01', `${S}/kconv`, `${S}/rbkids`, 745, [280, 335], .45, .2],
   ['Female_Child_02', `${S}/kconv`, `${S}/rbkids`, 745, [80, 160], .12, .08],
   ['Male_Child_01', `${S}/kconv`, `${S}/rbkids`, 745, [195, 235], .55, .15],
   ['Male_Child_02', `${S}/kconv`, `${S}/rbkids`, 745, [8, 30], .5, .42, .8],
-  ['Female_Adult_10', `${S}/dl/conv`, `${S}/dl/rbraw`, 1000, [0, 360], 0, 0, 1, .2, [196, 176, 150]],   // the teacher's black abaya becomes a sand-coloured one, which reads in shade
+  ['Female_Adult_10', `${S}/dl/conv`, `${S}/dl/rbraw`, 1000, [0, 360], 0, 0, 1, .2, [196, 176, 150], { above: 1.36, within: .22, rgb: [34, 60, 96] }],   // the teacher's black abaya becomes a sand-coloured one, which reads in shade; her headscarf a deep blue, so that she has a head
   ['Male_Adult_15', `${S}/dl/conv`, `${S}/dl/rbraw`, 1000, null],
 ];
 const PY = `
@@ -53,6 +54,18 @@ if h0 != 'x':
     shade = 1 + (shade - 1) * .8
     target = np.array([float(r), float(g), float(b)], np.float32) / 255 * shade
     a = a * (1 - k) + np.clip(target, 0, 1) * k
+    if len(sys.argv) > 15 and sys.argv[15] != 'x':
+        import json
+        from PIL import ImageDraw
+        sm = Image.new('L', rgb.size, 0)
+        dr = ImageDraw.Draw(sm)
+        W, H = rgb.size
+        for q in json.load(open(sys.argv[15])):
+            dr.polygon([(q[i] * W, q[i + 1] * H) for i in (0, 2, 4)], fill=255, outline=255)
+        sm = sm.filter(ImageFilter.GaussianBlur(W / 340))
+        ks = np.asarray(sm).astype(np.float32)[..., None] / 255 * k
+        scarf = np.array([float(x) for x in sys.argv[16:19]], np.float32) / 255 * shade
+        a = a * (1 - ks) + np.clip(scarf, 0, 1) * ks
     rgb = Image.fromarray((a * 255 + .5).astype(np.uint8))
 out = rgb.resize((int(w), int(h)), Image.LANCZOS)
 if alpha:
@@ -61,7 +74,7 @@ out.save(dst)
 `;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 await MeshoptSimplifier.ready;
-for (const [n, glbDir, texDir, target, hue, smin = 0, vmin = 0, ymax = 1, vmax = 1, rgb = UNIFORM] of CAST) {
+for (const [n, glbDir, texDir, target, hue, smin = 0, vmin = 0, ymax = 1, vmax = 1, rgb = UNIFORM, scarf] of CAST) {
   const d = await io.read(`${glbDir}/${n}.glb`); d.createExtension(EXTTextureWebP).setRequired(true);
   const files = fs.readdirSync(`${texDir}/${n}`), root = d.getRoot();
   // the children's skeleton is the adults' under another name: the shared walking and standing clips bind by name
@@ -71,11 +84,20 @@ for (const [n, glbDir, texDir, target, hue, smin = 0, vmin = 0, ymax = 1, vmax =
   // tile: [x, y, w, h] in the 512 square, y from the top
   const TILE = { body: [0, 0, 512, 256], head: [0, 256, 512, 256] };
   const layers = [];
+  // the scarf: every triangle of the body's cloth that lies wholly above a height and near the middle, as it is laid out in the picture
+  let scarfAt = 'x';
+  if (scarf) { const tris = [], a = [0, 0, 0], u = [0, 0];
+    for (const me of root.listMeshes()) for (const p of me.listPrimitives()) if (/_body$/.test(p.getMaterial().getName())) { const P = p.getAttribute('POSITION'), U = p.getAttribute('TEXCOORD_0'), I = p.getIndices();
+      for (let t = 0; t < I.getCount(); t += 3) { const tri = []; let all = true;
+        for (let k = 0; k < 3; k++) { const i = I.getScalar(t + k); P.getElement(i, a); if (!(a[2] > scarf.above && Math.abs(a[0]) < scarf.within)) all = false; U.getElement(i, u); tri.push(u[0] - Math.floor(u[0]), u[1] - Math.floor(u[1])); }
+        if (all) tris.push(tri); } }
+    if (!tris.length) throw new Error(`${n}: no scarf found`);
+    scarfAt = `${S}/school-tmp/${n}_scarf.json`; fs.writeFileSync(scarfAt, JSON.stringify(tris)); }
   for (const m of root.listMaterials()) {
     const part = m.getName().split('_').slice(1).join('_'), f = files.find(f => f.endsWith(`_${part}_color.tga`)), t = TILE[part];
     if (!f || !t) throw new Error(`${n}: no picture for ${part}`);
     const png = `${S}/school-tmp/${n}_${part}.png`, top = part === 'body' && hue;
-    execFileSync('python3', ['-I', '-c', PY, `${texDir}/${n}/${f}`, png, t[2], t[3], ...(top ? [hue[0], hue[1], smin, vmin] : ['x', 'x', 0, 0]), ...rgb, part === 'opacity' ? '1' : '0', ymax, vmax]);
+    execFileSync('python3', ['-I', '-c', PY, `${texDir}/${n}/${f}`, png, t[2], t[3], ...(top ? [hue[0], hue[1], smin, vmin] : ['x', 'x', 0, 0]), ...rgb, part === 'opacity' ? '1' : '0', ymax, vmax, ...(top && scarf ? [scarfAt, ...scarf.rgb] : ['x'])]);
     layers.push({ input: png, left: t[0], top: t[1] });
     m.setExtras({ tile: t, cut: part === 'opacity' });
   }

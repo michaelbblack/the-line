@@ -305,11 +305,17 @@ export async function create(ctx) {
 
   /* ---------- areas other modules may ask to have peopled ---------- */
   const areas = [];
-  /** { X0, X1, z0, z1, y, count }: a flat floor (platform, hall, quay). With lane(X), a strip that bends: z0 and z1 are then measured from that line. Returns { remove() }. */
+  /**
+   * { X0, X1, z0, z1, y, count }: a flat floor (platform, hall, quay). With lane(X), a strip that bends: z0 and z1 are then measured from that line.
+   * walk: the share who walk (.45). thrift: an object shared by areas seen together, for a place at its drawing budget: their people are two
+   * characters in varied clothes, cast no shadow, and between them open at most AREA_NEW batches a frame that nobody else is drawing and add at most AREA_TRIS triangles
+   * (whoever does not fit is drawn a level coarser). Returns { remove() }.
+   */
   function addArea(o) {
     const a = { ...o, live: false }; areas.push(a);
     return { remove() { areas.splice(areas.indexOf(a), 1); for (const q of near) if (q.area === a) q.on = false; } };
   }
+  const twoChars = () => { const a = pickChar(); let b = a; for (let t = 0; t < 20 && b === a; t++) b = pickChar(); return [a, b]; };
   function fillAreas() {
     const p = ctx.player; let used = near.reduce((n, a) => n + (a.on && a.area ? 1 : 0), 0);
     for (const ar of areas) {
@@ -319,7 +325,8 @@ export async function create(ctx) {
       for (let k = Math.round(ar.count * density); k > 0 && used < AREA_MAX; k--) {
         let X, z, t = 0; do { X = r.range(ar.X0, ar.X1); z = r.range(ar.z0, ar.z1) + (ar.lane ? ar.lane(X) : 0); } while (++t < 12 && (!roomy(X, z, -1, 1.2) || (Math.abs(ar.y - p.y) < 3 && Math.hypot(X - p.X, z - p.z) < (ahead(X, z) ? 14 : 5))));
         const a = freeSlot(); if (!a || t > 11) break; person(a, X, z, -1); a.kind = 'area';
-        const walking = r.chance(.45); a.type = walking ? 'area' : 'stand'; a.axis = 0; a.dir = r.chance(.5) ? 1 : -1; a.lane = a.laneT = z; a.gz = ar.lane ? z - ar.lane(X) : 0; a.x0 = ar.X0; a.x1 = ar.X1; a.v = walking ? a.vmax : 0; a.clip = walking ? 0 : 1;
+        if (ar.thrift) { const c = (ar.thrift.pair ??= twoChars())[k & 1]; a.vmax *= chars[c].stride / chars[a.c].stride; a.c = c; a.tint = chars[c].tints[((k >> 1) + (ar.X0 & 3)) % chars[c].tints.length]; }
+        const walking = r.chance(ar.walk ?? .45); a.type = walking ? 'area' : 'stand'; a.axis = 0; a.dir = r.chance(.5) ? 1 : -1; a.lane = a.laneT = z; a.gz = ar.lane ? z - ar.lane(X) : 0; a.x0 = ar.X0; a.x1 = ar.X1; a.v = walking ? a.vmax : 0; a.clip = walking ? 0 : 1;
         place(a, X, z, ar.y, -1, true); a.yaw = a.face = walking ? heading(a) : r.range(0, 6.3); a.area = ar; used++;
       }
     }
@@ -438,14 +445,15 @@ export async function create(ctx) {
       }
     }
     if (steer) a.offT = clamp(a.off + steer * .7, -reach, reach);
+    if (a.area?.lane) a.offT = clamp(a.offT, a.area.z0 - a.gz, a.area.z1 - a.gz);      // a strip is all the room there is
     const ds = clamp(a.offT - a.off, -quick * dt, quick * dt); a.off += ds;
-    if (a.type === 'walk' && a.path) a.laneT = gardenPath(a.X, a.path); else if (a.area?.lane) { a.laneT = a.area.lane(a.X) + a.gz; a.offT = clamp(a.offT, a.area.z0 - a.gz, a.area.z1 - a.gz); }
-    a.lane += clamp(a.laneT - a.lane, -.9 * dt, .9 * dt);
+    if (a.type === 'walk' && a.path) a.laneT = gardenPath(a.X, a.path); else if (a.area?.lane) a.laneT = a.area.lane(a.X) + a.gz;
+    const dl = clamp(a.laneT - a.lane, -.9 * dt, .9 * dt); a.lane += dl;
     a.v += clamp(want - a.v, -2.5 * dt, 1.2 * dt);
     const step = a.v * dt;
     if (a.axis === 0) { a.X += a.dir * step; a.z = a.lane + a.off; } else { a.z += a.dir * step; a.X = a.lane + a.off; }
     a.phase = (a.phase + step / (chars[a.c].stride * a.scale)) % 1;
-    turnTo(a, heading(a) + (a.axis === 0 ? -a.dir : a.dir) * ds / Math.max(dt, 1e-3) * .35 * (a.v > .1 ? 1 : 0), dt);
+    turnTo(a, (a.area?.lane && step > 1e-4 ? Math.atan2(a.dir * step, dl) : heading(a)) + (a.axis === 0 ? -a.dir : a.dir) * ds / Math.max(dt, 1e-3) * .35 * (a.v > .1 ? 1 : 0), dt);
     a.clip += clamp((a.v < .22 ? 1 : 0) - a.clip, -4 * dt, 4 * dt);
 
     if (a.type === 'area') { if ((a.dir > 0 && a.X > a.x1) || (a.dir < 0 && a.X < a.x0)) a.dir = -a.dir; return; }
@@ -476,7 +484,9 @@ export async function create(ctx) {
     if (d >= GAP) return;
     if (d < 1e-3) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }
     const X = p.X + dx * GAP, z = p.z + dz * GAP;
-    if (a.area || footing(X, z, a.level, a.y) != null) { a.X = X; a.z = z; }
+    if (a.area?.lane) {      // on a strip one steps aside along it, not off it
+      const l = a.area.lane(X); a.z = clamp(z, l + a.area.z0, l + a.area.z1); const w = Math.sqrt(Math.max(0, GAP * GAP - (a.z - p.z) * (a.z - p.z))); a.X = p.X + (dx >= 0 ? w : -w);
+    } else if (a.area || footing(X, z, a.level, a.y) != null) { a.X = X; a.z = z; }
     else a.X = p.X + (dx >= 0 ? GAP : -GAP);
     if (a.axis === 0) a.off = a.z - a.lane; else a.off = a.X - a.lane;
   }
@@ -495,7 +505,7 @@ export async function create(ctx) {
     t[n * 3] = tint[0]; t[n * 3 + 1] = tint[1]; t[n * 3 + 2] = tint[2];
   }
   /** Put one figure into the mesh or sprite list its distance calls for. */
-  function draw(X, y, z, yaw, c, scale, tint, fade, rowA, rowB, blend, moving, phase, cam, minLod, sitting, noShadow) {
+  function draw(X, y, z, yaw, c, scale, tint, fade, rowA, rowB, blend, moving, phase, cam, minLod, sitting, noShadow, guest, thrift) {
     const x = X - ctx.originX, dx = x - cam.x, dy = y - cam.y + 1, dz = z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (!inView(X, y, z, d < 30 ? 5 : 1.5)) return;
     const ch = chars[c], q = d / tier, flat = dx * dx + dz * dz;
@@ -505,7 +515,11 @@ export async function create(ctx) {
     // whoever holds one pose (seated, leaning, standing far off) still shifts their weight, each to their own slow rhythm
     if (!moving && rowA === rowB) { const w = now * (.31 + phase * .2) + phase * 90; tx += Math.sin(w) * .014; tz += Math.sin(w * .77 + 2) * .011; }
     drawn++;
-    while (lod < 3 && lods[c][lod].n >= lods[c][lod].cap) lod++;
+    while (lod < 3 && (lods[c][lod].n >= lods[c][lod].cap || (guest && (guestTris + ch.tris[lod] > GUEST_TRIS || (lods[c][lod].n === 0 && guestNew >= GUEST_NEW))))) lod++;
+    if (guest) {      // a flat figure at arm's length is worse than none; the flat figures are one more batch if nobody else is far off
+      if (lod < 3) { guestTris += ch.tris[lod]; if (lods[c][lod].n === 0) guestNew++; } else if (d < 3 || (spr.n === 0 && guestNew >= GUEST_NEW)) return; else if (spr.n === 0) guestNew++;
+    }
+    if (thrift) { while (lod < 3 && ((lods[c][lod].n === 0 && areaNew >= AREA_NEW) || areaTris + ch.tris[lod] > AREA_TRIS)) lod++; if (lod < 3) { areaTris += ch.tris[lod]; if (lods[c][lod].n === 0) areaNew++; } }      // a thrifty area's people: see addArea
     if (lod < 3) {
       put(lods[c][lod], x, fy, z, cos, sin, scale, tint, fade, rowA, rowB, blend, tx, tz);
       if (!noShadow && d < CAST_R * tier && fade > .5 && casters[c].n < CAST_CAP) put(casters[c], x, fy, z, cos, sin, scale, tint, 1, rowA, rowB, blend, tx, tz);
@@ -518,17 +532,26 @@ export async function create(ctx) {
       spr.cell.array[n] = c * SPRITE.poses * SPRITE.angles + pose * SPRITE.angles + a;
       const t = spr.tint.array; t[n * 3] = tint[0]; t[n * 3 + 1] = tint[1]; t[n * 3 + 2] = tint[2];
     }
-    if (d < 40 && blobs.count < 300 && fade > .5) {
+    if (d < 40 && blobs.count < 300 && fade > .5 && !((guest || thrift) && blobs.count === 0)) {      // a guest's contact shadow joins the crowd's, it does not start the batch
       const m = blobs.instanceMatrix.array, o = blobs.count++ * 16;
       m.fill(0, o, o + 16); m[o] = m[o + 5] = m[o + 10] = scale; m[o + 12] = x; m[o + 13] = y + .025; m[o + 14] = z; m[o + 15] = 1;
     }
   }
 
-  /** One standing figure for another system, drawn with the crowd's own batches: no shadow pass, nothing finer than minLod. */
-  let guestT = 0, guestCam = null, now = 0;
-  function stand(X, y, z, yaw, id, minLod = 2) {
-    const c = id % chars.length, ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
-    draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true);
+  /**
+   * One standing figure for another system, drawn with the crowd's own batches: no shadow pass, nothing finer than minLod.
+   * All the guests of a frame share one allowance: GUEST_TRIS triangles, and GUEST_NEW batches that the crowd itself is not
+   * drawing (a batch is a draw call). Whoever does not fit is drawn a level coarser, in the end as a flat far figure, so
+   * callers add the figures that matter most first. A party (a lobby, a cabin) is made of two characters in varied
+   * clothes, so that one party never opens more than two batches at a level; they are taken from the characters light
+   * enough for two to fit the allowance in full detail (a face a metre away needs it).
+   */
+  const GUEST_TRIS = 15000, GUEST_NEW = 2;
+  const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= GUEST_TRIS / 2); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
+  let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
+  function stand(X, y, z, yaw, id, minLod = 2, party = 0) {
+    const N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
+    draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, true);
   }
 
   function send(a, from, len) { a.clearUpdateRanges(); a.addUpdateRange(from, len); a.needsUpdate = true; }
@@ -546,7 +569,7 @@ export async function create(ctx) {
     for (const b of casters) b.n = 0;
     // body lean in the wind on the roof: drag over weight, about v^2 / 1750, tops out at 14 degrees
     if (p.y > 380 && ctx.climate?.local) { ctx.climate.local(p.X, 501.2, 30, roofAir); const v = roofAir.speed || 0, k = -Math.min(.25, v * v / 1750) / (v || 1), e = 1 - Math.exp(-dt * 2.5); brace.x += (roofAir.x * k - brace.x) * e; brace.z += (roofAir.z * k - brace.z) * e; }
-    spr.n = 0; blobs.count = 0; active = 0; drawn = 0;
+    spr.n = 0; blobs.count = 0; active = 0; drawn = 0; areaNew = areaTris = 0;
     const outside = Math.abs(p.z) > 104 && p.y < 495;            // the mirror is opaque from the desert
 
     for (let i = 0; i < near.length; i++) {
@@ -576,10 +599,10 @@ export async function create(ctx) {
           else { rowA = w0; rowB = i0; blend = a.clip; }
         }
       }
-      draw(a.X, a.y, a.z, a.yaw, a.c, a.scale, a.tint, a.fade, rowA, rowB, blend, walking, a.phase, cam, 0, a.type === 'sit');
+      draw(a.X, a.y, a.z, a.yaw, a.c, a.scale, a.tint, a.fade, rowA, rowB, blend, walking, a.phase, cam, 0, a.type === 'sit', !!a.area?.thrift, false, !!a.area?.thrift);
     }
 
-    if (guests.length && !outside && p.y > -20) { guestT = t; guestCam = cam; for (const f of guests) f(stand); }
+    if (guests.length && !outside && p.y > -20) { guestT = t; guestCam = cam; guestTris = guestNew = 0; for (const f of guests) f(stand); }
 
     for (let i = 0; i < far.length; i++) {
       const f = far[i]; if (!f.on) continue;
@@ -618,6 +641,8 @@ export async function create(ctx) {
     get density() { return density; },
     /** 0..1, share of the full crowd */
     setDensity(v) { density = clamp(v, 0, 1); refill = true; for (const a of near) if (!a.area) a.on = false; for (const f of far) f.on = false; },
+    /** what the guests of the last frame added: triangles, and batches the crowd was not drawing */
+    get guestCost() { return { tris: guestTris, batches: guestNew }; },
     stats: () => ({ near: near.filter(a => a.on).length, far: far.filter(f => f.on).length, lods: [0, 1, 2].map(k => lods.reduce((s, l) => s + l[k].n, 0)), casts: casters.reduce((s, b) => s + b.n, 0), sprites: spr.n, level, tris: chars.map(c => c.tris) }),
   };
 }

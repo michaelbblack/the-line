@@ -11,7 +11,7 @@ import { period, summary } from '../systems/demand.js';
 /** The visitor's own clock as an hour of the day. */
 const deviceHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 export function timePanel(ctx) {
-  let playing = false, real = false, want = null, since = 9, hour = 12, set = -9, shown = '';
+  let playing = false, real = false, want = null, since = 9, hour = 12, set = -9, shown = '', mine = false;
   const out = h('output', { class: 'big' }), words = h('p', { class: 'say2' }), arc = s('svg', { viewBox: '0 0 240 46', class: 'arc', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   const slider = h('input', { type: 'range', min: 0, max: 24, step: .05, 'aria-label': 'Time of day', oninput: () => { manual(); want = +slider.value; show(want); } });
   const play = h('button', { type: 'button', class: 'plain', onclick: () => { playing ? stop() : start(); } }, 'Play the day');
@@ -24,6 +24,8 @@ export function timePanel(ctx) {
     if (on) { stop(); set = deviceHour(); want = set; since = 9; } ctx.emit('realtime', on);
   }
   const manual = () => { stop(); setReal(false); };
+  // anything else that sets the hour (a place, the speed test, another module) takes the clock over: real time and the time-lapse let go
+  ctx.on('hour', () => { if (!mine && (real || playing)) { manual(); want = null; } });
   const now = () => real ? deviceHour() : ctx.env.hour;
   const season = segmented('Time of year', [[355, 'December'], [80, 'March'], [172, 'June']], ctx.env.day, v => { ctx.env.day = +v; drawArc(); want = now(); since = 9; });
   // what the hour means for the trains and the lifts, with the working
@@ -48,7 +50,7 @@ export function timePanel(ctx) {
       since += dt; if (playing) { hour = (hour + dt * .27) % 24; want = hour; }
       if (real) { const d = deviceHour(); if (Math.abs(d - set) > 1 / 120) { set = d; want = d; } if (visible) { show(d); if (document.activeElement !== slider) slider.value = d; } }
       if (want == null || since < .13) return; const w = want; want = null; since = 0;
-      ctx.setHour(w >= 24 ? 23.999 : w); if (visible) { show(w); if (document.activeElement !== slider || playing) slider.value = w; }
+      mine = true; try { ctx.setHour(w >= 24 ? 23.999 : w); } finally { mine = false; } if (visible) { show(w); if (document.activeElement !== slider || playing) slider.value = w; }
     },
     nudge(d) { manual(); want = (Math.round(((want ?? ctx.env.hour) + d) * 2) / 2 + 24) % 24; return clock(want); },
     sync() { if (document.activeElement !== slider) slider.value = now(); show(now()); },

@@ -116,9 +116,15 @@ async function palmModel() {
 
 // Every kind of plant is photographed for its own stand-in: a borrowed picture would put another tree in its place at the change-over.
 const LOOKS = [...Object.keys(SPECIES), 'palm'];
-// Share of its light that the hollow-darkening picture pass takes from the fine plant of each kind, measured where its stand-in
-// takes over (mean of sun from behind, sun ahead, open roof and canyon shade). Deep, lumpy crowns lose most; flat and low ones nothing.
-const HOLLOW = { big: .33, broad: .25, ficus: .28, tall: .22, olive: .2, lean: .21, small: .12, maple: .14 };
+// What a flat picture cannot know of the plant it stands in for, per kind: [tone, hollow, far, lit, thin].
+// tone: the light its leaves give back against the coarse plant's; hollow: the share of light the hollow-darkening picture pass
+// takes from the real plant; far, lit: the shares of the sun that reach the far and the sunny side of its crown; thin: see bake().
+// Measured where the stand-in takes over, each kind from four sides in four lights (sun behind, sun ahead, open roof, canyon shade).
+const CARD = {
+  big: [1, .33, .047, .62, 0.15], broad: [1, .25, .067, .62, 0], ficus: [1, .28, .077, .62, 0], tall: [1, .22, .107, .62, 0], olive: [1, .2, .103, .62, 0],
+  lean: [1, .21, .1, .62, 0], small: [1, .12, .12, .62, 0], acacia: [1, 0, .067, 1, 0.3], mangrove: [1, 0, .1, .62, 0], maple: [1, .14, .088, .62, 0.25],
+  bush: [1, 0, .12, .62, 0.25], bloom: [1, 0, .12, .62, 0.25], autumn: [1, 0, .12, .62, 0.4], white: [1, 0, .12, .62, 0.4], palm: [1, 0, .12, .62, 0],
+};
 const TUFTS = new Set(['sprigs', 'grass', 'reed']), CURTAIN = [3, 3, 6, 6, 6, 10, 10, 10];
 // drifts of colour, linear
 const HUES = { magenta: [.31, .06, .145], red: [.21, .05, .036], amber: [.36, .185, .055] };
@@ -146,10 +152,10 @@ export async function create(ctx) {
   // pictures of every kind of plant for the distance
   // the framed sphere: as high as the plant, and for a leaning tree half-way out to its crown
   const sphere = n => { if (n === 'palm') { const top = Math.max(...palm.map(p => p.top)); return { cy: top * .5, cz: 0, R: top * .56 }; } const s = SPECIES[n], top = s.cy + s.ry + s.lump * .5, cy = s.foot ? s.cy : top / 2, cz = (s.lean || 0) / 2; return { cy, cz, R: Math.max(top - cy, s.rx + s.lump * .55 + cz) * 1.03 }; };
-  const PIC = Object.fromEntries(LOOKS.map((n, i) => [n, { i, ...sphere(n) }]));
+  const PIC = Object.fromEntries(LOOKS.map((n, i) => [n, { i, ...sphere(n), tone: CARD[n][0], thin: CARD[n][4] }]));
   const pics = bake(ctx.renderer, LOOKS.map(n => ({ ...PIC[n], parts: n === 'palm' ? palm.map(p => ({ geometry: p.far.geometry, map: p.far.material.map, cut: p.far.leaf ? .4 : 0, tint: p.far.material.color })) : [{ geometry: geo(n + '0'), map: atlas, cut: .45 }] })),
     CURTAIN.map((len, i) => ({ w: 5.4, y0: -len - .1, y1: 1, parts: [{ geometry: geo('vine' + i), map: atlas, cut: .45 }] })), density > .5 ? 2048 : 1024);
-  const imp = impostorMaterial(pics, THROUGH, a2c, SOBER, LOOKS.map(n => ({ hollow: ctx.q.ao ? HOLLOW[n] || 0 : 0, far: SPECIES[n] ? Math.min(.12, Math.max(.04, .3 / SPECIES[n].rx)) : .12, lit: SPECIES[n]?.flat ? 1 : .62 })));
+  const imp = impostorMaterial(pics, THROUGH, a2c, SOBER, LOOKS.map(n => ({ hollow: ctx.q.ao ? CARD[n][1] : 0, far: CARD[n][2], lit: CARD[n][3] })));
 
   // ------------------------------------------------------------ tiers: how far each kind is drawn in full
   const D = density > .9 ? 1 : density > .5 ? .8 : .42, TIERS = new Map();
@@ -367,7 +373,7 @@ export async function create(ctx) {
       // the card stands where the picture was framed: about the middle of the plant, at the plant's own size
       const P = PIC[t.p], k = t.k * (t.pin ? Math.min(grow, 1.1) : grow), off = P.cz * t.k, up = P.cy * t.k * t.sy;
       m4.compose(v3.set(t.x + Math.sin(t.yaw) * off, t.y + up, t.z + Math.cos(t.yaw) * off), q4.setFromEuler(e3.set(0, t.yaw, 0)), s3.set(P.R * k, P.R * k * t.sy, P.R * k));
-      M.push(...m4.elements); C.push(...t.col); A.push(P.i, far, up, off);
+      M.push(...m4.elements); C.push(t.col[0] * P.tone, t.col[1] * P.tone, t.col[2] * P.tone); A.push(P.i, far, up, off);
     }
     return M.length ? { geometry: impostorQuad(new Float32Array(A)), ...imp, matrices: new Float32Array(M), colors: new Float32Array(C), cast: true, receive: true } : null;
   }

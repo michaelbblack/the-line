@@ -122,7 +122,7 @@ const named = [
   // the city
   D('luxury', LUXURY.name, 'luxury quarter', span(LUX_BAYS[0], LUX_BAYS[2]), LUX_LEVEL, LUX_SIDE,
     'The luxury shopping street: ten maisons, each behind a facade of its own design, along 420 m of boulevard 200 m up on the north side, one shuttle stop inland from the harbour.',
-    'luxury', at(LUXURY.arrival.X + 6, LUXURY.y, -37, -14, 4)),                    // the view world/luxury.js gives the Places menu
+    'luxury', at(LUXURY.x0 + 67, LUXURY.y, -36.5, -15, 7)),                    // the view world/luxury.js gives the Places menu
   D('garden', 'The Basins', 'garden', span(24, 26), null, 0,
     'Round hanging gardens on six tall stems, with pools, curved bridges and stepped water, from the forest to the roof.', 'garden', at(3512, 400, -31, 26, 7)),
   D('park', 'The Shore', 'park', span(34, 36), 3, 1,

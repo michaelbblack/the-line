@@ -113,7 +113,7 @@ export function tree(name, lod, density) {
     if (lod) { l.sprays.push({ at: V(Math.cos(a) * h, y, Math.sin(a) * h), p, n, ax, half, col, cell, seen: s.flat ? 1 : rad * rad * rad }); continue; }
     b.card(CELL[cell], p, ax.multiplyScalar(half), up.multiplyScalar(half), bentOf(s, C, l), col, swayAt(p.y), 1);
   }
-  let c1 = 0; const tone = s.foot ? 1 : s.flat ? LOD1.flat : LOD1.tone[0] + LOD1.tone[1] * s.lump;
+  let c1 = 0; const tone = LOD1.tone[name] ?? 1;
   if (lod) for (const l of lumps) {
     // gather the sprays of a lump round a few directions spread evenly over it
     const n1 = Math.max(s.foot ? 6 : 4, Math.round(s.cards * LOD1.share)), seeds = [], groups = [];   // a shrub has few sprays to begin with: fewer than six cards a lump leave holes in the sparser kinds
@@ -127,7 +127,7 @@ export function tree(name, lod, density) {
       p.multiplyScalar(1 / area); if (n.lengthSq() < area * area * .04) n.copy(p).sub(l.p); n.normalize();
       // the larger card reaches further than the sprays did: it sits a little nearer the middle of its lump, and no lower than they went
       p.sub(l.p).multiplyScalar(LOD1.pull).add(l.p); if (s.foot && p.y < .05) p.y = .05;
-      ax.cross(n); if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0).cross(n); ax.normalize(); const up = n.clone().cross(ax), half = s.foot ? Math.sqrt(area) * LOD1.low : Math.min(Math.sqrt(area) * LOD1.gain, l.R * LOD1.most);
+      ax.cross(n); if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0).cross(n); ax.normalize(); const up = n.clone().cross(ax), half = s.foot ? Math.sqrt(area) * LOD1.low : Math.min(Math.sqrt(area) * (s.flat ? LOD1.level : LOD1.gain), l.R * LOD1.most);
       // one large card shows its sprays at twice their size: the fine-leaved cell stands in for the coarse broadleaf one
       b.card(CELL[cell === 'ficus' ? 'umbrella' : cell], p, ax.multiplyScalar(half), up.multiplyScalar(half), bentOf(s, C, l), col.map(v => v / seen * tone), swayAt(p.y), .5);
     }
@@ -136,8 +136,14 @@ export function tree(name, lod, density) {
 }
 /** Leaf normals lean out of their lump and out of the crown, so a crown is lit as one rounded mass. */
 const bentOf = (s, C, l) => q => V(q.x - l.p.x, q.y - l.p.y, q.z - l.p.z).multiplyScalar(.5 / l.R).add(V((q.x - C.x) / s.rx * .95, (q.y - C.y) / s.ry * .8 + .35, (q.z - C.z) / s.rx * .95)).normalize();
-/** Lod 1: cards per lump as a share of the species' sprays, their size against the leaf area they replace (trees, shrubs) and at most against their lump, and how far out in the lump they sit. Set by measuring the silhouettes of both levels. */
-const LOD1 = { share: .3, gain: 1.04, low: .88, most: 1.05, pull: .9, tone: [.92, .09], flat: .92 };   // tone: large cards shade each other more than the sprays did, by lump size; flat crowns the other way
+/**
+ * Lod 1: cards per lump as a share of the species' sprays, their size against the leaf area they replace (trees, level crowns, shrubs)
+ * and at most against their lump, and how far out in the lump they sit. Set by measuring the leaf cover and outline of both levels.
+ * tone: large cards shade each other otherwise than the sprays did; per kind, the factor that gives the coarse leaves the light of the fine ones,
+ * measured from four sides in four lights.
+ */
+const LOD1 = { share: .3, gain: 1.04, level: 1.09, low: .88, most: 1.05, pull: .9,
+  tone: { big: 1.1, broad: 1.055, ficus: 1.037, tall: 1.032, olive: 1.005, lean: 1.02, small: .976, acacia: .92, mangrove: 1.005, maple: 1.02 } };
 
 /** Unit crown: crossed cards of radius 1 about the origin (used by districts that draw their own far trees). */
 export function blob(cell, horizontal = true) {

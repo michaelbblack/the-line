@@ -62,7 +62,10 @@ export async function create(ctx) {
   }
   function hideBelow() { const y = lowest(); for (const i of BAYS3) { const c = ctx.chunks.live.get(i), own = c && seen.get(c.group); if (own) for (const o of own) { const below = o.userData.top < y; if (o.geometry.userData.layers) o.userData.below = below; else o.layers.mask = below ? 0 : 1; } } }
   // People who walk the paving along the pool, and stand about on it, come from the crowd (systems/people.js): few, since each one near the eye is drawn on its own.
-  ctx.on('ready', () => { const Q = QUAY_WALK; ctx.systems.people?.addArea?.({ X0: X0 + Q.a0, X1: X0 + Q.a1, z0: Q.from, z1: Q.to, y: Q.y, count: 16, lane: X => Q.edge(X - X0) }); });
+  // Two strips, which stop either side of the ring walk's columns where these stand in the paving (nobody in an area looks where
+  // they go). Most of them walk. The shore is at its drawing budget, so they are `thrift` people: see addArea.
+  ctx.on('ready', () => { const Q = QUAY_WALK, thrift = {}, lane = X => Q.edge(X - X0);
+    for (const [a0, a1, count] of [[Q.a0, Q.gap[0], 6], [Q.gap[1], Q.a1, 10]]) ctx.systems.people?.addArea?.({ X0: X0 + a0, X1: X0 + a1, z0: Q.from, z1: Q.to, y: Q.y, count, walk: .7, lane, thrift }); });
   let open = false;
   function buildBay(i, lod) {
     const j = BAYS3.indexOf(i); if (j < 0) return null;

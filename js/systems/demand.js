@@ -40,7 +40,10 @@ export function period(h) {
 }
 
 /* ---------------------------------------------------------------- the railway
- * 9,000,000 residents x 1 rail trip a day each x 11% of the day's trips in the busiest hour = 1,000,000 boardings an hour.
+ * 9,000,000 residents x 1 rail trip a day each x 11% of the day's trips in the busiest hour = 1,000,000 boardings an hour:
+ * that is the figure the railway is sized by. The curve above is sharper than that premise: added up over the day it
+ * gives 7.3 million boardings (0.8 a resident), with 14% of them in the busiest hour. RAIL_DAY below is that sum, and
+ * the Time panel states it.
  * (A check from the other side: 60% of residents work or study, half of those leave their own neighbourhood by rail,
  *  45% of a 2.5 hour rush falls in its busiest hour, plus a tenth for other trips: 1.3 million. Same order.)
  * Riders past a point, each way = boardings x average trip / length / 2 = 1,000,000 x 15 / 170 / 2 = 44,100 an hour.
@@ -49,25 +52,37 @@ export function period(h) {
  * A car as modelled is 25 x 3.4 m with 76 seats and about 37 m2 to stand on: 76 + 37 x 6 = 298 at crush, 2,384 a train.
  * Trains are added until seats are 85% full, down to the shortest headway the signalling allows with a 45 s stop:
  * 2 minutes on the local tracks (350 km/h), 2.5 on the express (500 km/h). Never fewer than four an hour.
+ * Those loads are for the long middle of the line. A train starts empty: it leaves its first station with that
+ * station's boarders only (one station's boarders are 170 / (49 x 15) = 23% of a through load), and the rest builds up
+ * as 1 - exp(-distance / average trip), over 15 km for the locals and 55 km (40 + 15) for the expresses.
+ * At a terminus both tracks of a pair leave the same way and share the station's riders evenly.
  */
 export const RAIL = {
-  peakHour: 1e6, tripKm: 15, lineKm: 170, stations: 49, expressStations: 9, expressRiders: .07, expressFlow: .20,
+  peakHour: 1e6, tripKm: 15, lineKm: 170, stations: 49, expressStations: 9, expressRiders: .07, expressFlow: .20, expressFromKm: 40,
   cars: 8, seats: 76, standArea: 37, crushPerM2: 6, seatTarget: .85, minHeadway: { local: 120, express: 150 }, maxHeadway: 900,
   doors: 16, stand: 45, perDoorPerSecond: 2,
 };
 const CRUSH_CAR = RAIL.seats + RAIL.standArea * RAIL.crushPerM2;
-const out = { headway: 0, perTrain: 0, perCar: 0, seated: 0, standing: 0, perM2: 0, ofCrush: 0, flow: 0, capacity: 0, boardPerTrain: 0, perDoor: 0, left: 0, word: '' };
+/** Boardings over the whole day that the curve adds up to. */
+export const RAIL_DAY = (() => { let s = 0; for (let i = 0; i < 1440; i++) s += rail((i + .5) / 60); return s / 60 * RAIL.peakHour; })();
+const out = { headway: 0, perTrain: 0, perCar: 0, seated: 0, standing: 0, perM2: 0, ofCrush: 0, flow: 0, fill: 1, capacity: 0, boardPerTrain: 0, perDoor: 0, left: 0, word: '' };
 /**
  * Service on one track at hour h. express: the express pair; toCoast: the seaward track. The returned object is reused.
  * flow: riders an hour past a point on this track; capacity: the same at crush and the shortest headway;
  * perDoor: people waiting at each train door when it arrives; left: share of them the train cannot take.
+ * runKm: how far the train has come from its first station when it leaves this one (default: the middle of the line,
+ * a full through load); fill: the share of a through load it then carries. turnback: a terminus, where both tracks of
+ * the pair leave the same way.
  */
-export function railAt(h, express, toCoast, expressStation = true, o = out) {
+export function railAt(h, express, toCoast, expressStation = true, o = out, runKm = Infinity, turnback = false) {
   const rate = rail(h), dir = toCoast ? railToCoast(h) : 1 - railToCoast(h), kind = express ? 'express' : 'local';
-  const flow = RAIL.peakHour * rate * RAIL.tripKm / RAIL.lineKm * dir * (express ? RAIL.expressFlow : 1 - RAIL.expressFlow);
-  const tph = clamp(flow / (RAIL.cars * RAIL.seats * RAIL.seatTarget), 3600 / RAIL.maxHeadway, 3600 / RAIL.minHeadway[kind]);
-  const perCar = flow / tph / RAIL.cars, board = RAIL.peakHour * rate * dir * (express ? RAIL.expressRiders / RAIL.expressStations : 1 / RAIL.stations) / tph;
-  o.flow = flow; o.headway = 3600 / tph; o.perTrain = flow / tph; o.perCar = Math.min(perCar, CRUSH_CAR); o.seated = Math.min(perCar, RAIL.seats); o.standing = Math.max(0, o.perCar - RAIL.seats);
+  const through = RAIL.peakHour * rate * RAIL.tripKm / RAIL.lineKm * dir * (express ? RAIL.expressFlow : 1 - RAIL.expressFlow);
+  // the timetable is set by the busiest stretch: the same trains run the whole line
+  const tph = clamp(through / (RAIL.cars * RAIL.seats * RAIL.seatTarget), 3600 / RAIL.maxHeadway, 3600 / RAIL.minHeadway[kind]);
+  const boardHour = RAIL.peakHour * rate * (turnback ? .5 : dir) * (express ? RAIL.expressRiders / RAIL.expressStations : 1 / RAIL.stations);
+  const fill = 1 - (1 - Math.min(1, boardHour / through)) * Math.exp(-runKm / (express ? RAIL.tripKm + RAIL.expressFromKm : RAIL.tripKm)), flow = through * fill;
+  const perCar = flow / tph / RAIL.cars, board = boardHour / tph;
+  o.flow = flow; o.fill = fill; o.headway = 3600 / tph; o.perTrain = flow / tph; o.perCar = Math.min(perCar, CRUSH_CAR); o.seated = Math.min(perCar, RAIL.seats); o.standing = Math.max(0, o.perCar - RAIL.seats);
   o.perM2 = o.standing / RAIL.standArea; o.ofCrush = perCar / CRUSH_CAR; o.capacity = 3600 / RAIL.minHeadway[kind] * RAIL.cars * CRUSH_CAR;
   o.boardPerTrain = express && !expressStation ? 0 : board; o.perDoor = o.boardPerTrain / RAIL.doors; o.left = Math.max(0, 1 - 1 / Math.max(o.ofCrush, 1e-6));
   o.word = o.ofCrush > 1 ? 'Over capacity' : o.perM2 > 3.5 ? 'Crush' : o.perM2 > 2 ? 'Packed' : o.standing > 1 ? 'Standing' : perCar > RAIL.seats * .6 ? 'Few seats' : 'Seats free';
@@ -99,7 +114,9 @@ export function liftsAt(h, ground = false, o = lo) {
   const interval = L.roundTrip / L.cars * (ground ? 1 : L.levels / 3);
   // half an interval, plus the queueing delay of people who arrive at random and leave fourteen at a time (Kingman's formula)
   const wait = interval * (.5 + u / (1 - u) / (2 * L.carLoad));
-  const here = ground ? (1 - down) * .8 : down / L.levels + .03;      // share of the core's boardings made at this lobby
+  // share of the core's boardings made at this lobby: those going down board on the five decks; of those going up, four in
+  // five start at the ground and the rest move between decks. Ground plus five decks add up to 1.
+  const here = ground ? (1 - down) * .8 : (down + (1 - down) * .2) / L.levels;
   o.demand = demand; o.capacity = capacity; o.use = use; o.moving = moving; o.load = load; o.interval = interval; o.wait = wait; o.queue = demand / 300 * here * wait + Math.max(0, use - 1) * demand * here * 2;
   return o;
 }
@@ -107,11 +124,11 @@ export function liftsAt(h, ground = false, o = lo) {
 const whole = v => Math.round(v).toLocaleString('en-GB'), mmss = s => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 /** The arithmetic for the hour, as short lines for a panel: [label, figure, working]. */
 export function summary(h) {
-  const a = { ...railAt(h, false, railToCoast(h) >= .5) }, e = { ...railAt(h, true, railToCoast(h) >= .5) }, l = { ...liftsAt(h, false) }, r = rail(h);
+  const busy = railToCoast(h) >= .5, a = { ...railAt(h, false, busy) }, e = { ...railAt(h, true, busy) }, first = { ...railAt(h, false, busy, true, out, 0, true) }, l = { ...liftsAt(h, false) }, r = rail(h);
   return [
-    ['Rail demand', `${whole(RAIL.peakHour * r)} boardings an hour`, `${whole(RAIL.peakHour * r * RAIL.tripKm / RAIL.lineKm / 2)} past any point each way (x ${RAIL.tripKm} km / ${RAIL.lineKm} km / 2)`],
-    ['Local trains', `every ${mmss(a.headway)}, ${whole(a.perCar)} to a car`, `${whole(a.flow)} an hour on the busier track; at crush it carries ${whole(a.capacity)}: ${Math.round(a.ofCrush * 100)}%. ${RAIL.seats} seats, ${whole(a.standing)} standing. ${whole(a.perDoor)} waiting at each door`],
-    ['Express', `every ${mmss(e.headway)}, ${whole(e.perCar)} to a car`, `${whole(e.flow)} an hour of ${whole(e.capacity)}: ${Math.round(e.ofCrush * 100)}%`],
+    ['Rail demand', `${whole(RAIL.peakHour * r)} boardings an hour`, `${whole(RAIL.peakHour * r * RAIL.tripKm / RAIL.lineKm / 2)} past a point mid-line each way (x ${RAIL.tripKm} km / ${RAIL.lineKm} km / 2). The whole day adds up to ${(RAIL_DAY / 1e6).toFixed(1)} million boardings, ${(RAIL_DAY / 9e6).toFixed(1)} a resident, ${Math.round(RAIL.peakHour / RAIL_DAY * 100)}% of them in the busiest hour`],
+    ['Local trains', `every ${mmss(a.headway)}, ${whole(a.perCar)} to a car mid-line`, `${whole(a.flow)} an hour on the busier track; at crush and every ${mmss(RAIL.minHeadway.local)} the track carries ${whole(a.capacity)}: ${Math.round(a.flow / a.capacity * 100)}% of that. Each train is at ${Math.round(a.ofCrush * 100)}% of crush: ${RAIL.seats} seats, ${whole(a.standing)} standing. ${whole(a.perDoor)} waiting at each door. A train leaves a terminus with ${whole(first.perCar)} to a car and fills over the first 30 km`],
+    ['Express', `every ${mmss(e.headway)}, ${whole(e.perCar)} to a car`, `${whole(e.flow)} an hour of the ${whole(e.capacity)} the track could carry: ${Math.round(e.flow / e.capacity * 100)}%. Each train is at ${Math.round(e.ofCrush * 100)}% of crush`],
     ['Lifts', `${Math.round(l.use * 100)}% of what they can carry`, `${whole(l.demand)} people in five minutes at each core side; 8 cabins of 14 move ${whole(l.capacity)}. About ${whole(l.load)} to a cabin, ${mmss(l.wait)} wait, ${whole(l.queue)} queueing on each deck`],
   ];
 }

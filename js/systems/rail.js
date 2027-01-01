@@ -42,7 +42,8 @@ export async function create(ctx) {
   /** Headways, loads and queues for this hour at this station (demand.js). Trains on z < 0 run to the coast. */
   function service(n) {
     const h = ctx.env.hour; if (Math.abs(h - svcHour) < 2e-4 && n === svcStation) return; svcHour = h; svcStation = n;
-    for (let k = 0; k < 4; k++) { railAt(h, isExpressTrack(k), heading(n, k) < 0, STATIONS[n].express, svc[k]); period[k] = svc[k].headway; }
+    // a train's load depends on how far it has come: it leaves its first station with that station's riders only
+    for (let k = 0; k < 4; k++) { const d = heading(n, k), runKm = Math.abs(STATIONS[n].X - STATIONS[d > 0 ? 0 : LAST].X) / 1000; railAt(h, isExpressTrack(k), d < 0, STATIONS[n].express, svc[k], runKm, n === 0 || n === LAST); period[k] = svc[k].headway; }
   }
   const startClocks = () => { for (let k = 0; k < 4; k++) { const t = PHASE[k] * period[k]; clock[k] = t > STAND + 36 ? t - period[k] : t; } };
   /** How much of its full queue waits at a track's doors now: it grows between trains and boards while the doors are open. */

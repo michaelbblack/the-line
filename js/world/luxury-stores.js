@@ -51,7 +51,7 @@ function minus(x0, x1, gaps) {
 const word = (st, x, y, h, z, tint = [1, .86, .62]) => st.words.push({ x, y: Y + y, h, z: z + .05, tint });
 
 // ---------------------------------------------------------------- the ten facades
-// Each: (S skin, G glass, st = { a, b, c, w, i, doors, words, ledges }, lod)
+// Each: (S skin, G glass, st = { a, b, c, w, i, doors, words, ledges, solid: [[x0, x1, z front], ...] where it stands further out than ZP }, lod)
 
 /** ORSÈNE: a pleated bronze veil, lifted like a curtain over the door, a lit wall behind the lift. */
 function orsene(S, G, st, lod) {
@@ -70,47 +70,56 @@ function orsene(S, G, st, lod) {
   word(st, c, 4.82, 0.54, ZP);
 }
 
-/** VAELIS: courses of cast-glass blocks, each set a little forward or back, glowing from within; a corbelled doorway. */
+/** VAELIS: courses of cast-glass blocks, each set a little forward or back, every block lit from its bed joint; a corbelled doorway. */
 function vaelis(S, G, st, lod) {
-  const { a, b, c } = st, acc = 0x1f6f78, ch = H / 12, len = lod ? 4.5 : 2.25;
-  const holes = [[c - 1.6, c + 1.6, Y - 1, Y + 4 * ch], [a + 2.3, c - 5.3, Y + .4, Y + 4 * ch - .3], [c + 5.3, b - 2.3, Y + .4, Y + 4 * ch - .3]];
-  S.set(0xff9c3c, .7, 0, .8); S.wall(a, b, Y, Y + H, ZP, holes);
-  vitrine(S, G, a + 2.3, c - 5.3, .4, 4 * ch - .3, R.perfume(acc, st.i), ZP, ZG, 0xcfd8d4); vitrine(S, G, c + 5.3, b - 2.3, .4, 4 * ch - .3, R.jewels(acc, st.i + 9), ZP, ZG, 0xcfd8d4);
+  const { a, b, c } = st, acc = 0x1f6f78, ch = H / 12, len = lod ? 4.5 : 2.25, wt = 4 * ch - .04;
+  const holes = [[c - 1.6, c + 1.6, Y - 1, Y + 4 * ch], [a + 2.3, c - 5.3, Y + .4, Y + wt], [c + 5.3, b - 2.3, Y + .4, Y + wt]];
+  S.set(0xffe2b4, .7, 0, .5); S.wall(a, b, Y, Y + H, ZP, holes);                                        // the light in the joints
+  vitrine(S, G, a + 2.3, c - 5.3, .4, wt, R.perfume(acc, st.i), ZP, ZG, 0xcfd8d4); vitrine(S, G, c + 5.3, b - 2.3, .4, wt, R.jewels(acc, st.i + 9), ZP, ZG, 0xcfd8d4);
   portal(S, G, st, c - 1.6, c + 1.6, 4 * ch, 0xcfd8d4, R.hall(acc, st.i + 40, 3.2), ZP, KIND.PLAIN);
   for (let j = 0; j < 12; j++) {
     const y0 = Y + j * ch, y1 = y0 + ch - .03, step = j < 4 ? 2.6 - j * .34 : 0;
     const gaps = j < 4 ? [[c - step, c + step], [a + 2.3, c - 5.3], [c + 5.3, b - 2.3]] : [];
     for (let x = a - (j & 1 ? len / 2 : 0); x < b; x += len) for (const [x0, x1] of minus(Math.max(a, x), Math.min(b, x + len - .04), gaps)) {
       if (x1 - x0 < .3) continue;
-      const q = h01(st.i, j, Math.round(x * 8)), zf = ZP + .14 + .44 * q;
-      S.set(q > .8 ? 0xf3e6cc : q > .4 ? 0xcfe6e0 : 0xa9d2d0, .2 + .15 * q, 0, .22 + .5 * h01(j, Math.round(x * 8), 5), KIND.CASTGLASS);
-      S.box(x0, x1, y0, y1, ZP, zf, lod ? 'ft' : 'flrtu');
+      const q = h01(st.i, j, Math.round(x * 8)), zf = ZP + .14 + .44 * q, g = .3 + .55 * h01(j, Math.round(x * 8), 5);
+      S.set(q > .8 ? 0xe9efe6 : q > .4 ? 0xd3e7e2 : 0xbfdcd9, .2 + .15 * q, 0, g * .6, KIND.CASTGLASS);
+      S.frontGlow(x0, x1, y0, y1, zf, g * 2.1, g * .5); S.box(x0, x1, y0, y1, ZP, zf, lod ? 't' : 'lrtu');
     }
   }
-  word(st, c, 4 * ch + .42, 0.51, ZP + .6, [.25, .2, .14]);
+  word(st, c, 4 * ch + .42, 0.51, ZP + .6, [.05, .04, .03]);
 }
 
-/** TRAVÈRE: one travertine monolith, leaning back as it rises, hollowed towards a single tall slot of glass. */
+/** TRAVÈRE: one travertine monolith, leaning back as it rises, hollowed out a metre deep around a single tall slot of glass whose light lies in the hollow. */
 function travere(S, G, st, lod) {
-  const { a, b } = st, acc = 0x6b3d1e, us = a + (b - a) * .36, up = a + (b - a) * .74, hw = 1.5, pw = 3.3, ph = 3.5;
-  const zAt = (u, y) => ZP + .08 + (ZF - ZP) * (1 - y / H) * (1 - .92 * Math.exp(-(((u - us) / 3.4) ** 2)));
+  const { a, b } = st, acc = 0x6b3d1e, us = a + (b - a) * .36, up = a + (b - a) * .74, hw = 1.5, pw = 3.3, ph = 3.5, D = 1.25;
+  // 0 at the slot, 1 on the untouched face: a tall bowl, and inside it three shallow steps like the rings a chisel leaves
+  const carve = (u, y) => { const d = (u - us) / 5.4, e = (y - 6.6) / 10.5, r = Math.sqrt(d * d + e * e), t = 1 - .95 * Math.exp(-r * r); return t - .05 * Math.sin(Math.min(r, 1.6) * 11.8) * Math.exp(-r * 1.2); };
+  const zAt = (u, y) => ZP + .08 + D * (1 - .55 * y / H) * carve(u, y);
+  const xs = []; for (let u = a; u < b - .01; u += Math.abs(u - us) < 12.5 ? (lod ? 2 : .75) : (lod ? 6 : 3)) xs.push(u); xs.push(us - hw, us + hw, up - pw, up + pw, b); xs.sort((p, q) => p - q);
+  const ys = lod ? [0, .45, 3.5, 7.5, 12.8, H] : [0, .45, 1.8, 3.5, 5, 6.6, 8.2, 9.8, 11.4, 12.8, H];
   S.set(0xe8d9bc, .6, 0, 0, KIND.TRAVERTINE);
-  const xs = []; for (let u = a; u < b - .01; u += Math.abs(u - us) < 9 ? (lod ? 2 : 1) : (lod ? 6 : 3)) xs.push(u); xs.push(us - hw, us + hw, up - pw, up + pw, b); xs.sort((p, q) => p - q);
-  for (let k = 0; k < xs.length - 1; k++) {
-    const u0 = xs[k], u1 = xs[k + 1], m = (u0 + u1) / 2; if (u1 - u0 < .01) continue;
-    const y0 = Math.abs(m - us) < hw ? 12.8 : Math.abs(m - up) < pw ? ph : 0;
-    S.quad([u0, Y + y0, zAt(u0, y0)], [u1, Y + y0, zAt(u1, y0)], [u1, Y + H, zAt(u1, H)], [u0, Y + H, zAt(u0, H)]);
+  const nAt = (u, y) => { const e = .2, dx = (zAt(u + e, y) - zAt(u - e, y)) / (2 * e), dy = (zAt(u, y + e) - zAt(u, y - e)) / (2 * e), l = Math.hypot(dx, dy, 1); return [-dx / l, -dy / l, 1 / l]; };
+  const pt = (u, y) => S.vertC([u, Y + y, zAt(u, y)], nAt(u, y), .58 + .42 * Math.min(1, Math.max(0, carve(u, y))), .42 * Math.exp(-(((u - us) / 2.7) ** 2)) * Math.min(1, Math.max(0, (13.6 - y) / 2)));
+  for (let k = 0; k < xs.length - 1; k++) for (let j = 0; j < ys.length - 1; j++) {
+    const u0 = xs[k], u1 = xs[k + 1], m = (u0 + u1) / 2, y0 = ys[j], y1 = ys[j + 1], yc = (y0 + y1) / 2; if (u1 - u0 < .01) continue;
+    if ((Math.abs(m - us) < hw && yc > .45 && yc < 12.8) || (Math.abs(m - up) < pw && yc < ph)) continue;
+    const i0 = pt(u0, y0); pt(u1, y0); pt(u1, y1); pt(u0, y1); S.i.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
   }
-  for (const e of [-1, 1]) {                                            // the slot's splayed cheeks
+  for (const e of [-1, 1]) {                                            // the slot's splayed cheeks, and the ends of the block
     const u = us + e * hw, ui = us + e * (hw - .25), q = [[u, Y + .45, zAt(u, .45)], [ui, Y + .45, ZP + .02], [ui, Y + 12.8, ZP + .02], [u, Y + 12.8, zAt(u, 12.8)]];
-    e < 0 ? S.quad(q[0], q[1], q[2], q[3]) : S.quad(q[1], q[0], q[3], q[2]);
+    S.set(0xf0dcb6, .6, 0, .5, KIND.TRAVERTINE); e < 0 ? S.quad(q[0], q[1], q[2], q[3]) : S.quad(q[1], q[0], q[3], q[2]);
+    S.set(0xe8d9bc, .6, 0, 0, KIND.TRAVERTINE); const x = e < 0 ? a : b, f = [[x, Y, ZP], [x, Y, zAt(x, 0)], [x, Y + H, zAt(x, H)], [x, Y + H, ZP]];
+    e < 0 ? S.quad(f[0], f[1], f[2], f[3]) : S.quad(f[1], f[0], f[3], f[2]);
+    const o = up + e * pw, g = [[o, Y, ZP], [o, Y, zAt(o, 0)], [o, Y + ph, zAt(o, ph)], [o, Y + ph, ZP]]; e > 0 ? S.quad(g[0], g[1], g[2], g[3]) : S.quad(g[1], g[0], g[3], g[2]);
   }
-  S.quad([us - hw, Y, zAt(us - hw, 0)], [us + hw, Y, zAt(us + hw, 0)], [us + hw, Y + .45, zAt(us + hw, .45)], [us - hw, Y + .45, zAt(us - hw, .45)]);
-  G.front(us - hw + .25, us + hw - .25, Y + .45, Y + 12.8, ZP + .02, room({ d: 6, a: [4, 1.8], b: [0, 2], back: 3, accent: acc, wall: 0xe6dccb, lux: 1.15 }, st.i));
-  S.set(0xe8d9bc, .6, 0, 0, KIND.TRAVERTINE); S.flat(up - pw, up + pw, ZP, zAt(up, ph), Y + ph, -1);
-  for (const e of [-1, 1]) S.side(up + e * pw, Y, Y + ph, ZP, zAt(up + e * pw, 0), -e);
+  S.quad([us - hw, Y + .45, zAt(us - hw, .45)], [us + hw, Y + .45, zAt(us + hw, .45)], [us + hw - .25, Y + .45, ZP + .02], [us - hw + .25, Y + .45, ZP + .02]);   // the sill and the head of the slot
+  S.quad([us - hw + .25, Y + 12.8, ZP + .02], [us + hw - .25, Y + 12.8, ZP + .02], [us + hw, Y + 12.8, zAt(us + hw, 12.8)], [us - hw, Y + 12.8, zAt(us - hw, 12.8)]);
+  G.front(us - hw + .25, us + hw - .25, Y + .45, Y + 12.8, ZP + .02, room({ d: 6, a: [4, 1.8], b: [0, 2], back: 3, accent: acc, wall: 0xe6dccb, lux: 1.25 }, st.i));
+  S.quad([up - pw, Y + ph, ZP], [up + pw, Y + ph, ZP], [up + pw, Y + ph, zAt(up + pw, ph)], [up - pw, Y + ph, zAt(up - pw, ph)]);
   S.set(0x5b4230, .45, .4, 0, KIND.BRONZE); S.wall(up - pw, up + pw, Y, Y + ph, ZP, [[up - 2.4, up + 2.4, Y - 1, Y + 3.1]]);
   portal(S, G, st, up - 2.4, up + 2.4, 3.1, 0x4a3524, R.bags(acc, st.i + 40));
+  st.solid.push([a, up - pw, zAt(a, 0)], [up + pw, b, zAt(b, 0)]);
   word(st, a + (b - a) * .56, 6.1, .46, zAt(a + (b - a) * .56, 6.1) + .03, [.42, .31, .2]);
 }
 
@@ -139,7 +148,7 @@ function lumeyra(S, G, st, lod) {
 function astrell(S, G, st, lod) {
   const { a, b, w } = st, acc = 0x1c2b4a, yb = 4.3, zp = ZP + .05, px0 = a + 2.4, px1 = a + 6.6;
   const A = [a, Y + yb, zp], B = [b, Y + yb, zp], C = [b, Y + H, zp], D = [a, Y + H, zp], E = [a + w * .62, Y + yb, -41.85], F = [a + w * .4, Y + H, ZF - .1], M1 = [a + w * .24, Y + 9.6, ZP + .3], M2 = [a + w * .83, Y + 8.2, ZP + .22];
-  S.set(0xe2e6ea, .05, 1, 0, KIND.MIRROR);
+  S.set(0xd6dce4, .37, 1, 0, KIND.MIRROR);                               // satin-polished, not a perfect mirror: the canyon shows in it as soft light, not as its windows
   for (const [p, q, r] of [[A, E, M1], [E, F, M1], [F, D, M1], [D, A, M1], [E, B, M2], [B, C, M2], [C, F, M2], [F, E, M2]]) S.tri(p, q, r);
   S.set(0xffd2a0, .6, 0, 1.3); S.tri(A, B, E);                             // the lit underside of the fold
   S.set(0x16181b, .32, .85, 0, KIND.MIRROR); S.wall(a, b, Y, Y + yb, ZP - .02, [[px0, px1, Y - 1, Y + 3.5], [a + 8.2, b - 1.2, Y + .55, Y + 3.5]]);
@@ -152,18 +161,18 @@ function astrell(S, G, st, lod) {
 function nacrelle(S, G, st, lod) {
   const { a, b, c } = st, acc = 0xb35a6e, top = 6.0;
   const arches = [[c, 2.3, 3.0, 2.3, true], [a + 6.2, 3.4, 2.5, 1.7, false], [b - 6.2, 3.4, 2.5, 1.7, false]];
-  S.set(0xf1ede4, .2, 0, 0, KIND.MARBLE);
+  S.set(0xf1ede4, .32, 0, 0, KIND.MARBLE);
   let x = a; for (const [uc, hw] of [...arches].sort((p, q) => p[0] - q[0])) { S.front(x, uc - hw, Y, Y + top, ZP); x = uc + hw; } S.front(x, b, Y, Y + top, ZP);
   for (const [uc, hw, sp, rise, door] of arches) {
     const n = lod ? 6 : 12, arc = u => sp + rise * Math.sqrt(Math.max(0, 1 - ((u - uc) / hw) ** 2)), zb = door ? ZD : ZG;
     for (let k = 0; k < n; k++) {
       const u0 = uc - hw + 2 * hw * k / n, u1 = u0 + 2 * hw / n;
-      S.set(0xf1ede4, .2, 0, 0, KIND.MARBLE); S.quad([u0, Y + arc(u0), ZP], [u1, Y + arc(u1), ZP], [u1, Y + top, ZP], [u0, Y + top, ZP], [0, 0, 1]);
+      S.set(0xf1ede4, .32, 0, 0, KIND.MARBLE); S.quad([u0, Y + arc(u0), ZP], [u1, Y + arc(u1), ZP], [u1, Y + top, ZP], [u0, Y + top, ZP], [0, 0, 1]);
       S.set(0xcdb489, .3, .9, 0, KIND.GOLD); S.quad([u0, Y + arc(u0), zb], [u1, Y + arc(u1), zb], [u1, Y + arc(u1), ZP], [u0, Y + arc(u0), ZP]);
     }
     S.side(uc - hw, Y + (door ? 0 : .45), Y + sp, zb, ZP, 1); S.side(uc + hw, Y + (door ? 0 : .45), Y + sp, zb, ZP, -1);
     if (door) { G.front(uc - hw, uc + hw, Y, Y + sp + rise, ZD, R.hall(acc, st.i + 40, 2 * hw)); st.doors.push([uc - hw, uc + hw]); S.set(0x8f7650, .3, .9, 0, KIND.GOLD); for (const e of [-hw + .05, 0, hw - .05]) S.box(uc + e - .04, uc + e + .04, Y, Y + sp + rise * (e ? .2 : 1), ZD, ZD + .08, 'flr'); S.set(WARM, .5, 0, 2.2); S.flat(uc - .9, uc + .9, ZP - .45, ZP - .33, Y + sp + rise - .06, -1); }
-    else { S.set(0xf1ede4, .2, 0, 0, KIND.MARBLE); S.front(uc - hw, uc + hw, Y, Y + .45, ZP); S.flat(uc - hw, uc + hw, zb, ZP, Y + .45, 1); G.front(uc - hw, uc + hw, Y + .45, Y + sp + rise, zb, uc < c ? R.shoes(acc, st.i) : R.bags(acc, st.i + 7)); }
+    else { S.set(0xf1ede4, .32, 0, 0, KIND.MARBLE); S.front(uc - hw, uc + hw, Y, Y + .45, ZP); S.flat(uc - hw, uc + hw, zb, ZP, Y + .45, 1); G.front(uc - hw, uc + hw, Y + .45, Y + sp + rise, zb, uc < c ? R.shoes(acc, st.i) : R.bags(acc, st.i + 7)); }
   }
   S.set(0x123a3d, .5, 0, 0); S.front(a, b, Y + top, Y + H, ZP + .02);
   const sw = lod ? 2 : 1, sh = lod ? 2.1 : 1.05, rp = lod ? 1.5 : .75, rows = Math.ceil((H - top) / rp);
@@ -252,7 +261,7 @@ function belvise(S, G, st, lod) {
   S.set(0x2a2119, .35, .6, .18, KIND.BRONZE); S.front(a, b, Y + 4.8, Y + H, ZP + .02);
   for (let k = 0; k < 4; k++) {
     const x0 = a + inset[k], x1 = b - inset[k], zf = ZF - .15 * k, y0 = Y + ys[k], y1 = Y + ys[k + 1];
-    S.set(0xf1ede5, .24, 0, 0, KIND.MARBLE);
+    S.set(0xf1ede5, .32, 0, 0, KIND.MARBLE);
     const holes = k === 0 ? [[c - 2.1, c + 2.1, Y - 1, Y + 4.0], [a + 1.7, c - 3.8, Y + .5, Y + 3.9], [c + 3.8, b - 1.7, Y + .5, Y + 3.9]] : k === 1 ? [[c - 5.2, c + 5.2, y0 + .75, y1 - .75]] : [];
     S.wall(x0, x1, y0, y1, zf, holes); S.side(x0, y0, y1, ZP, zf, -1); S.side(x1, y0, y1, ZP, zf, 1);
     const nx = k < 3 ? inset[k + 1] - inset[k] : (x1 - x0) / 2;
@@ -275,13 +284,13 @@ export const MAISONS = [
   { name: 'ONDELINE', bay: 10, half: -1, w: 44, build: ondeline, glow: 0xbfdcff, far: [[0, 14, 0x9fc0d8, .1, 0, .75, 0]] },
   { name: 'ORSÈNE', bay: 10, half: 1, w: 27, build: orsene, glow: 0xffc890, far: [[0, 4.8, 0xffd9a8, .5, 0, .7, 0], [4.8, 14, 0x7a5432, .36, .9, 0, 2]] },
   { name: 'VAELIS', bay: 10, half: 1, w: 27, build: vaelis, glow: 0xe6fff4, far: [[0, 14, 0xd9e8e2, .3, 0, .62, 3]] },
-  { name: 'AURIGNE', bay: 11, half: -1, w: 27, build: aurigne, glow: 0xffc45a, far: [[0, 14, 0x1b1c1e, .6, 0, 0, 5]], mark: [0, 9.4, 5.4, 0xffcf86, 1.1] },
+  { name: 'AURIGNE', bay: 11, half: -1, w: 27, build: aurigne, glow: 0xffc45a, far: [[0, 14, 0x1b1c1e, .6, 0, 0, 5]], mark: [0, 9.4, 5.4, 0xffcf86, 1.6] },
   { name: 'NACRELLE', bay: 11, half: -1, w: 27, build: nacrelle, glow: 0xffe6ee, far: [[0, 6, 0xf1ede4, .3, 0, .3, 0], [6, 10, 0x2f7f7c, .14, 0, 0, 6], [10, 14, 0xcfe0d6, .14, 0, 0, 6]] },
   { name: 'SOLENNE', bay: 11, half: 1, w: 27, build: solenne, glow: 0xffb870, far: [[0, 14, 0xc08d5a, .55, 0, .3, 4]] },
   { name: 'ASTRELL', bay: 11, half: 1, w: 27, build: astrell, glow: 0xdde6ff, far: [[0, 4.3, 0xffe0b8, .5, 0, .6, 0], [4.3, 14, 0xe2e6ea, .05, 1, 0, 8]] },
   { name: 'LUMEYRA', bay: 12, half: -1, w: 27, build: lumeyra, glow: 0xffd490, far: [[0, 4.5, 0xffe0b8, .5, 0, .6, 0], [4.5, 14, 0xd9b27a, .6, .3, .8, 0]] },
   { name: 'BELVISE', bay: 12, half: -1, w: 27, build: belvise, glow: 0xfff0dc, far: [[0, 14, 0x2a2119, .4, .5, .15, 2]], mark: [0, 11, 9, 0xf1ede5, 0], mark2: [0, 4.8, 27, 0xf1ede5, 0] },
-  { name: 'TRAVÈRE', bay: 12, half: 1, w: 44, build: travere, glow: 0xffd2a0, far: [[0, 14, 0xd9c7a6, .6, 0, 0, 1]], mark: [.45, 12.8, 1.8, 0xffd9a8, 1, -.14] },
+  { name: 'TRAVÈRE', bay: 12, half: 1, w: 44, build: travere, glow: 0xffd2a0, far: [[0, 14, 0xd9c7a6, .6, 0, .12, 1]], mark: [.45, 12.8, 2.6, 0xffd9a8, 1.6, -.14] },
 ];
 /** Bay-local extent of every maison: two of 27 m share a half bay; one of 44 m stands alone in it. */
 const byRun = new Map();
@@ -295,9 +304,9 @@ export const maisonsOf = bay => MAISONS.filter(m => m.bay === bay);
 
 /** Everything of one maison at a level of detail: fills S (skin) and, near by, G (glass); returns { doors, words, ledges }. */
 export function buildMaison(m, S, G, lod) {
-  const st = { a: m.a, b: m.b, c: m.c, w: m.b - m.a, i: m.i, doors: [], words: [], ledges: [] };
+  const st = { a: m.a, b: m.b, c: m.c, w: m.b - m.a, i: m.i, doors: [], words: [], ledges: [], solid: [] };
   if (lod < 2) { m.build(S, G, st, lod); return st; }
-  for (const [y0, y1, col, rough, metal, glow, kind] of m.far) { S.set(col, rough, metal, glow, kind); S.front(m.a, m.b, Y + y0, Y + y1, ZP + .3); }
+  for (const [y0, y1, col, rough, metal, glow, kind] of m.far) { S.set(col, rough, metal, glow * 1.7, kind); S.front(m.a, m.b, Y + y0, Y + y1, ZP + .3); }
   for (const k of lod < 3 ? ['mark', 'mark2'] : ['mark']) if (m[k]) { const [y0, y1, w, col, glow, off = 0] = m[k], c = m.c + off * (m.b - m.a); S.set(col, .4, 0, glow); S.front(c - w / 2, c + w / 2, Y + y0, Y + y1, ZP + .34); }
   return st;
 }

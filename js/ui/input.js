@@ -128,11 +128,14 @@ export function createInput(ctx, root, host) {
       if (hit(1)) go('Escape'); if (hit(9)) go('KeyM'); if (hit(2)) go('KeyG'); if (hit(8)) go('KeyO'); if (docked && panel === docked) { if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); }
       for (const n of [3, 4, 5, 10, 11, 12, 13, 14, 15]) hit(n); return;
     }
+    if (!(b(13) > .5)) navK = '';
     const flying = p.mode === 'drone'; if (hit(10)) runLatch = !runLatch; if (!sx && !sy) runLatch = false;
     pad.f = -sy; pad.s = sx; pad.u = flying ? b(7) - b(6) : 0; pad.run = runLatch || (!flying && b(7) > .5); sync();
     look(ease(dz(g.axes[2])) * dt * 1300, ease(dz(g.axes[3])) * dt * 900);
     if (hit(0)) go('KeyE'); if (hit(1)) go('Escape'); if (hit(3)) go('KeyF'); if (hit(2)) go('KeyG'); if (hit(9)) go('KeyM'); if (hit(8)) go('KeyO');
-    if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); if (hit(12)) go('KeyK'); if (hit(13)) go('KeyT'); if (hit(14)) go('Digit1'); if (hit(15)) go('Digit2');
+    if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); if (hit(12)) go('KeyK'); if (hit(14)) go('Digit1'); if (hit(15)) go('Digit2');
+    // the press that opens the time panel must not also move the focus inside it: wait for the d-pad to be let go
+    if (hit(13)) { go('KeyT'); navK = 'v1'; navT = 1e9; }
     if (hit(11)) { zoomed = !zoomed; for (let n = 0; n < 14; n++) host.wheel(zoomed ? -1 : 1); }
   }
   return { lock, unlock, locked, poll, sync, usingPad: () => padOn, isTouch: () => touch, wants: () => wanted, clear() { keys.clear(); sync(); } };

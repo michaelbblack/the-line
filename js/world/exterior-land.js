@@ -289,8 +289,8 @@ function boatGeometry() {
 function walkerGeometry() {
   const p = [], n = [], t = [], S = 6, lathe = (rings, tone, z0 = 0, S1 = S) => { for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < S1; i++) for (const [a, b] of [[r, i], [r + 1, i], [r + 1, i + 1], [r, i], [r + 1, i + 1], [r, i + 1]]) {
     const [y, w, d, o = 0, q = 0] = rings[a], c = b / S1 * 6.283; p.push(Math.cos(c) * d + o, y, z0 + q + Math.sin(c) * w); n.push(Math.cos(c), .15, Math.sin(c)); t.push(tone); } };
-  // two legs in mid stride, a loose tunic, arms, neck, head and scarf
-  lathe([[0, .05, .09, .13], [.45, .065, .075, .09], [.88, .09, .10]], .3, -.09, 4); lathe([[0, .05, .09, -.17], [.45, .065, .075, -.05], [.88, .09, .10]], .3, .09, 4);
+  // two legs standing, feet a little apart and level (these figures never move, so none is posed in mid stride), a loose tunic, arms, neck, head and scarf
+  lathe([[0, .05, .09, .02], [.45, .065, .075, .01], [.88, .09, .10]], .3, -.09, 4); lathe([[0, .05, .09, -.01], [.45, .065, .075, 0], [.88, .09, .10]], .3, .09, 4);
   lathe([[.34, .25, .22], [.80, .22, .175], [1.10, .20, .145], [1.36, .245, .14], [1.47, .08, .075]], 1);      // a robe to the shin, full at the shoulders
   for (const q of [-1, 1]) lathe([[.80, .035, .04, q * .12, q * .06], [1.10, .045, .05, q * .02, q * .05], [1.36, .05, .06, 0, -q * .02], [1.42, .012, .02, 0, -q * .05]], q > 0 ? 1 : .9, q * .235, 4);
   lathe([[1.44, .05, .055], [1.53, .075, .09, .01], [1.66, .075, .095], [1.74, .02, .03]], .2);
