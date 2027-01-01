@@ -103,8 +103,8 @@ void main(){
 }`;
 
 /** The one material of a room. box: [x0, x1, y0, y1, z0, z1]; eye: where its cube picture is taken. U: shared uniforms. */
-export function roomMaterial(U, { box, eye }) {
-  const target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), blank = new THREE.WebGLCubeRenderTarget(1, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.1, 80, target);
+export function roomMaterial(U, { box, eye, size = 512 }) {
+  const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), blank = new THREE.WebGLCubeRenderTarget(1, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.1, 80, target);
   // radiance of the street, as street() in the shader has it
   const street = [0, 0, 0], outdoors = () => { const n = U.uNight.value, a = U.uSkyAmb.value, b = U.uBounce.value, f = (p, q, c, d) => (p * .42 + q * .8 + c) * (1 - n) + d * n; street[0] = f(a.r, b.x, .1, .3); street[1] = f(a.g, b.y, .085, .22); street[2] = f(a.b, b.z, .065, .14); return street; };
   const m = new THREE.ShaderMaterial({
@@ -117,7 +117,7 @@ export function roomMaterial(U, { box, eye }) {
   const stage = new THREE.Scene(), pane = new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide });
   m.userData.capture = (renderer, objects, openings) => {
     const home = objects.map(o => [o, o.parent, o.position.clone()]), c = outdoors(); pane.color.setRGB(c[0], c[1], c[2]);
-    if (!stage.userData.panes) stage.userData.panes = openings.map(o => { const q = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), pane); q.position.set(o.x, o.y + o.h / 2, o.z); stage.add(q); return q; });
+    if (!stage.userData.panes) stage.userData.panes = openings.map(o => { const q = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), pane); q.position.set(o.x, o.y + o.h / 2, o.z); if (o.east) q.rotation.y = Math.PI / 2; stage.add(q); return q; });
     for (const o of objects) { o.position.set(0, 0, 0); stage.add(o); } const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
     m.uniforms.uCap.value = 1; m.uniforms.tRoom.value = blank.texture; cam.position.set(...eye); cam.update(renderer, stage); m.uniforms.uCap.value = 0; m.uniforms.tRoom.value = target.texture; renderer.shadowMap.autoUpdate = auto;
     for (const [o, p, q] of home) { p.add(o); o.position.copy(q); }

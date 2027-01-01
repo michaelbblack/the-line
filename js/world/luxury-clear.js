@@ -8,11 +8,33 @@
 import * as THREE from 'three';
 
 /**
- * zones: [{ mod, bays: [i, ...], x: [from, to], abs, y0, y1, z0, z1, deck, solid }] in bay-local metres. With abs, x is
+ * zones: [{ mod, bays: [i, ...], x: [from, to], abs, y0, y1, z0, z1, deck, solid, cut, vines }] in bay-local metres. With abs, x is
  * measured from the core on both sides. Triangles lying wholly at or below `deck` are kept (paving and what is
- * set into it); solid: false leaves the walker's obstacles alone.
+ * set into it); solid: false leaves the walker's obstacles alone. With cut, triangles that reach into the box are cut
+ * along its faces. With vines, hanging growth whose root lies in the box goes too.
  * Returns { update(), stats }; call update() every frame (a map lookup per bay when nothing is new).
  */
+/** Cut triangle a b c along the box: what lies outside goes to `more` (indices) and `extra` (new corners: [a, b, c, shares]). False if it misses the box. */
+function clip(a, b, c, arr, st, off, lo, hi, extra, more, base) {
+  const P = [a, b, c].map(i => [arr[i * st + off], arr[i * st + off + 1], arr[i * st + off + 2]]);
+  for (let d = 0; d < 3; d++) if (Math.max(P[0][d], P[1][d], P[2][d]) <= lo[d] || Math.min(P[0][d], P[1][d], P[2][d]) >= hi[d]) return false;
+  const at = w => d => P[0][d] * w[0] + P[1][d] * w[1] + P[2][d] * w[2], out = []; let poly = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let d = 0; d < 3 && poly.length; d++) for (const [v, s] of [[lo[d], 1], [hi[d], -1]]) {
+    const In = [], Out = []; poly.forEach((w, i) => { const q = poly[(i + 1) % poly.length], e = (at(w)(d) - v) * s, f = (at(q)(d) - v) * s; (e >= 0 ? In : Out).push(w); if (e === 0) Out.push(w); if (e * f < 0) { const u = e / (e - f), m = w.map((x, k) => x + (q[k] - x) * u); In.push(m); Out.push(m); } });
+    if (Out.length > 2) out.push(Out); poly = In; if (poly.length < 3) { poly = []; break; }
+  }
+  if (!poly.length) return false;
+  for (const q of out) { const k = base + extra.length; for (const w of q) extra.push([a, b, c, w]); for (let i = 1; i < q.length - 1; i++) more.push(k, k + i, k + i + 1); }
+  return true;
+}
+/** An attribute with the new corners added at its end. */
+function widen(at, extra) {
+  const n = at.itemSize, il = at.isInterleavedBufferAttribute, src = il ? at.data.array : at.array, st = il ? at.data.stride : n, off = il ? at.offset : 0, a = new src.constructor((at.count + extra.length) * n);
+  for (let i = 0; i < at.count; i++) for (let k = 0; k < n; k++) a[i * n + k] = src[i * st + off + k];
+  extra.forEach(([p, q, r, w], i) => { for (let k = 0; k < n; k++) a[(at.count + i) * n + k] = src[p * st + off + k] * w[0] + src[q * st + off + k] * w[1] + src[r * st + off + k] * w[2]; });
+  return new THREE.BufferAttribute(a, n, at.normalized);
+}
+
 export function createClearing(ctx, zones) {
   const thinned = new Map(), done = new WeakSet(), stats = { meshes: 0, triangles: 0, solids: 0 }, bays = [...new Set(zones.flatMap(z => z.bays))];
   zones.forEach((z, k) => { z.id = k; });
@@ -26,7 +48,7 @@ export function createClearing(ctx, zones) {
       const b = g.boundingBox, { y0, y1, z0, z1, deck, abs } = zone, [xa, xb] = zone.x;
       if (b.max.y > y0 && b.min.y < y1 && b.max.z > z0 && b.min.z < z1) {
         const n = idx.count, src = idx.array, p = pos.array, st = pos.isInterleavedBufferAttribute ? pos.data.stride : 3, off = pos.isInterleavedBufferAttribute ? pos.offset : 0, arr = pos.isInterleavedBufferAttribute ? pos.data.array : p;
-        const keep = new src.constructor(n); let k = 0;
+        const keep = new src.constructor(n); let k = 0; const extra = zone.cut ? [] : null, more = [], base = pos.count;
         for (let t = 0; t < n; t += 3) {
           let inside = true, low = true;
           for (let j = 0; j < 3; j++) {
@@ -35,14 +57,15 @@ export function createClearing(ctx, zones) {
             if (y > deck) low = false;
           }
           if (inside && !low) continue;
+          if (extra && !inside && clip(src[t], src[t + 1], src[t + 2], arr, st, off, [xa, y0, z0], [xb, y1, z1], extra, more, base)) continue;
           keep[k] = src[t]; keep[k + 1] = src[t + 1]; keep[k + 2] = src[t + 2]; k += 3;
         }
         if (k < n) {
           out = new THREE.BufferGeometry();
-          for (const name in g.attributes) out.setAttribute(name, g.attributes[name]);
-          out.setIndex(new THREE.BufferAttribute(keep.slice(0, k), 1));
+          for (const name in g.attributes) out.setAttribute(name, extra?.length ? widen(g.attributes[name], extra) : g.attributes[name]);
+          out.setIndex(new THREE.BufferAttribute(more.length ? Uint32Array.from([...keep.subarray(0, k), ...more]) : keep.slice(0, k), 1));
           out.boundingBox = g.boundingBox; out.boundingSphere = g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere);
-          out.userData = { ...g.userData, shared: true, cut: (n - k) / 3 };
+          out.userData = { ...g.userData, shared: true, cut: (n - k - more.length) / 3 };
           // the copy lives exactly as long as the geometry whose buffers it borrows
           const gone = () => { g.removeEventListener('dispose', gone); thinned.delete(key); out.dispose(); };
           g.addEventListener('dispose', gone);
@@ -60,7 +83,8 @@ export function createClearing(ctx, zones) {
     out = n ? new THREE.InstancedBufferAttribute(a, 16) : im; fewer.set(im, out); stats.plants = (stats.plants || 0) + n; return out;
   }
   // the fine plants near the visitor are laid out elsewhere (greenery-near.js), which asks here
-  ctx.noTrees = (i, t, tall) => tall && zones.some(z => z.mod === 'greenery' && z.bays.includes(i) && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1);
+  const before = ctx.noTrees;      // more than one place may ask for this
+  ctx.noTrees = (i, t, tall) => before?.(i, t, tall) || zones.some(z => z.vines && z.bays.includes(i) && t.p.startsWith('vine') && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1) || tall && zones.some(z => z.mod === 'greenery' && !z.vines && z.bays.includes(i) && t.x >= z.x[0] && t.x <= z.x[1] && t.y >= z.y0 && t.y <= z.y1 && t.z >= z.z0 && t.z <= z.z1);
 
   function clear(c) {
     for (const o of c.group.children) {

@@ -9,6 +9,7 @@ import { profile, smooth, Geo, F, materials, createRiders } from './lifts-kit.js
 import { buildCore, crossLevel, SHAFTS, CALL, CAR_Z, LANE_FLOOR, HALL } from './lifts-core.js';
 import { createCar, createFleet, leafParts } from './lifts-cabin.js';
 import { liftsAt } from './demand.js';
+import { HOME_STOPS, homeStops, levelAt } from './lifts-stops.js';
 
 const FIRST = GATE_BAYS, LAST = BAYS - 1;     // cores with lifts: the gateway bays have none
 const V = { y: [10, 1.2, .8], x: [8, .9, .7], z: [4, .8, .6] };         // speed, acceleration, jerk per direction
@@ -17,7 +18,7 @@ const LANDING_Z = 44.22, LOBBY_Z = 42.2, STATION_Z = 41;
 const level = k => k < 0 ? RAIL_Y : levelY(k);
 const has = i => i >= FIRST && i <= LAST && kindOf(i) !== 'gate';
 const crossAt = i => has(i) ? crossLevel(variantOf(i)) : 0;
-const nameOf = (k, i) => k < 0 ? 'Railway station' : k === 0 ? kindOf(i) === 'harbour' ? 'Marina jetty' : 'Canyon floor' : k === 5 ? 'Open roof' : `${k * 100} m`;
+const nameOf = (k, i) => k % 1 ? HOME_STOPS.find(s => s.i === i && s.level === k)?.name ?? `${Math.round(k * 100)} m` : k < 0 ? 'Railway station' : k === 0 ? kindOf(i) === 'harbour' ? 'Marina jetty' : 'Canyon floor' : k === 5 ? 'Open roof' : `${k * 100} m`;
 const yawOf = side => side > 0 ? 0 : Math.PI;
 const LINES = [0, 2, 3];                                                // shafts people queue at; the one a called cabin comes to stays clear
 // where the others stand in the visitor's cabin (x across, z towards the back): in the four corners, about a metre from
@@ -102,13 +103,13 @@ export async function create(ctx) {
   }
 
   /* ---------- the player's side ---------- */
-  const at = p => { const i = bayAt(p.X), side = p.z < 0 ? -1 : 1, k = p.y < -40 ? -1 : Math.round(p.y / 100), dx = p.X - i * BAY;
+  const at = p => { const i = bayAt(p.X), side = p.z < 0 ? -1 : 1, k = levelAt(i, side, p.y), dx = p.X - i * BAY;
     return has(i) && Math.abs(dx) < 11 && Math.abs(p.z) > 36 && Math.abs(p.z) < 47.5 && k >= -1 && k <= 5 && Math.abs(p.y - level(k)) < 1.5 && (k >= 0 || isStation(i)) ? { i, side, level: k } : null; };
   const same = (a, b) => a && b && a.i === b.i && a.side === b.side && a.level === b.level;
   function placeAt(s, dy = 0) { Object.assign(cab, { i: s.i, side: s.side, level: s.level, X: s.i * BAY + SHAFTS[CALL], y: level(s.level) + dy, z: s.side * CAR_Z, yaw: yawOf(s.side), open: 0, v: 0, trip: null, turn: 0 }); }
   /** Bring a cabin to a lobby: { X | i, side, level | y } (defaults: where the player stands). Resolves when the doors are open. */
   function call(o = {}) {
-    const p = ctx.player, i = o.i ?? bayAt(o.X ?? p.X), side = o.side ?? (p.z < 0 ? -1 : 1), y = o.y ?? p.y, k = o.level ?? (y < -40 ? -1 : Math.max(0, Math.min(5, Math.round(y / 100))));
+    const p = ctx.player, i = o.i ?? bayAt(o.X ?? p.X), side = o.side ?? (p.z < 0 ? -1 : 1), y = o.y ?? p.y, k = o.level ?? Math.max(-1, Math.min(5, levelAt(i, side, y)));
     const s = { i, side, level: k }; if (!has(i) || (k < 0 && !isStation(i)) || cab.aboard) return Promise.resolve(false);
     if (cab.state === 'open' && same(cab, s)) return Promise.resolve(true);
     if (!(same(cab, s) && cab.state === 'arriving')) {
@@ -120,8 +121,9 @@ export async function create(ctx) {
   function options() {
     const o = [], i = cab.i, k = cab.level, here = v => ({ i, side: cab.side, level: k, ...v });
     for (let l = 5; l >= 0; l--) o.push({ label: nameOf(l, i), sub: l === k ? 'You are here' : `${Math.abs(level(l) - level(k))} m ${l > k ? 'up' : 'down'}`, value: here({ level: l }), disabled: l === k });
+    for (const s of homeStops(i, cab.side)) o.splice(5 - Math.floor(s.level), 0, { label: s.name, sub: s.level === k ? 'You are here' : `${Math.round(Math.abs(s.level - k) * 100)} m ${s.level > k ? 'up' : 'down'}`, value: here({ level: s.level }), disabled: s.level === k });
     if (isStation(i)) o.push({ label: nameOf(-1, i), sub: k < 0 ? 'You are here' : `${Math.abs(level(k) - RAIL_Y)} m down`, value: here({ level: -1 }), disabled: k < 0 });
-    const kk = Math.max(0, k);
+    const kk = Math.max(0, Math.round(k));
     if (crossingFrom(i)) o.push({ label: `Across to the ${cab.side > 0 ? 'north' : 'south'} side`, sub: 'Hanging under a beam, 52 m over the canyon', value: here({ side: -cab.side, level: kk }) });
     for (const d of [1, 2, 3, 6]) for (const s of [1, -1]) if (has(i + s * d)) o.push({ label: `${d} core${d > 1 ? 's' : ''} ${s > 0 ? 'inland' : 'towards the sea'}`, sub: `Sideways ${d * BAY} m to core ${i + s * d}`, value: here({ i: i + s * d, level: kk }) });
     return o;
@@ -260,12 +262,12 @@ export async function create(ctx) {
         if (!cab.busy && !inCar && (!same(here, cab) || cab.t > 45)) { cab.state = 'gone'; cab.t = 0; }
       } else if (cab.state === 'gone') { cab.open = Math.min(cab.open, 1 - smooth(0, DOOR, cab.t)); if (cab.t > DOOR + 1) cab.state = 'parked'; }
       if (cab.state === 'parked') {      // wait above the nearest lobby
-        const i = Math.max(FIRST, bayAt(p.X)), k = p.y < -40 ? -1 : Math.max(0, Math.min(5, Math.round(p.y / 100))), s = { i, side: p.z < 0 ? -1 : 1, level: k };
+        const i = Math.max(FIRST, bayAt(p.X)), side = p.z < 0 ? -1 : 1, k = Math.max(-1, Math.min(5, levelAt(i, side, p.y))), s = { i, side, level: k };
         if (has(i) && !same(cab, s) && cab.t > 1) { placeAt(s, k === 5 ? -36 : k < 0 ? 30 : 36); cab.t = 0; }
       }
     }
     const g = car.group; g.visible = cab.X !== 0 && (cab.y > -20 || p.y < 10); g.position.set(ctx.rx(cab.X), cab.y, cab.z); g.rotation.y = cab.yaw; car.doors(cab.open);
-    if (!cab.aboard) car.show({ big: cab.level < 0 ? '-48' : String(cab.level * 100), unit: 'm', line1: nameOf(cab.level, cab.i), line2: 'Core ' + cab.i, y: level(cab.level), f: 0 });
+    if (!cab.aboard) car.show({ big: cab.level < 0 ? '-48' : String(Math.round(cab.level * 100)), unit: 'm', line1: nameOf(cab.level, cab.i), line2: 'Core ' + cab.i, y: level(cab.level), f: 0 });
     const on = p.y > -20 && Math.abs(p.z) < 400; fleet.begin(); riders.begin(on); if (on) ambient(p); fleet.end(); riders.end(); hall.update(p, cab);
   }
   function interactables(p) {
@@ -273,7 +275,7 @@ export async function create(ctx) {
     const X = s.i * BAY, y = level(s.level), z = s.side * 42.5;
     if (same(cab, s) && cab.state === 'open') return [{ X: cab.X, y, z: s.side * 44, r: 6, label: 'Choose a destination', act: ask }];
     if (same(cab, s) && cab.state === 'arriving') return [];
-    demand(); const n = queueAt(s.i, s.side, s.level), now = s.level <= 0 ? groundNow : deckNow;
+    demand(); const n = s.level % 1 > 0 ? 0 : queueAt(s.i, s.side, s.level), now = s.level <= 0 ? groundNow : deckNow;
     return [{ X: X + Math.max(-7, Math.min(7, p.X - X)), y, z, r: 5, label: n || now.wait > 20 ? `Call lift: ${n} waiting here, about ${mmss(now.wait)} each for a cabin with room (yours comes at once)` : 'Call lift', act: () => { call(s); cab.greet = true; cab.turned = false; } }];
   }
   return {

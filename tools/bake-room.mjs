@@ -1,6 +1,6 @@
 // Works out the light of an indoor room and writes it to assets/rooms/. Run it after any change to the room:
-//   node tools/bake-room.mjs            (travere; about a minute or two on four cores)
-//   node tools/bake-room.mjs --check    (does the stored light still fit the geometry?)
+//   node tools/bake-room.mjs [travere|home]            (about a minute or two on four cores)
+//   node tools/bake-room.mjs [travere|home] --check    (does the stored light still fit the geometry?)
 //
 // For every vertex: direct light of the street openings and of each lamp, with shadows, then two rounds of light
 // gathered from the surfaces around it. File: "ROOM", vertex count, index count (uint32), then per vertex three bytes
@@ -10,7 +10,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 
-const OUT = new URL('../assets/rooms/travere.bin', import.meta.url), GATHER = 320, ROUNDS = 2;
+const ROOM = (isMainThread ? process.argv[2] : '') === 'home' ? 'home' : 'travere', OUT = new URL(`../assets/rooms/${ROOM}.bin`, import.meta.url), GATHER = 320, ROUNDS = 2;
 
 /* ---------- rays against a tree of boxes ---------- */
 function makeTree(P, I) {
@@ -43,7 +43,7 @@ function cast({ box, info, T }, ox, oy, oz, dx, dy, dz, tMax, any) {
 }
 
 if (isMainThread) {
-  const { buildRoom, OPENINGS } = await import('../js/world/travere-room.js'), { BAKE_RANGE } = await import('../js/world/interior-kit.js');
+  const { buildRoom, OPENINGS } = await import(`../js/world/${ROOM}-room.js`), { BAKE_RANGE } = await import('../js/world/interior-kit.js');
   const { S, lights } = buildRoom(), nV = S.p.length / 3, nI = S.i.length; console.log(`${nV} vertices, ${nI / 3} triangles, ${lights.length} lamps`);
   if (process.argv.includes('--check')) { const h = new DataView(readFileSync(OUT).buffer.slice(0)), b = readFileSync(OUT); void h; const ok = b.readUInt32LE(4) === nV && b.readUInt32LE(8) === nI; console.log(ok ? 'the stored light fits' : 'STALE: run node tools/bake-room.mjs'); process.exit(ok ? 0 : 1); }
   const t0 = Date.now(), sh = (A, v) => { const a = new A(new SharedArrayBuffer(v.length * A.BYTES_PER_ELEMENT)); a.set(v); return a; }, P = sh(Float32Array, S.p), N = sh(Float32Array, S.n), I = sh(Uint32Array, S.i), C = sh(Float32Array, S.c), M = sh(Float32Array, S.s);
@@ -65,7 +65,7 @@ if (isMainThread) {
 } else {
   const { P, N, I, C, M, O, tree, direct, now, next, shut, head, lights, openings, GATHER } = workerData, nV = N.length / 3, STEP = 512;
   const dirs = []; for (let i = 0; i < GATHER; i++) { const u = (i + .5) / GATHER, a = i * 2.399963229728653, r = Math.sqrt(u); dirs.push([r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - u)]); }      // the same rays at every vertex: no speckle between neighbours
-  const panes = []; for (const o of openings) { const nx = Math.max(2, Math.round(o.w / (o.w > 6 ? 1.6 : 1.2))), ny = Math.max(3, Math.round(o.h / 1.1)); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) panes.push([o.x + o.w * ((i + .5) / nx - .5), o.y + o.h * (j + .5) / ny, o.z, o.w * o.h / nx / ny]); }
+  const panes = []; for (const o of openings) { const nx = Math.max(2, Math.round(o.w / (o.w > 6 ? 1.6 : 1.2))), ny = Math.max(3, Math.round(o.h / 1.1)); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const u = o.w * ((i + .5) / nx - .5); panes.push([o.x + (o.east ? 0 : u), o.y + o.h * (j + .5) / ny, o.z + (o.east ? u : 0), o.w * o.h / nx / ny, o.east, o.k ?? 1]); } }
   const lamps = lights.flatMap(l => { const m = l.r > .07 ? 3 : 1; return Array.from({ length: m }, (_, i) => ({ ...l, e: l.e / m, p: m > 1 ? [l.p[0] + l.r * Math.cos(i * 2.1), l.p[1], l.p[2] + l.r * Math.sin(i * 2.1)] : l.p })); });
   parentPort.on('message', job => {
     for (;;) {
@@ -73,7 +73,7 @@ if (isMainThread) {
       for (let v = s; v < Math.min(nV, s + STEP); v++) {
         const ox = O[v * 3], oy = O[v * 3 + 1], oz = O[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2], o = v * 6;
         if (job === 'direct') {
-          let d = 0; for (const [x, y, z, A] of panes) { let dx = x - ox, dy = y - oy, dz = z - oz; const r2 = dx * dx + dy * dy + dz * dz, r = Math.sqrt(r2), c = (nx * dx + ny * dy + nz * dz) / r, e = dz / r; if (c <= 0 || e <= 0) continue; const q = A * c * e / (Math.PI * r2 + A); if (q > 1e-4 && !cast(tree, ox, oy, oz, dx / r, dy / r, dz / r, r - .02, true)) d += q; }
+          let d = 0; for (const [x, y, z, A, east, k] of panes) { let dx = x - ox, dy = y - oy, dz = z - oz; const r2 = dx * dx + dy * dy + dz * dz, r = Math.sqrt(r2), c = (nx * dx + ny * dy + nz * dz) / r, e = (east ? dx : dz) / r; if (c <= 0 || e <= 0) continue; const q = A * c * e / (Math.PI * r2 + A); if (q > 1e-4 && !cast(tree, ox, oy, oz, dx / r, dy / r, dz / r, r - .02, true)) d += q * k; }
           let L = [0, 0, 0]; for (const l of lamps) { const dx = l.p[0] - ox, dy = l.p[1] - oy, dz = l.p[2] - oz, r2 = Math.max(.01, dx * dx + dy * dy + dz * dz), r = Math.sqrt(r2), c = (nx * dx + ny * dy + nz * dz) / r; if (c <= 0) continue; let e = l.e * c / r2; if (l.n) { const g = -(l.n[0] * dx + l.n[1] * dy + l.n[2] * dz) / r; if (g <= 0) continue; e *= Math.pow(g, l.k); } if (e > 2e-4 && !cast(tree, ox, oy, oz, dx / r, dy / r, dz / r, r - .05, true)) for (let k = 0; k < 3; k++) L[k] += e * l.c[k]; }
           for (let k = 0; k < 3; k++) { direct[o + k] = d; direct[o + 3 + k] = Math.min(6, L[k]); }
         } else {

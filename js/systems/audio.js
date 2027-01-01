@@ -68,7 +68,7 @@ export function create(ctx) {
     state.people = canyon ? (p.y % 100 < 20 ? 1 : .35) : roof ? .3 : state.tunnel && !train ? .5 : 0;
     state.liftSpeed = inLift ? vspeed : 0;
     state.train = train ? speed : null;
-    const shop = ctx.systems.travere; state.indoor = shop?.hush || 0; state.company = state.indoor ? Math.min(1, (shop.folk?.people.length || 0) / 16) : 0;
+    const shop = ctx.systems.travere; state.indoor = shop?.hush || ctx.systems.home?.hush || 0; state.company = shop?.hush ? Math.min(1, (shop.folk?.people.length || 0) / 16) : 0;
     state.cabin = train || p.mode === 'ride';
     shuttle(p);
     engine.update(state);
