@@ -68,7 +68,7 @@ export function createClearing(ctx, zones) {
           out.userData = { ...g.userData, shared: true, cut: (n - k - more.length) / 3 };
           // the copy lives exactly as long as the geometry whose buffers it borrows
           const gone = () => { g.removeEventListener('dispose', gone); thinned.delete(key); out.dispose(); };
-          g.addEventListener('dispose', gone);
+          g.addEventListener('dispose', gone); out.userData.release = () => { g.removeEventListener('dispose', gone); for (const name in out.attributes) out.deleteAttribute(name); out.dispose(); };
         }
       }
     }
@@ -98,7 +98,7 @@ export function createClearing(ctx, zones) {
       let k = 0;
       for (const s of c.solid) {
         let cut = false;
-        for (const q of zones) if (q.solid !== false && q.bays.includes(c.i) && (q.abs ? Math.min(Math.abs(s.x0), Math.abs(s.x1)) >= q.x[0] && s.x0 * s.x1 > 0 : s.x0 >= q.x[0] && s.x1 <= q.x[1]) && s.y0 >= q.y0 - .05 && s.y1 <= q.y1 && s.z0 >= q.z0 && s.z1 <= q.z1) cut = true;
+        for (const q of zones) if (!s.keep && q.solid !== false && q.bays.includes(c.i) && (q.abs ? Math.min(Math.abs(s.x0), Math.abs(s.x1)) >= q.x[0] && s.x0 * s.x1 > 0 : s.x0 >= q.x[0] && s.x1 <= q.x[1]) && s.y0 >= q.y0 - .05 && s.y1 <= q.y1 && s.z0 >= q.z0 && s.z1 <= q.z1) cut = true;
         if (cut) stats.solids++; else c.solid[k++] = s;
       }
       c.solid.length = k;
@@ -109,5 +109,7 @@ export function createClearing(ctx, zones) {
     const live = ctx.chunks?.live; if (!live) return;
     for (let j = 0; j < bays.length; j++) { const c = live.get(bays[j]); if (c && c.lod < 2 && !done.has(c)) { done.add(c); clear(c); } }
   }
-  return { update, stats };
+  /** Lets go of the copies, leaving the buffers they share with the originals alone. Only once no bay shows them. */
+  function drop() { for (const [, out] of thinned) if (out.userData.release) out.userData.release(); thinned.clear(); }
+  return { update, stats, drop };
 }

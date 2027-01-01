@@ -12,6 +12,7 @@ export const MODULES = {
   maxland: () => import('./world/maxland.js'),
   travere: () => import('./world/interior-travere.js'),
   home: () => import('./world/interior-home.js'),
+  works: () => import('./world/works.js'),
   stadium: () => import('./world/stadium.js'),
   exterior: () => import('./world/exterior.js'),
   school: () => import('./world/school.js'),
