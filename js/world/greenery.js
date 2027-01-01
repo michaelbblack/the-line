@@ -280,8 +280,9 @@ export async function create(ctx) {
     // bridge gardens and their trailing sides
     for (const bed of pub.bridgeBeds ? pub.bridgeBeds(v) : []) {
       const k = bed.level; carpet(bed, k, { bush: .5, tall: 1, bare: .14 });
+      const fall = bed.bridge !== 'plaza' && (v + k) % 4 === 1;      // some garden bridges are groves in autumn colour
       for (let i = 0; i < bed.trees * 1.3; i++) {
-        const x = r.range(bed.x0 + 1, Math.max(bed.x0 + 1.1, bed.x1 - 1)), z = r.range(bed.z0 + 1, bed.z1 - 1), u = r(), s = bed.bridge === 'plaza' && u < .4 ? 'ficus' : u < .1 ? 'maple' : u < .62 ? 'olive' : 'small';
+        const x = r.range(bed.x0 + 1, Math.max(bed.x0 + 1.1, bed.x1 - 1)), z = r.range(bed.z0 + 1, bed.z1 - 1), u = r(), s = bed.bridge === 'plaza' && u < .4 ? 'ficus' : u < (fall ? .7 : .1) ? 'maple' : u < .62 ? 'olive' : 'small';
         if (Math.abs(x) < 11 + SPECIES[s].rx) continue; add(s, x, bed.y - .15, z, r.range(.72, 1), k, { w: .5 * r() });
       }
       if (bed.edge) { const x = bed.edge > 0 ? bed.x1 - .35 : bed.x0 + .35; for (let z = bed.z0 + 1; z < bed.z1 - .6; z += 1.25) add(bushType(z * 1.3, k * 100, bed.edge), x, bed.y - .1, z, r.range(.8, 1.15), k, { sy: r.range(.9, 1.5), w: .4 * r() }); }
