@@ -9,6 +9,7 @@ import { createMap, miniSection, levelName } from './map.js';
 import { timePanel, climatePanel, placesPanel, settingsPanel } from './panels.js';
 import { factsSheet } from './facts.js';
 import { PLACES, START } from '../places.js';
+import { period } from '../systems/demand.js';
 import { BAY, HARBOUR_BAYS, X_WEST, X_EAST, LENGTH, HALF, EDGE, BEARING, RAIL_Y, STATION_BAYS, bayAt, moduleAt } from '../config.js';
 
 const D2R = Math.PI / 180;
@@ -19,8 +20,8 @@ export function createUI(ctx) {
   let entered = false, isReady = false, sheet = null, relock = false, dialog = null, menu = false, leaving = null, placeWeather = false;
 
   // ================================================================ heads-up display
-  const mini = miniSection(128), high = h('b'), lev = h('span'), far = h('span');
-  const loc = h('div', { id: 'loc' }, h('button', { type: 'button', class: 'minib', 'aria-label': 'Open the section map', onclick: () => command('KeyM') }, mini.el), h('p', {}, high, lev, far));
+  const mini = miniSection(128), high = h('b'), lev = h('span'), far = h('span'), when = h('span', { class: 'when' });
+  const loc = h('div', { id: 'loc' }, h('button', { type: 'button', class: 'minib', 'aria-label': 'Open the section map', onclick: () => command('KeyM') }, mini.el), h('p', {}, high, lev, far, when));
   const PX = 3.2, card = h('div', { class: 'card' }); {
     const names = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
     for (let a = -180; a <= 540; a += 15) { const b = (a + 360) % 360, n = names[b]; card.append(h('i', { class: n ? n.length === 1 ? 'c4' : 'c8' : null, style: `left:${a * PX}px` }, n || '')); }
@@ -59,7 +60,8 @@ export function createUI(ctx) {
       case 'KeyG': toggleSheet('places'); return true;
       case 'KeyI': toggleSheet('facts'); return true;
       case 'KeyO': toggleSheet('settings'); return true;
-      case 'KeyT': toggleDock('time'); return true;
+      case 'KeyT': toggleDock('time'); if (e?.pad && panels.time.box.isConnected) panels.time.first.focus({ preventScroll: true }); return true;      // a controller then steers the panel: stick or d-pad moves, A presses, B closes
+      case 'KeyR': panels.time.setReal(!panels.time.real); toast(panels.time.real ? `Real time: ${clock(panels.time.now())}, and running` : `Real time off: the clock stays at ${clock(ctx.env.hour)}`); return true;
       case 'KeyK': toggleDock('climate'); return true;
       case 'KeyH': body.classList.toggle('bare'); if (body.classList.contains('bare')) toast('Press H to bring the interface back'); return true;
       case 'KeyP': closeSheet(); photo(true); return true;
@@ -119,7 +121,7 @@ export function createUI(ctx) {
   function arrive(l) {
     p.mode = 'walk'; p.teleport(l.X, l.y, l.z, l.yaw, l.pitch); if (l.mode === 'drone') { p.mode = 'drone'; } ctx.emit('mode', p.mode);
     zoom = l.fov ? Math.min(1, l.fov / settings.fov) : 1; framed = !!l.fov;
-    if (l.hour != null) { panels.time.stop(); ctx.env.day = l.day; ctx.setHour(l.hour); panels.time.sync(); }
+    if (l.hour != null) { panels.time.manual(); ctx.env.day = l.day; ctx.setHour(l.hour); panels.time.sync(); }
     if (l.weather) { ctx.climate?.set?.(l.weather, true); placeWeather = true; } else if (placeWeather) { ctx.climate?.set?.('breezy', true); placeWeather = false; }
   }
   /** Stand the walker on something; fly if this build has no floor here. */
@@ -227,6 +229,7 @@ export function createUI(ctx) {
     } else if (along) put(lev, y > 500 ? 'Above the roof' : `${whole(Math.abs(z) - HALF)} m ${side} of the wall`);
     else put(lev, X < 0 ? `${((X_WEST - X) / 1000).toFixed(1)} km out from the gateway` : 'Past the eastern end');
     put(far, along ? `${((X - X_WEST) / 1000).toFixed(X < 1e5 ? 2 : 1)} km from the coast, module ${moduleAt(X)}` : 'Outside The Line');
+    { const hr = panels.time.now(); put(when, `${clock(hr)} ${period(hr)}${panels.time.real ? ', real time' : ''}`); }
     mini.put(y, z); hereEl.style.left = `${clamp((X - X_WEST) / LENGTH, 0, 1) * 100}%`;
   }
   function update(dt) {

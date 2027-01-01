@@ -8,6 +8,7 @@ import { M } from '../materials.js';
 import { profile, smooth, Geo, F, materials, createRiders } from './lifts-kit.js';
 import { buildCore, crossLevel, SHAFTS, CALL, CAR_Z, LANE_FLOOR, HALL } from './lifts-core.js';
 import { createCar, createFleet, leafParts } from './lifts-cabin.js';
+import { liftsAt } from './demand.js';
 
 const FIRST = GATE_BAYS, LAST = BAYS - 1;     // cores with lifts: the gateway bays have none
 const V = { y: [10, 1.2, .8], x: [8, .9, .7], z: [4, .8, .6] };         // speed, acceleration, jerk per direction
@@ -18,12 +19,42 @@ const has = i => i >= FIRST && i <= LAST && kindOf(i) !== 'gate';
 const crossAt = i => has(i) ? crossLevel(variantOf(i)) : 0;
 const nameOf = (k, i) => k < 0 ? 'Railway station' : k === 0 ? kindOf(i) === 'harbour' ? 'Marina jetty' : 'Canyon floor' : k === 5 ? 'Open roof' : `${k * 100} m`;
 const yawOf = side => side > 0 ? 0 : Math.PI;
+const LINES = [0, 2, 3];                                                // shafts people queue at; the one a called cabin comes to stays clear
+// where the others stand in the visitor's cabin (x across, z towards the back): a pocket is left inside the doors
+const IN_CAB = [[-.9, .5], [.9, .5], [-.3, .52], [.32, .48], [-.93, -.1], [.93, -.12], [-.88, -.7], [.88, -.68]];
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 export async function create(ctx) {
-  const car = createCar(ctx.scene), fleet = createFleet(ctx.scene, ctx.camera, 420, 500), hall = stationLobbies(ctx), riders = createRiders(ctx, 900);
+  const car = createCar(ctx.scene), fleet = createFleet(ctx.scene, ctx.camera, 420, 500), hall = stationLobbies(ctx), riders = createRiders(ctx, 1600);
   // the cabin that answers the player
   const cab = { i: 0, side: 1, level: 0, X: 0, y: 0, z: 0, yaw: 0, state: 'parked', open: 0, t: 0, v: 0, trip: null, aboard: false, asked: false };
   let time = 1000, readout = 0;
+
+  /* ---------- demand for the hour (demand.js): queues in the lobbies, people in the cabins, cabins on the move ---------- */
+  const deckNow = {}, groundNow = {}, few = ctx.q.name === 'low' ? .6 : 1, QMAX = 15, queues = new Int8Array(5 * 2 * 6), line = new Float32Array(6 * QMAX * 4), lineId = new Uint32Array(6 * QMAX);
+  let demandHour = -1, queueBay = -9, lineKey = '', lineN = 0;
+  /** People waiting at every lobby of the five nearest cores: the hour's average, with a steady difference from lobby to lobby. */
+  function demand() {
+    const h = ctx.env.hour, c = bayAt(ctx.player.X); if (Math.abs(h - demandHour) < 2e-4 && c === queueBay) return; demandHour = h; queueBay = c; lineKey = '';
+    liftsAt(h, false, deckNow); liftsAt(h, true, groundNow);
+    for (let d = 0; d < 5; d++) for (let e = 0; e < 2; e++) for (let k = 0; k < 6; k++) { const i = c + d - 2, q = (k === 0 ? groundNow.queue : k === 5 ? deckNow.queue * .3 : deckNow.queue) * few;
+      queues[(d * 2 + e) * 6 + k] = has(i) ? Math.min(QMAX, Math.floor(q * (.65 + .7 * (hash(i, e, k, 11) % 1000) / 1000) + (hash(i, e, k, 12) % 1000) / 1000)) : 0; }
+  }
+  const queueAt = (i, side, k) => { const d = i - queueBay + 2; return d < 0 || d > 4 || k < 0 || k > 5 ? 0 : queues[(d * 2 + (side > 0 ? 1 : 0)) * 6 + k]; };
+  /** Walkers keep out of the lines at the lift doors. */
+  const inQueue = (i, x, z, k) => { if (x > 7.4 || x < -7.4) return false; const az = Math.abs(z); if (az < 39 || az > 44) return false; const n = queueAt(i, z, k); return n > 0 && az > 43.1 - Math.ceil(n / 3) * .72; };
+  /** Orderly lines at three of the four doors, and the people who share the visitor's cabin, drawn by the crowd's own figures. */
+  function guests(stand) {
+    const p = ctx.player, c = bayAt(p.X), k = Math.max(0, Math.min(5, Math.round(p.y / 100))); demand();
+    const key = c * 8 + k; if (key !== lineKey) { lineKey = key; lineN = 0;
+      for (let i = c - 1; i <= c + 1; i++) for (const side of [-1, 1]) { const n = queueAt(i, side, k); for (let j = 0; j < n; j++) { const id = hash(i * 2 + (side > 0 ? 1 : 0), k, j, 21), o = lineN * 4, row = (j / 3) | 0;
+        line[o] = i * BAY + SHAFTS[LINES[j % 3]] + (id % 9 - 4) * .04; line[o + 1] = side * (43.05 - row * .72 - (id >>> 4) % 7 * .03); line[o + 2] = (side > 0 ? 0 : Math.PI) + ((id >>> 8) % 11 - 5) * .07; lineId[lineN++] = id >>> 3; } } }
+    // at most twelve as figures (about 1,200 triangles each), nearest lobby first; the rest as the crowd's flat far figures
+    let solid = 0; if (Math.abs(p.y - k * 100) < 60) for (let pass = 0; pass < 2; pass++) for (let j = 0; j < lineN; j++) { const near = Math.abs(line[j * 4] - p.X) < 26 && line[j * 4 + 1] * p.z > 0; if (near === !pass) stand(line[j * 4], k * 100, line[j * 4 + 1], line[j * 4 + 2], lineId[j], near && solid++ < 12 ? 2 : 3); }
+    if (!car.group.visible) return; const n = Math.min(IN_CAB.length, Math.round((deckNow.load - 1.4) * few)), cs = Math.cos(cab.yaw), sn = Math.sin(cab.yaw);
+    for (let j = 0; j < n; j++) { const lx = IN_CAB[j][0], lz = IN_CAB[j][1], X = cab.X + cs * lx + sn * lz, z = cab.z - sn * lx + cs * lz; if (cab.aboard && Math.hypot(X - p.X, z - p.z) < .55) continue; stand(X, cab.y, z, cab.yaw + Math.PI + (j * 2.4 % 1.3 - .65), 977 + j * 131 + cab.i * 7, j < 4 ? 1 : 2); }
+  }
+  ctx.on('ready', () => { const crowd = ctx.systems.people; if (crowd?.guests) { crowd.guests.push(guests); crowd.keepOut.push(inQueue); } });
 
   /* ---------- routes ---------- */
   function plan(to) {
@@ -155,38 +186,43 @@ export async function create(ctx) {
     return true;
   });
 
-  /** Up to three people in an ambient cabin. */
-  function crowd(x, y, z, yaw, id) {
-    const k = [0, 1, 1, 2, 2, 3][id % 6]; for (let q = 0; q < k; q++) { const h = hash(id, q), a = [-.62, .1, .7][q] + (h % 20 - 10) * .012, b = (h >> 6) % 100 / 100 - .5, c = Math.cos(yaw), s = Math.sin(yaw); riders.add(x + c * a + s * b, y, z - s * a + c * b, -Math.PI / 2 - yaw + ((h >> 13) % 9 - 4) * .3, h >>> 5); }
+  /** The people in an ambient cabin: as many as the hour puts in one, at most nine shown, fewer in cabins far off. */
+  function crowd(x, y, z, yaw, id, far) {
+    const k = Math.min(far ? 4 : 9, Math.round(deckNow.load * few * (.55 + (id % 10) * .09))), c = Math.cos(yaw), s = Math.sin(yaw);
+    for (let q = 0; q < k; q++) { const h = (Math.imul(id, 0x9e3779b1) + q * 40503) >>> 0, a = (q % 3 - 1) * .8 + (h % 20 - 10) * .012, b = .45 - ((q / 3) | 0) * .57 + ((h >>> 6) % 20 - 10) * .012; riders.add(x + c * a + s * b, y, z - s * a + c * b, -Math.PI / 2 - yaw + ((h >>> 13) % 9 - 4) * .3, h >>> 5); }
   }
+  // cabins nobody needs stand open at their home lobby; a cabin joins or leaves the traffic only while it stands there
+  const latch = new Uint8Array(4096); ctx.on('teleport', () => latch.fill(0));
 
   /* ---------- ambient traffic: positions are pure functions of time ---------- */
   const legs = { 1: profile(100, ...V.y), 2: profile(200, ...V.y) }, cross = profile(2 * 35, ...V.z), SLOT = 40, STEP = 230, count = Math.max(.4, ctx.q.density ?? 1);
   const stopAt = (n, a, b, wide) => n & 1 ? wide ? 2 : 1 : wide ? 0 : hash(n, a, b) % 2 * 2;
   const open = new Float32Array(3 * 2 * 6 * 4);
   function ambient(p) {
-    const c = bayAt(p.X), R = count > .8 ? 5 : 3; open.fill(0);
+    const c = bayAt(p.X), R = count > .8 ? 5 : 3; open.fill(0); demand();
     for (let i = Math.max(FIRST, c - R); i <= Math.min(LAST, c + R); i++) { const x = ctx.rx(i * BAY), nearCore = Math.abs(i - c) < 2;
       for (const side of [-1, 1]) {
         for (let h = 0; h < 4; h++) { if (h === CALL) continue;
           for (let half = 0; half < 2; half++) {
             const id = i * 16 + h * 4 + half * 2 + (side > 0 ? 1 : 0), T = time + hash(id, 5) % 4000 / 100, n = Math.floor(T / SLOT), t = T - n * SLOT, wide = h === 3;
+            const key = id & 4095; if (!latch[key] || (n & 1 && t < 1.5)) latch[key] = hash(id, 3) % 1000 < deckNow.moving * 1000 ? 1 : 2;
+            if (latch[key] === 2) { const home = wide ? 2 : 1, y = half * 300 + home * 100; fleet.car(x + SHAFTS[h], y, side * CAR_Z, yawOf(side)) && fleet.leaf(x + SHAFTS[h], y, side * (CAR_Z - 1.13), yawOf(side), 1); if (nearCore) open[((i - c + 1) * 2 + (side > 0 ? 1 : 0)) * 24 + (half * 3 + home) * 4 + h] = 1; continue; }
             const a = stopAt(n, id, 1, wide), b = stopAt(n + 1, id, 1, wide), L = legs[Math.abs(a - b)], y = half * 300 + a * 100 + Math.sign(b - a) * L.at(t - 9);
             const o = t < 9 ? 1 - smooth(6.4, 8, t) : smooth(9 + L.T, 10.6 + L.T, t);
-            fleet.car(x + SHAFTS[h], y, side * CAR_Z, yawOf(side)) && fleet.leaf(x + SHAFTS[h], y, side * (CAR_Z - 1.13), yawOf(side), o); crowd(x + SHAFTS[h], y, side * CAR_Z, yawOf(side), hash(id, t < 9 ? n - 1 : n));
+            fleet.car(x + SHAFTS[h], y, side * CAR_Z, yawOf(side)) && fleet.leaf(x + SHAFTS[h], y, side * (CAR_Z - 1.13), yawOf(side), o); crowd(x + SHAFTS[h], y, side * CAR_Z, yawOf(side), hash(id, t < 9 ? n - 1 : n), !nearCore);
             if (nearCore) open[((i - c + 1) * 2 + (side > 0 ? 1 : 0)) * 24 + (half * 3 + (t < 9 ? a : b)) * 4 + h] = o;
           } }
       }
       // cabins that cross the canyon
       const L = crossAt(i); if (L) { const T = time + hash(i, 9) % 5000 / 100, P = 2 * (cross.T + 14), t = T % P, back = t > P / 2, s = cross.at((t % (P / 2)) - 14), z = back ? 35 - s : s - 35, y = levelY(L) + LANE_FLOOR;
         const X = i * BAY + SHAFTS[CALL], x = ctx.rx(X), w = back ? Math.PI * smooth(11, -11, z) : Math.PI * (1 + smooth(-11, 11, z));
-        if (!clash(X, y, z)) { fleet.car(x, y, z, w) && fleet.leaf(x - Math.sin(w) * 1.13, y, z - Math.cos(w) * 1.13, w); crowd(x, y, z, w, hash(i, Math.floor(T / P * 2))); } }
+        if (!clash(X, y, z)) { fleet.car(x, y, z, w) && fleet.leaf(x - Math.sin(w) * 1.13, y, z - Math.cos(w) * 1.13, w); crowd(x, y, z, w, hash(i, Math.floor(T / P * 2)), Math.abs(i - c) > 1); } }
     }
     // cabins gliding along the lanes
     const lo = FIRST * BAY - 60, hi = LAST * BAY + 60, reach = count > .8 ? 1300 : 800;
     for (const side of [-1, 1]) for (let k = 1; k <= 5; k++) {
       const dir = k % 2 ? -side : side, off = dir * 6.5 * time + k * 57 + (side > 0 ? 101 : 0), y = levelY(k) + LANE_FLOOR;
-      for (let n = Math.ceil((p.X - reach - off) / STEP); n <= (p.X + reach - off) / STEP; n++) { const X = n * STEP + off + hash(n, k, side) % 90; if (X < lo || X > hi || clash(X, y, side * LANE_Z)) continue; fleet.car(ctx.rx(X), y, side * LANE_Z, yawOf(side)) && fleet.leaf(ctx.rx(X), y, side * (LANE_Z - 1.13), yawOf(side)); crowd(ctx.rx(X), y, side * LANE_Z, yawOf(side), hash(n, k, side, 2)); }
+      for (let n = Math.ceil((p.X - reach - off) / STEP); n <= (p.X + reach - off) / STEP; n++) { const X = n * STEP + off + hash(n, k, side) % 90; if (X < lo || X > hi || clash(X, y, side * LANE_Z)) continue; fleet.car(ctx.rx(X), y, side * LANE_Z, yawOf(side)) && fleet.leaf(ctx.rx(X), y, side * (LANE_Z - 1.13), yawOf(side)); crowd(ctx.rx(X), y, side * LANE_Z, yawOf(side), hash(n, k, side, 2), Math.abs(X - p.X) > 200); }
     }
     // landing doors at the nearest cores
     for (let d = -1; d <= 1; d++) if (has(c + d)) for (const side of [-1, 1]) for (let k = 0; k < 6; k++) if (Math.abs(k * 100 - p.y) < 115) for (let h = 0; h < 4; h++) {
@@ -222,7 +258,8 @@ export async function create(ctx) {
     const X = s.i * BAY, y = level(s.level), z = s.side * 42.5;
     if (same(cab, s) && cab.state === 'open') return [{ X: cab.X, y, z: s.side * 44, r: 6, label: 'Choose a destination', act: ask }];
     if (same(cab, s) && cab.state === 'arriving') return [];
-    return [{ X: X + Math.max(-7, Math.min(7, p.X - X)), y, z, r: 5, label: 'Call lift', act: () => { call(s); cab.greet = true; cab.turned = false; } }];
+    demand(); const n = queueAt(s.i, s.side, s.level), now = s.level <= 0 ? groundNow : deckNow;
+    return [{ X: X + Math.max(-7, Math.min(7, p.X - X)), y, z, r: 5, label: n || now.wait > 20 ? `Call lift: ${n} waiting, about ${mmss(now.wait)} for a cabin with room` : 'Call lift', act: () => { call(s); cab.greet = true; cab.turned = false; } }];
   }
   return {
     name: 'lifts', buildVariant: (v, lod, kind) => buildCore(v, lod, kind, ctx.q.density), update, interactables,
@@ -231,6 +268,8 @@ export async function create(ctx) {
     async goTo(dest) { if (!at(ctx.player) || !await call()) return false; return board({ i: cab.i, side: cab.side, level: cab.level, ...dest }); },
     plan: (from, to) => { const k = { ...cab }; placeAt(from); const q = plan(to); Object.assign(cab, k); return { T: q.T, D: q.D, legs: q.segs.map(s => ({ axis: s.axis, from: s.from, to: s.to, T: s.p.T })) }; },
     get cabin() { return cab; }, crossAt, hasCore: has,
+    /** The hour's figures for a deck lobby and the ground lobby (demand.js), and the people waiting at a lobby near the visitor. */
+    get demand() { demand(); return { deck: deckNow, ground: groundNow }; }, queueAt: (i, side, k) => { demand(); return queueAt(i, side, k); },
     /** Where passengers step out underground. Rail builds the hall; the portal wall |z| >= 43.9, |x| < 9 comes from here. */
     stationLobby: { y: RAIL_Y, z: STATION_Z, face: 43.9, halfWidth: 9, shafts: SHAFTS, doorX: SHAFTS[CALL], isStation, headroom: HALL },
   };

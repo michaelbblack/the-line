@@ -8,11 +8,12 @@ import * as THREE from 'three';
 import { BAY, QUAY_Z, DECK_PITCH, X_WEST, X_EAST, kindOf, bayAt, hasShuttleStop } from '../config.js';
 import { planOf, variantOf, heroOf } from '../layout.js';
 import { stopSpot } from './shuttles-parts.js';
-import { pathAt, bridgeBeds, plazaPools } from '../world/public-plan.js';
+import { pathAt, bridgeBeds, plazaPools, ROOF_EDGE_SEATS, ROOF_EDGE_Z } from '../world/public-plan.js';
 import { patch } from '../core/shared.js';
 import { rng } from '../core/rng.js';
 import { loadCast, SPRITE, CLIP, WALK_FRAMES, IDLE_FRAMES } from './people-rig.js';
 import { createAir } from './people-air.js';
+import { foot } from './demand.js';
 
 const NEAR_MAX = 350, FAR_MAX = 1300, AREA_MAX = 200;
 const LOCAL_R = 95, FAR_X = 430;
@@ -22,8 +23,7 @@ const TIER = { low: .5, medium: .8, high: 1 };
 // clear space kept: round the visitor, and in front of a visitor who stands and looks
 const GAP = 1.2, SIGHT = 12, SIGHT_HW = 1.6;
 const UNSAFE = 20, SAFE = 17;      // mean wind at 500 m, m/s: above it the roof is cleared, below it people return
-// share of the busiest crowd, by hour; the roof bakes and empties in the middle of the day
-const STREET = [[0, .3], [2, .08], [5, .08], [7, .5], [9, .7], [13, .7], [16, .95], [18.5, 1], [21, 1], [23, .5], [24, .3]];
+// share of the busiest crowd, by hour: the boulevards follow demand.js (rushes, lunch, the evening stroll); the roof bakes and empties in the middle of the day
 const ROOF = [[0, .25], [3, .05], [6, .35], [8, .3], [11, .04], [15, .04], [17, .45], [19, .95], [22, .7], [24, .25]];
 const curve = (c, h) => { for (let i = 1; i < c.length; i++) if (h <= c[i][0]) { const [a, u] = c[i - 1], [b, v] = c[i]; return u + (v - u) * (h - a) / (b - a); } return c[0][1]; };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -111,6 +111,9 @@ export async function create(ctx) {
   blobs.receiveShadow = false;
 
   /* ---------- where one may stand ---------- */
+  // Other systems may keep walkers out of a spot (keepOut: (bay, x in the bay, z, level) => true) and add
+  // standing figures of their own each frame (guests: stand => { stand(X, y, z, yaw, id) ... }), such as a queue.
+  const keepOut = [], guests = [];
   let published = false;          // true once some module supplies real floors
   /** Floor height if a person fits at (X, z) on `level`, else null. */
   function footing(X, z, level, y) {
@@ -118,6 +121,7 @@ export async function create(ctx) {
     const i = bayAt(X), x = X - i * BAY, az = Math.abs(z), kind = kindOf(i), base = level * DECK_PITCH;
     if (az > 96) return null;
     if (Math.abs(x) < 9.5 && az > 43.6 && az < 62.4) return null;           // core tower
+    for (const f of keepOut) if (f(i, x, z, level)) return null;            // a queue at the lifts
     if (onEscalator(i, x, z, level)) return null;
     if (level === 0) {
       if (kind !== 'std' && az < QUAY_Z + .8) return null;                  // harbour water
@@ -235,7 +239,7 @@ export async function create(ctx) {
       const i = bayAt(alongX()); if (level === 0 || kindOf(i) !== 'std' || heroOf(i)) return spawners.group(level, fill);
       const p = planOf(i); let x, z, out, y = level * DECK_PITCH, half = .9;
       const g = p.portals.filter(q => q.level === level);
-      if (level === 5) { out = pickSide(); x = r.int(-4, 4) * 14 + 7; z = out * 95.33; }
+      if (level === 5) { const side = pickSide(); out = -side; x = side * r.pick(ROOF_EDGE_SEATS); z = side * ROOF_EDGE_Z; }      // backs to the parapet, facing the gardens
       else if (g.length && r.chance(.25)) { const q = r.pick(g); out = q.side; x = (q.x0 + q.x1) / 2 + (r.chance(.5) ? .3 : -.3) * (q.x1 - q.x0); z = out * 92.78; y += .03; half = 1.2; }
       else {
         const side = pickSide(), beds = p.beds.filter(b => b.level === level && b.side === side); if (!beds.length) return 0;
@@ -301,7 +305,7 @@ export async function create(ctx) {
 
   /* ---------- areas other modules may ask to have peopled ---------- */
   const areas = [];
-  /** { X0, X1, z0, z1, y, count }: a flat floor (platform, hall, quay). Returns { remove() }. */
+  /** { X0, X1, z0, z1, y, count }: a flat floor (platform, hall, quay). With lane(X), a strip that bends: z0 and z1 are then measured from that line. Returns { remove() }. */
   function addArea(o) {
     const a = { ...o, live: false }; areas.push(a);
     return { remove() { areas.splice(areas.indexOf(a), 1); for (const q of near) if (q.area === a) q.on = false; } };
@@ -313,9 +317,9 @@ export async function create(ctx) {
       if (d > 110) { if (ar.live) { ar.live = false; for (const q of near) if (q.area === ar) q.on = false; } continue; }
       if (ar.live) continue; ar.live = true;
       for (let k = Math.round(ar.count * density); k > 0 && used < AREA_MAX; k--) {
-        let X, z, t = 0; do { X = r.range(ar.X0, ar.X1); z = r.range(ar.z0, ar.z1); } while (++t < 12 && (!roomy(X, z, -1, 1.2) || (Math.abs(ar.y - p.y) < 3 && Math.hypot(X - p.X, z - p.z) < (ahead(X, z) ? 14 : 5))));
+        let X, z, t = 0; do { X = r.range(ar.X0, ar.X1); z = r.range(ar.z0, ar.z1) + (ar.lane ? ar.lane(X) : 0); } while (++t < 12 && (!roomy(X, z, -1, 1.2) || (Math.abs(ar.y - p.y) < 3 && Math.hypot(X - p.X, z - p.z) < (ahead(X, z) ? 14 : 5))));
         const a = freeSlot(); if (!a || t > 11) break; person(a, X, z, -1); a.kind = 'area';
-        const walking = r.chance(.45); a.type = walking ? 'area' : 'stand'; a.axis = 0; a.dir = r.chance(.5) ? 1 : -1; a.lane = a.laneT = z; a.x0 = ar.X0; a.x1 = ar.X1; a.v = walking ? a.vmax : 0; a.clip = walking ? 0 : 1;
+        const walking = r.chance(.45); a.type = walking ? 'area' : 'stand'; a.axis = 0; a.dir = r.chance(.5) ? 1 : -1; a.lane = a.laneT = z; a.gz = ar.lane ? z - ar.lane(X) : 0; a.x0 = ar.X0; a.x1 = ar.X1; a.v = walking ? a.vmax : 0; a.clip = walking ? 0 : 1;
         place(a, X, z, ar.y, -1, true); a.yaw = a.face = walking ? heading(a) : r.range(0, 6.3); a.area = ar; used++;
       }
     }
@@ -345,7 +349,7 @@ export async function create(ctx) {
     clock += dt; if (clock < .25 && !refill) return; clock = 0;
     published = !!(ctx.systems.public?.buildVariant || ctx.systems.public?.buildBay);
     weather();
-    hourMul = curve(level === 5 ? ROOF : STREET, h) * (level === 5 && unsafe ? 0 : galeMul);
+    hourMul = (level === 5 ? curve(ROOF, h) : foot(h)) * (level === 5 && unsafe ? 0 : galeMul);
 
     const have = { walk: 0, group: 0, lean: 0, sit: 0, bridge: 0, gallery: 0 };
     for (const a of near) {
@@ -372,7 +376,7 @@ export async function create(ctx) {
     let n = 0;
     const budget = visible ? Math.round(FAR_MAX * density) : 0, weight = [];
     let sum = 0;
-    for (let q = 0; q <= 5; q++) { const w = curve(q === 5 ? ROOF : STREET, h) * (q === 5 && unsafe ? 0 : galeMul) * [1, .8, .55, .35, .25, .2][Math.abs(q - eyeK)]; weight.push(w); sum += w; }
+    for (let q = 0; q <= 5; q++) { const w = (q === 5 ? curve(ROOF, h) : foot(h)) * (q === 5 && unsafe ? 0 : galeMul) * [1, .8, .55, .35, .25, .2][Math.abs(q - eyeK)]; weight.push(w); sum += w; }
     const share = weight.map(w => Math.round(budget * Math.min(1 / 3.4, w / Math.max(sum, 2.6))));
     const count = [0, 0, 0, 0, 0, 0];
     for (const f of far) {
@@ -435,7 +439,7 @@ export async function create(ctx) {
     }
     if (steer) a.offT = clamp(a.off + steer * .7, -reach, reach);
     const ds = clamp(a.offT - a.off, -quick * dt, quick * dt); a.off += ds;
-    if (a.type === 'walk' && a.path) a.laneT = gardenPath(a.X, a.path);
+    if (a.type === 'walk' && a.path) a.laneT = gardenPath(a.X, a.path); else if (a.area?.lane) { a.laneT = a.area.lane(a.X) + a.gz; a.offT = clamp(a.offT, a.area.z0 - a.gz, a.area.z1 - a.gz); }
     a.lane += clamp(a.laneT - a.lane, -.9 * dt, .9 * dt);
     a.v += clamp(want - a.v, -2.5 * dt, 1.2 * dt);
     const step = a.v * dt;
@@ -491,18 +495,20 @@ export async function create(ctx) {
     t[n * 3] = tint[0]; t[n * 3 + 1] = tint[1]; t[n * 3 + 2] = tint[2];
   }
   /** Put one figure into the mesh or sprite list its distance calls for. */
-  function draw(X, y, z, yaw, c, scale, tint, fade, rowA, rowB, blend, moving, phase, cam, minLod, sitting) {
+  function draw(X, y, z, yaw, c, scale, tint, fade, rowA, rowB, blend, moving, phase, cam, minLod, sitting, noShadow) {
     const x = X - ctx.originX, dx = x - cam.x, dy = y - cam.y + 1, dz = z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (!inView(X, y, z, d < 30 ? 5 : 1.5)) return;
     const ch = chars[c], q = d / tier, flat = dx * dx + dz * dz;
     if (flat < .36 && Math.abs(dy) < 2) fade = Math.min(fade, smooth(.3, .55, Math.sqrt(flat)));      // never a face against the lens
     let lod = q < LOD_R[0] ? 0 : q < LOD_R[1] ? 1 : q < LOD_R[2] ? 2 : 3; if (lod < minLod) lod = minLod;
-    const cos = Math.cos(yaw), sin = Math.sin(yaw), fy = y - (sitting ? ch.seat : ch.foot) * scale, roof = y > 499 && !sitting, tx = roof ? brace.x : 0, tz = roof ? brace.z : 0;
+    const cos = Math.cos(yaw), sin = Math.sin(yaw), fy = y - (sitting ? ch.seat : ch.foot) * scale, roof = y > 499 && !sitting; let tx = roof ? brace.x : 0, tz = roof ? brace.z : 0;
+    // whoever holds one pose (seated, leaning, standing far off) still shifts their weight, each to their own slow rhythm
+    if (!moving && rowA === rowB) { const w = now * (.31 + phase * .2) + phase * 90; tx += Math.sin(w) * .014; tz += Math.sin(w * .77 + 2) * .011; }
     drawn++;
     while (lod < 3 && lods[c][lod].n >= lods[c][lod].cap) lod++;
     if (lod < 3) {
       put(lods[c][lod], x, fy, z, cos, sin, scale, tint, fade, rowA, rowB, blend, tx, tz);
-      if (d < CAST_R * tier && fade > .5 && casters[c].n < CAST_CAP) put(casters[c], x, fy, z, cos, sin, scale, tint, 1, rowA, rowB, blend, tx, tz);
+      if (!noShadow && d < CAST_R * tier && fade > .5 && casters[c].n < CAST_CAP) put(casters[c], x, fy, z, cos, sin, scale, tint, 1, rowA, rowB, blend, tx, tz);
     } else if (spr.n < SPR && fade > .5) {
       const n = spr.n++, m = spr.mesh.instanceMatrix.array, o = n * 16;
       m[o] = scale; m[o + 1] = m[o + 2] = m[o + 3] = m[o + 4] = 0; m[o + 5] = scale; m[o + 6] = m[o + 7] = m[o + 8] = m[o + 9] = 0; m[o + 10] = scale; m[o + 11] = 0;
@@ -518,6 +524,13 @@ export async function create(ctx) {
     }
   }
 
+  /** One standing figure for another system, drawn with the crowd's own batches: no shadow pass, nothing finer than minLod. */
+  let guestT = 0, guestCam = null, now = 0;
+  function stand(X, y, z, yaw, id, minLod = 2) {
+    const c = id % chars.length, ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
+    draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true);
+  }
+
   function send(a, from, len) { a.clearUpdateRanges(); a.addUpdateRange(from, len); a.needsUpdate = true; }
 
   function update(dt) {
@@ -526,7 +539,7 @@ export async function create(ctx) {
     const p = ctx.player, cam = ctx.camera.position;
     pv.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pv, ctx.camera.coordinateSystem, ctx.camera.reversedDepth);
     manage(dt);
-    const t = ctx.U.uTime.value;
+    const t = now = ctx.U.uTime.value;
     head.fill(-1);
     for (let i = 0; i < near.length; i++) if (near[i].on) { const k = cellOf(near[i].X, near[i].z); next[i] = head[k]; head[k] = i; }
     for (const l of lods) for (const b of l) b.n = 0;
@@ -545,7 +558,7 @@ export async function create(ctx) {
         // drift back after making way
         a.X += clamp(a.hx - a.X, -.25 * dt, .25 * dt); a.z += clamp(a.hz - a.z, -.25 * dt, .25 * dt);
         a.yaw = a.type === 'lean' ? a.face : a.face + Math.sin(t * .23 + i * 2.1) * .22;
-      }
+      } else if (a.type === 'sit') a.yaw = a.face + Math.sin(t * .19 + i * 1.7) * .07;
       giveWay(a);
       if (a.type !== 'flee' || a.fade > .99) a.fade = Math.min(1, a.fade + dt * 1.3);
       if (outside || (p.y < -20 && a.y > -20)) continue;
@@ -566,6 +579,8 @@ export async function create(ctx) {
       draw(a.X, a.y, a.z, a.yaw, a.c, a.scale, a.tint, a.fade, rowA, rowB, blend, walking, a.phase, cam, 0, a.type === 'sit');
     }
 
+    if (guests.length && !outside && p.y > -20) { guestT = t; guestCam = cam; for (const f of guests) f(stand); }
+
     for (let i = 0; i < far.length; i++) {
       const f = far[i]; if (!f.on) continue;
       active++;
@@ -578,7 +593,7 @@ export async function create(ctx) {
       // where the near crowd is at work, the far one stands aside
       if (outside || (f.level === level && Math.abs(f.X - p.X) < LOCAL_R - 8)) continue;
       const moving = f.vx !== 0 || f.vz !== 0, row = rowOf(f.c);
-      const rowA = moving ? row + Math.floor(f.phase * WALK_FRAMES) % WALK_FRAMES : row + CLIP.idle;
+      const rowA = moving ? row + Math.floor(f.phase * WALK_FRAMES) % WALK_FRAMES : row + CLIP.idle + Math.floor((t + i * .731) / chars[f.c].idle % 1 * IDLE_FRAMES);      // those who stand, stand alive
       draw(f.X, f.y, f.z, f.yaw, f.c, f.scale, f.tint, 1, rowA, rowA, 0, moving, f.phase, cam, 1, false);
     }
 
@@ -593,7 +608,7 @@ export async function create(ctx) {
   }
 
   return {
-    update, addArea,
+    update, addArea, keepOut, guests,
     /** everyone near the visitor, for tests; read only */
     agents: near,
     /** people simulated now, near and far */

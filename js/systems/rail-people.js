@@ -43,31 +43,46 @@ export async function loadPeople() {
   return CAST.map(([name, sex], i) => {
     const scene = files[i].scene, meshes = []; scene.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
     const bones = meshes[0].skeleton.bones, mixer = new THREE.AnimationMixer(scene), clip = anims.animations.find(c => c.name === `${sex}_idle`); mixer.clipAction(clip).play();
-    const pose = (t, f) => { mixer.setTime(clip.duration * t); f?.(scene, bones); scene.updateMatrixWorld(true); for (const m of meshes) m.skeleton.update(); return { fine: freeze(meshes, .038), plain: freeze(meshes, .11, 8), far: freeze(meshes, .2, 4) }; };
+    const pose = (t, f) => { mixer.setTime(clip.duration * t); f?.(scene, bones); scene.updateMatrixWorld(true); for (const m of meshes) m.skeleton.update(); return { fine: freeze(meshes, .038), plain: freeze(meshes, .11, 8), far: freeze(meshes, .2, 4), tiny: freeze(meshes, .34, 2) }; };
     const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); meshes.forEach((m, k) => { const im = m.material.map?.image; if (im) g.drawImage(im, (k % 2) * 512, (k >> 1) * 512, 512, 512); });
     const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const out = { name, map: t, stand: pose((i * .37) % 1), sit: pose(.2, sit) };
     for (const m of meshes) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } return out;
   });
 }
-const CLOSE = 11, MIDDLE = 30;                           // metres: full figures, thinned ones, then a coarse stand-in
+const REACH = [11, 30, 55], CAPS = [18, 60, 200];      // metres: full figures, thinned ones, a coarse stand-in, then a few dozen triangles; and the most of each
 /**
- * spots: [{ x, y, z, yaw, sit }]; yaw 0 faces +x, 90 degrees faces +z. Returns a Group of instanced figures.
- * group.focus(x, z), in the group's own axes, gives the figures around the traveller their full detail.
+ * spots: [{ x, y, z, yaw, sit, rank, group }]; yaw 0 faces +x, 90 degrees faces +z. Returns a Group of instanced figures.
+ * A spot is filled while its rank (0..1, default 0) is below the level of its group: group.level(g, v) sets one.
+ * group.focus(x, z, clear), in the group's own axes, gives the figures around the traveller their full detail and
+ * leaves out anyone standing within `clear` metres of them. opt: { reach, caps, beyond (metres: nobody drawn past it), step }.
  */
-export function crowd(people, spots, zone, seed, copies = null) {
+export function crowd(people, spots, zone, seed, copies = null, opt = {}) {
   const g = new THREE.Group(), r = rng(seed, 5), m = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), lists = new Map(), sets = [];
-  spots.forEach((s, i) => { const k = (i * 5 + r.int(0, 2)) % people.length, key = k + (s.sit ? 's' : 't'); (lists.get(key) || lists.set(key, []).get(key)).push(s); });
+  const reach = opt.reach || REACH, caps = opt.caps || CAPS, beyond = opt.beyond || 1e9, step = opt.step || 2, levels = new Float32Array(8).fill(1);
+  // neighbours in the list stand side by side, so no two in a row are the same person
+  let prev = -1; spots.forEach(s => { let k = r.int(0, people.length - 1); if (k === prev) k = (k + 1 + r.int(0, people.length - 2)) % people.length; prev = k; const key = k + (s.sit ? 's' : 't'); (lists.get(key) || lists.set(key, []).get(key)).push(s); });
+  let total = 0;
   for (const [key, list] of lists) {
-    const who = people[parseInt(key)], n = copies ? copies.length : 1, pose = key.endsWith('s') ? who.sit : who.stand, all = [], make = geo => { const o = new THREE.InstancedMesh(geo, mat('person', zone, who.map), list.length * n); o.frustumCulled = false; o.castShadow = o.receiveShadow = false; o.raycast = () => {}; g.add(o); return o; };
-    for (const c of copies || [null]) for (const s of list) { const k = r.range(.95, 1.05); m.compose(P.set(s.x, s.y || 0, s.z), q.setFromAxisAngle(Y, Math.PI / 2 - (s.yaw || 0)), S.set(k, k, k)); if (c) m.premultiply(c); all.push(m.clone()); }
-    sets.push({ all, fine: make(pose.fine), plain: make(pose.plain), far: make(pose.far) });
+    const who = people[parseInt(key)], n = copies ? copies.length : 1, sit = key.endsWith('s'), pose = sit ? who.sit : who.stand, all = [], make = geo => { const o = new THREE.InstancedMesh(geo, mat('person', zone, who.map), list.length * n); o.frustumCulled = false; o.castShadow = o.receiveShadow = false; o.raycast = () => {}; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(o); return o; };
+    for (const c of copies || [null]) for (const s of list) { const k = r.range(.95, 1.05); m.compose(P.set(s.x, s.y || 0, s.z), q.setFromAxisAngle(Y, Math.PI / 2 - (s.yaw || 0)), S.set(k, k, k)); if (c) m.premultiply(c); all.push({ e: Float32Array.from(m.elements), rank: s.rank || 0, group: s.group || 0, sit }); }
+    total += all.length; sets.push({ all, lod: [make(pose.fine), make(pose.plain), make(pose.far), make(pose.tiny)], n: [0, 0, 0, 0] });
   }
-  let fx = 1e9, fz = 1e9;
-  g.focus = (x, z) => {
-    if (Math.abs(x - fx) + Math.abs(z - fz) < 2) return; fx = x; fz = z;
-    for (const s of sets) { let a = 0, b = 0, c = 0; for (const t of s.all) { const e = t.elements, d = Math.hypot(e[12] - x, e[14] - z); if (d < CLOSE) s.fine.setMatrixAt(a++, t); else if (d < MIDDLE) s.plain.setMatrixAt(b++, t); else s.far.setMatrixAt(c++, t); }
-      s.fine.count = a; s.plain.count = b; s.fine.visible = a > 0; s.plain.visible = b > 0; s.far.count = c; s.far.visible = c > 0; s.far.instanceMatrix.needsUpdate = true; s.fine.instanceMatrix.needsUpdate = s.plain.instanceMatrix.needsUpdate = true; }
+  const sorted = new Float32Array(total), lim = [0, 0, 0];
+  let fx = 1e9, fz = 1e9, fc = 0, dirty = true;
+  g.level = (group, v) => { v = Math.round(Math.min(1, Math.max(0, v)) * 128) / 128; if (levels[group] !== v) { levels[group] = v; dirty = true; } };
+  g.focus = (x, z, clear = 0) => {
+    if (!dirty && clear === fc && Math.abs(x - fx) + Math.abs(z - fz) < (clear ? .3 : step)) return; fx = x; fz = z; fc = clear; dirty = false;
+    // the nearest few get the detail: find the distances at which each allowance runs out
+    let n = 0; for (const s of sets) for (const t of s.all) if (t.rank < levels[t.group]) sorted[n++] = Math.hypot(t.e[12] - x, t.e[14] - z);
+    const near = sorted.subarray(0, n); near.sort(); let c = 0; for (let k = 0; k < 3; k++) { c += caps[k]; lim[k] = Math.min(reach[k], c < n ? near[c] : 1e9); }
+    for (const s of sets) {
+      s.n.fill(0);
+      for (const t of s.all) { if (t.rank >= levels[t.group]) continue; const d = Math.hypot(t.e[12] - x, t.e[14] - z); if (d > beyond || (d < clear && !t.sit)) continue;
+        const k = d < lim[0] ? 0 : d < lim[1] ? 1 : d < lim[2] ? 2 : 3; s.lod[k].instanceMatrix.array.set(t.e, 16 * s.n[k]++); }
+      s.lod.forEach((o, k) => { o.count = s.n[k]; o.visible = s.n[k] > 0; o.instanceMatrix.needsUpdate = true; });
+    }
   };
+  g.count = () => { let n = 0; for (const s of sets) for (const k of s.n) n += k; return n; };
   g.focus(0, 0); return g;
 }

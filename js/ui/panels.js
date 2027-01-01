@@ -5,34 +5,53 @@ import { sunAt, sunWords } from './sun.js';
 import { miniSection } from './map.js';
 import { PLACES } from '../places.js';
 import { HEIGHT } from '../config.js';
+import { period, summary } from '../systems/demand.js';
 
 // ---------------------------------------------------------------- time of day
+/** The visitor's own clock as an hour of the day. */
+const deviceHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 export function timePanel(ctx) {
-  let playing = false, want = null, since = 9, hour = 12;
+  let playing = false, real = false, want = null, since = 9, hour = 12, set = -9, shown = '';
   const out = h('output', { class: 'big' }), words = h('p', { class: 'say2' }), arc = s('svg', { viewBox: '0 0 240 46', class: 'arc', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-  const slider = h('input', { type: 'range', min: 0, max: 24, step: .05, 'aria-label': 'Time of day', oninput: () => { stop(); want = +slider.value; show(want); } });
+  const slider = h('input', { type: 'range', min: 0, max: 24, step: .05, 'aria-label': 'Time of day', oninput: () => { manual(); want = +slider.value; show(want); } });
   const play = h('button', { type: 'button', class: 'plain', onclick: () => { playing ? stop() : start(); } }, 'Play the day');
-  const start = () => { playing = true; hour = ctx.env.hour; play.textContent = 'Pause'; play.setAttribute('aria-pressed', 'true'); };
+  const start = () => { setReal(false); playing = true; hour = ctx.env.hour; play.textContent = 'Pause'; play.setAttribute('aria-pressed', 'true'); };
   const stop = () => { if (!playing) return; playing = false; play.textContent = 'Play the day'; play.setAttribute('aria-pressed', 'false'); };
-  const season = segmented('Time of year', [[355, 'December'], [80, 'March'], [172, 'June']], ctx.env.day, v => { ctx.env.day = +v; drawArc(); want = ctx.env.hour; since = 9; });
+  // real time: the in-world clock follows the visitor's own, second for second, until another time control is used
+  const realB = h('button', { type: 'button', class: 'plain real', 'aria-pressed': 'false', onclick: () => setReal(!real) }, 'Real time: off');
+  function setReal(on) {
+    if (on === real) return; real = on; realB.textContent = on ? 'Real time: on' : 'Real time: off'; realB.setAttribute('aria-pressed', String(on));
+    if (on) { stop(); set = deviceHour(); want = set; since = 9; } ctx.emit('realtime', on);
+  }
+  const manual = () => { stop(); setReal(false); };
+  const now = () => real ? deviceHour() : ctx.env.hour;
+  const season = segmented('Time of year', [[355, 'December'], [80, 'March'], [172, 'June']], ctx.env.day, v => { ctx.env.day = +v; drawArc(); want = now(); since = 9; });
+  // what the hour means for the trains and the lifts, with the working
+  const part = h('b'), busy = h('span'), sums = h('dl', { class: 'reads', hidden: true }), more = h('button', { type: 'button', class: 'plain', 'aria-expanded': 'false', onclick: () => { sums.hidden = !sums.hidden; more.setAttribute('aria-expanded', String(!sums.hidden)); more.textContent = sums.hidden ? 'Show the arithmetic' : 'Hide the arithmetic'; shown = ''; show(now()); } }, 'Show the arithmetic');
   /** The bars show how far down the canyon direct sun reaches through the day. */
   function drawArc() {
     let bars = ''; for (let i = 0; i < 96; i++) { const a = sunAt(ctx.sky, (i + .5) / 4); if (a.depth) bars += `M${(i + .5) * 2.5} 1V${1 + a.depth / HEIGHT * 44}`; }
     arc.replaceChildren(s('rect', { class: 'well', x: 0, y: 1, width: 240, height: 44 }), s('path', { class: 'reach', d: bars }));
   }
-  function show(hr) { out.textContent = clock(hr); words.textContent = sunWords(ctx.sky, hr); slider.setAttribute('aria-valuetext', clock(hr)); }
+  function show(hr) {
+    const text = clock(hr), key = text + sums.hidden; if (key === shown) return; shown = key;
+    out.textContent = text; words.textContent = sunWords(ctx.sky, hr); slider.setAttribute('aria-valuetext', text);
+    const rows = summary(hr); part.textContent = period(hr); busy.textContent = `Trains ${rows[1][1]}. Lifts at ${rows[3][1]}.`;
+    if (!sums.hidden) sums.replaceChildren(...rows.map(([name, figure, working]) => h('div', {}, h('dt', {}, name), h('dd', {}, h('b', {}, figure), h('span', {}, working)))));
+  }
   return {
-    title: 'Time of day', stop,
-    el: h('div', {}, h('div', { class: 'row' }, out, play), h('div', { class: 'dayscale' }, arc, slider), words, season.el),
-    open() { slider.value = ctx.env.hour; season.set(ctx.env.day); drawArc(); show(ctx.env.hour); },
-    /** Each change re-bakes the sky, so apply at most about eight a second. */
+    title: 'Time of day', stop, manual, now, setReal, first: realB, get real() { return real; },
+    el: h('div', {}, h('div', { class: 'row' }, out, play), h('div', { class: 'dayscale' }, arc, slider), h('div', { class: 'row' }, h('p', { class: 'nowis' }, part, busy), realB), words, season.el, more, sums),
+    open() { slider.value = now(); season.set(ctx.env.day); drawArc(); shown = ''; show(now()); },
+    /** Each change re-bakes the sky, so apply at most about eight a second; in real time the sun is moved twice a minute. */
     tick(dt, visible) {
       since += dt; if (playing) { hour = (hour + dt * .27) % 24; want = hour; }
+      if (real) { const d = deviceHour(); if (Math.abs(d - set) > 1 / 120) { set = d; want = d; } if (visible) { show(d); if (document.activeElement !== slider) slider.value = d; } }
       if (want == null || since < .13) return; const w = want; want = null; since = 0;
       ctx.setHour(w >= 24 ? 23.999 : w); if (visible) { show(w); if (document.activeElement !== slider || playing) slider.value = w; }
     },
-    nudge(d) { stop(); want = (Math.round(((want ?? ctx.env.hour) + d) * 2) / 2 + 24) % 24; return clock(want); },
-    sync() { if (document.activeElement !== slider) slider.value = ctx.env.hour; show(ctx.env.hour); },
+    nudge(d) { manual(); want = (Math.round(((want ?? ctx.env.hour) + d) * 2) / 2 + 24) % 24; return clock(want); },
+    sync() { if (document.activeElement !== slider) slider.value = now(); show(now()); },
   };
 }
 
@@ -80,8 +99,8 @@ export function placesPanel(ctx, go) {
 }
 
 // ---------------------------------------------------------------- settings
-const KEYS = [['W A S D', 'Walk (arrows work too)'], ['Shift', 'Run'], ['Mouse', 'Look; drag if the pointer is free'], ['Wheel', 'Zoom'], ['E', 'Use what is in front of you'], ['F', 'Fly, or land'], ['Space, C', 'Up and down while flying'], ['M', 'Section map'], ['G', 'Places'], ['T', 'Time of day'], ['[ and ]', 'Half an hour earlier or later'], ['K', 'Climate here'], ['I', 'About the numbers'], ['O', 'Settings'], ['H', 'Hide the interface'], ['P', 'Photo mode'], ['Esc', 'Free the pointer, or close']];
-const PAD = [['Left stick', 'Walk, or fly'], ['Right stick', 'Look'], ['A', 'Use what is in front of you'], ['B', 'Back, or close'], ['Y', 'Fly, or land'], ['X', 'Places'], ['RT', 'Run; rise while flying'], ['LT', 'Descend while flying'], ['Left stick click', 'Keep running'], ['Right stick click', 'Zoom in and out'], ['LB and RB', 'Half an hour earlier or later'], ['D-pad up, down', 'Climate here; time of day'], ['D-pad left, right', 'First and second choice during a ride'], ['Menu', 'Section map'], ['View', 'Settings']];
+const KEYS = [['W A S D', 'Walk (arrows work too)'], ['Shift', 'Run'], ['Mouse', 'Look; drag if the pointer is free'], ['Wheel', 'Zoom'], ['E', 'Use what is in front of you'], ['F', 'Fly, or land'], ['Space, C', 'Up and down while flying'], ['M', 'Section map'], ['G', 'Places'], ['T', 'Time of day'], ['R', 'Real time: follow your own clock, or stop'], ['[ and ]', 'Half an hour earlier or later'], ['K', 'Climate here'], ['I', 'About the numbers'], ['O', 'Settings'], ['H', 'Hide the interface'], ['P', 'Photo mode'], ['Esc', 'Free the pointer, or close']];
+const PAD = [['Left stick', 'Walk, or fly'], ['Right stick', 'Look'], ['A', 'Use what is in front of you'], ['B', 'Back, or close'], ['Y', 'Fly, or land'], ['X', 'Places'], ['RT', 'Run; rise while flying'], ['LT', 'Descend while flying'], ['Left stick click', 'Keep running'], ['Right stick click', 'Zoom in and out'], ['LB and RB', 'Half an hour earlier or later'], ['D-pad up, down', 'Climate here; time of day (then the stick moves, A presses, B closes)'], ['D-pad left, right', 'First and second choice during a ride'], ['Menu', 'Section map'], ['View', 'Settings']];
 export function settingsPanel(ctx, apply) {
   const slide = (label, key, min, max, step, fmt) => { const out = h('output', {}, fmt(settings[key])); const i = h('input', { type: 'range', min, max, step, 'aria-label': label, oninput: () => { settings[key] = +i.value; out.textContent = fmt(settings[key]); save(); apply(key); } }); i.value = settings[key]; return h('label', { class: 'field' }, h('span', {}, label, out), i); };
   const tick = (label, key) => { const i = h('input', { type: 'checkbox', onchange: () => { settings[key] = i.checked; save(); apply(key); } }); i.checked = settings[key]; return h('label', { class: 'check' }, i, label); };

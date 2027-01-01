@@ -98,8 +98,11 @@ function ring(S, core, r) {
     F.bar(K.GLOW, v(y - d - .03, t), v(y - d - .03, s), .05); F.bar(K.GLOW, v(y - d - .03, p), v(y - d - .03, q), .05);
     if (i % 5 === 2) { const f = .02 + (Math.PI - .04) * i / n, m = at(f, (RING.in + ringOut(f)) / 2), foot = m[1] > contours(m[0])[N] ? Y + WATER - 1 : Y + ground(m[0], m[1]); if (y - d - foot > .8) for (const e of [-1, 1]) { const tp = at(f, 41 + e * 1.3), b = at(f + e * .012, 41); W.bar(K.DARK, [b[0], foot, b[1]], [tp[0], y - d, tp[1]], .2); } } }
   const run = L => { let part = []; L.forEach((p, i) => { if (i < n && mine(i) || i && mine(i - 1)) part.push(p); }); if (part.length > 1) S.balustrade(part.filter((p, i) => i % 2 === 0 || i === part.length - 1), y, false); }; run(inner); run(outer);
-  if (core === 0) for (let i = 0; i < 9; i++) { const f = Math.PI * (.52 + .4 * r()), q = at(f, r.range(40.2, 42)); S.person(r.pick(['walk', 'walk2', 'stand']), q[0], y, q[1], r.chance(.5) ? -f : -f + Math.PI); }
-  else if (core === 140) for (let i = 0; i < 6; i++) { const f = Math.PI * (.12 + .38 * r()), q = at(f, r.range(40.2, 42)); S.person(r.pick(['walk', 'stand']), q[0], y, q[1], r.chance(.5) ? -f : -f + Math.PI); }
+  // people on the ring stand at its outer rail and look out over the steps and the water; nobody is posed in mid-stride
+  // (the random numbers are drawn as before, so that nothing else in the bay moves)
+  const look = (f, d, kind, flip) => { const out = kind !== 'stand', q = at(f, out ? ringOut(f) - .5 : d); S.person('stand', q[0], y, q[1], out ? Math.PI / 2 - f + (flip ? .35 : -.3) : flip ? -f : -f + Math.PI); };
+  if (core === 0) for (let i = 0; i < 9; i++) look(Math.PI * (.52 + .4 * r()), r.range(40.2, 42), r.pick(['walk', 'walk2', 'stand']), r.chance(.5));
+  else if (core === 140) for (let i = 0; i < 6; i++) look(Math.PI * (.12 + .38 * r()), r.range(40.2, 42), r.pick(['walk', 'stand']), r.chance(.5));
   if (core === 0) for (const [f, q, w] of [[1.60, 46.9, 0], [1.63, 46.9, .3], [1.72, 46.5, -.2]]) { const p = at(f, q); S.person('stand', p[0], y, p[1], w); }
 }
 /** Timber decks out over the water, with loungers. */
@@ -108,8 +111,9 @@ function piers(S, core, r) {
     W.quad(K.BOARD, [[p, y, 93], [q, y, 93], [q, y, z0], [p, y, z0]], 4); W.box(K.TIMBER, p, q, y - .3, y - .005, z0, 93, ALL & ~YP, 4); S.F.box(K.GLOW, p + .1, q - .1, y - .34, y - .3, 92.86, 92.95, ALL);
     for (let a = p + 1.4; a < q - 1; a += 2.5) { const z = r.range(z0 + 2.4, 90); S.F.box(K.PLAIN, a - .34, a + .34, y + .26, y + .36, z - .9, z + 1, ALL, 3); S.F.box(K.PLAIN, a - .3, a - .2, y, y + .26, z - .8, z + .9, ALL, 1); S.F.box(K.PLAIN, a + .2, a + .3, y, y + .26, z - .8, z + .9, ALL, 1); S.F.quad(K.PLAIN, [[a - .34, y + .36, z - .55], [a + .34, y + .36, z - .55], [a + .34, y + .86, z - 1.15], [a - .34, y + .86, z - 1.15]], 3); if (r.chance(.6)) S.person(S.figures?.few ? 'chair' : 'lounge', a, y + (S.figures?.few ? .02 : .36), z - .1, 0); }
     S.person('stand', q - .8, y, 92, -.4); }
-  // swimmers
-  for (let i = 0; i < 5; i++) { const a = r.range(core - 58, core + 58), c = contours(a)[N], z = r.range(c + 3, 94); if (!PIERS.some(p => a > p[0] - 1 && a < p[1] + 1)) S.person('stand', a, Y + WATER - 1.22, z, r() * 6.3); }
+  // Nobody stands in the pool: a figure up to its chest in the water, which cannot swim or wade, read as a dark stump.
+  // (The numbers that placed them are still drawn, so that the rest of the bay stays where it was.)
+  for (let i = 0; i < 5; i++) { const a = r.range(core - 58, core + 58); r(); if (!PIERS.some(p => a > p[0] - 1 && a < p[1] + 1)) r(); }
 }
 const KEEP = [[186, 86], [180, 86], [104, 72], [98, 74], [267, 63.5], [261, 65], [205, 59], [203, 66]];
 const free = (a, z, m) => flight(a) > 2 + m && !inCore(a, z, m + 1) && Math.abs(a - (WET[0] + WET[1]) / 2) > 3 + m && a > A0 + 2 && a < A1 - 2;
@@ -145,7 +149,10 @@ function kiosks(S, core, r) {
 function people(S, core, r) {
   // sitting on the edges of the steps, looking out
   for (let i = 0, n = 0; i < 90 && n < 19; i++) { const a = r.range(core - 60, core + 60), k = r.int(1, N - 1), c = contours(a), z = c[k]; if (!free(a, z, 0) || cover(a, k, c[k] - c[k - 1])[0] > .4) continue; n++; S.person('chair', a, Y - DH * k - .35, z + .16, r.range(-.35, .35)); if (r.chance(.6)) S.person('chair', a + .72, Y - DH * k - .35, contours(a + .72)[k] + .16, r.range(-.5, .2)); }
-  for (let i = 0; i < 9; i++) { const a = r.range(core - 62, core + 62), c = contours(a); S.person(r.pick(['walk', 'walk2', 'stand', 'walk']), a, Y + LOW, c[N - 1] + r.range(1.9, 3), r.chance(.5) ? 1.57 : -1.57); }
+  // the quay belongs to the moving crowd, which walks round nobody it cannot see (QUAY_WALK; hero-park.js asks systems/people.js for it)
+  for (let i = 0; i < 9; i++) { r.range(0, 1); r.pick([0, 1, 2, 3]); r.range(0, 1); r.chance(.5); }
   for (let i = 0; i < 22; i++) { const a = r.range(core - 60, core + 60), k = r.int(1, N - 2), c = contours(a), w = c[k] - c[k - 1]; if (w > 2.2 && free(a, c[k], 0)) S.person(r.pick(['sit', 'lounge', 'sit']), a, Y - DH * k, c[k] - w * .5, r.range(-.7, .7)); }
-  for (const f of FLIGHTS) if (Math.abs(f - core) < 70) { const c = contours(f), k = r.int(3, 10); S.person('walk', f + r.range(-1, 1), Y - DH * k, (c[k - 1] + c[k]) / 2, r.chance(.5) ? 0 : Math.PI); }
+  for (const f of FLIGHTS) if (Math.abs(f - core) < 70) { r.int(3, 10); r.range(-1, 1); r.chance(.5); }      // there was a figure halfway down each flight, in mid-step for ever
 }
+/** The paving along the pool, for people who really walk: its height, the line of its upper edge at a, and the strip to keep to beside that line. */
+export const QUAY_WALK = { y: Y + LOW, a0: A0 + 3, a1: A1 - 3, edge: a => contours(a)[N - 1], from: 1.7, to: 3.1 };

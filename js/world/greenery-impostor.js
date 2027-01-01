@@ -2,13 +2,21 @@
 // sides and 4 heights (colour with its baked occlusion, and normals); far plants are
 // then two triangles that turn to the viewer and are lit like the real tree.
 // Hanging curtains are flat already, so they get one frontal picture each.
+// A stand-in takes over from the very plant it was photographed from, so it has to agree
+// with it in place, size and tone: each species has its own pictures, and the light
+// a crown takes from itself, which a flat card cannot, is put back in the shader.
 import * as THREE from 'three';
 import { U, patch } from '../core/shared.js';
 import { coverageTexture } from './greenery-atlas.js';
 
-const GRID = 16, YAWS = 8, PITCH0 = -30, PITCH1 = 34, D2R = Math.PI / 180;
-/** Metres over which a plant changes from one level of detail to the next. */
-export const SWITCH = .8;
+const GRID = 16, ROWS = 32, YAWS = 8, PITCH0 = -30, PITCH1 = 34, D2R = Math.PI / 180;   // the sheet is GRID frames wide and ROWS high: two rows a species, the last two for curtains
+const CURTAINS = ROWS - 2, UVS = `vec2(${1 / GRID}, ${1 / ROWS})`;
+/**
+ * Share of its change-over distance across which a plant cross-fades into its next version: the fine tree into the
+ * coarse one over the last NEAR of the way, the coarse one into its stand-in over the last FAR (5 and 8 m for a tree
+ * at medium quality). Both versions are drawn there, each on the pixels the other leaves out.
+ */
+export const FADE = { near: .22, far: .16 };
 /** GLSL factor 1..1.12 on the distance of a plant standing at o, so that neighbours change over at different times. Repeats every 140 m, so a moved origin alters nothing. */
 export const JITTER = o => `(1.06 + .06 * sin(${o}.x * 3.725031 + ${o}.z * 5.3))`;
 export const PLANAR = 100;                 // species numbers from here on are flat curtains
@@ -28,12 +36,12 @@ void main(){ vec4 t = texture(map, vU); if (t.a < cut) discard; vec3 c = clamp(t
   oNor = vec4(normalize(vN) * .5 + .5, 1.); }`;
 
 /**
- * species: [{ parts: [{ geometry, map, cut, tint? }], cy, R }] at most 7: a sphere of radius R about (0, cy, 0) is framed.
+ * species: [{ parts: [{ geometry, map, cut, tint? }], cy, cz, R }] at most 15: a sphere of radius R about (0, cy, cz) is framed.
  * curtains: [{ parts, w, y0, y1 }] at most 8, seen from +z.
- * Returns { map, normalMap }.
+ * Returns { map, normalMap }: `size` wide and twice as high; the normals at half that, since they vary slowly.
  */
 export function bake(renderer, species, curtains, size) {
-  const F = size / GRID, SS = 2, col = new Uint8Array(size * size * 4), nor = new Uint8Array(size * size * 4);
+  const F = size / GRID, high = F * ROWS, SS = 2, col = new Uint8Array(size * high * 4), nor = new Uint8Array(size * high * 4);
   for (let i = 0; i < nor.length; i += 4) { nor[i] = 128; nor[i + 1] = 210; nor[i + 2] = 128; nor[i + 3] = 255; }
   const rt = new THREE.WebGLRenderTarget(F * SS * YAWS, F * SS * 4, { count: 2, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 100);
@@ -62,15 +70,22 @@ export function bake(renderer, species, curtains, size) {
       for (let k = 0; k < 3; k++) { col[o + k] = s[k] / n; nor[o + k] = s[k + 3] / n; } col[o + 3] = 255 * n / (SS * SS);
     }
   };
-  /** Small pictures average their light and shade away: deepen both around the mean of the last frames drawn. */
+  /**
+   * Small pictures average their light and shade away: deepen both around the mean of the last frames drawn.
+   * The pictures hold display values, so that alone would brighten them (a crown with deep shade by a quarter and more):
+   * the result is scaled back until it reflects as much light as the leaves that were photographed.
+   */
+  const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); });
   const deepen = (x0, y0, w, h) => {
-    const L = o => col[o] * .3 + col[o + 1] * .6 + col[o + 2] * .1; let m = 0, n = 0;
+    const L = o => col[o] * .3 + col[o + 1] * .6 + col[o + 2] * .1, light = o => LIN[col[o]] * .3 + LIN[col[o + 1]] * .6 + LIN[col[o + 2]] * .1; let m = 0, n = 0, was = 0, now = 0;
     const each = f => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const o = (y * size + x) * 4; if (col[o + 3] > 60) f(o); } };
-    each(o => { m += L(o); n++; }); m /= n || 1; each(o => { const k = Math.min(1.7, Math.pow((L(o) + 4) / m, .55)); for (let i = 0; i < 3; i++) col[o + i] = Math.min(255, col[o + i] * k); });
+    each(o => { m += L(o); was += light(o); n++; }); m /= n || 1;
+    each(o => { const k = Math.min(1.7, Math.pow((L(o) + 4) / m, .55)); for (let i = 0; i < 3; i++) col[o + i] = Math.min(255, col[o + i] * k); now += light(o); });
+    const g = Math.pow(was / (now || 1), 1 / 2.2); if (g < 1) each(o => { for (let i = 0; i < 3; i++) col[o + i] *= g; });
   };
   const pos = new THREE.Vector3(), look = new THREE.Vector3();
   species.forEach((s, n) => {
-    show(s.parts); look.set(0, s.cy, 0);
+    show(s.parts); look.set(0, s.cy, s.cz || 0);
     for (let j = 0; j < 4; j++) for (let i = 0; i < YAWS; i++) {
       const az = i / YAWS * 2 * Math.PI, el = (PITCH0 + PITCH1 * j) * D2R; pos.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).multiplyScalar(50).add(look);
       shoot(i * F * SS, j * F * SS, F * SS, F * SS, -s.R, s.R, -s.R, s.R, pos, look);
@@ -79,11 +94,13 @@ export function bake(renderer, species, curtains, size) {
   });
   curtains.forEach((c, n) => {
     show(c.parts); const w = F * SS * 2, m = (c.y0 + c.y1) / 2; look.set(0, m, 0); pos.set(0, m, 50); shoot(0, 0, w, w, -c.w / 2, c.w / 2, c.y0 - m, c.y1 - m, pos, look);
-    fetch(w, w, (x, y) => [n * 2 * F + x, 14 * F + y]); deepen(n * 2 * F, 14 * F, 2 * F, 2 * F);
+    fetch(w, w, (x, y) => [n * 2 * F + x, CURTAINS * F + y]); deepen(n * 2 * F, CURTAINS * F, 2 * F, 2 * F);
   });
   renderer.setRenderTarget(was.rt); renderer.setClearColor(was.color, was.alpha); renderer.autoClear = was.auto; renderer.shadowMap.enabled = was.shadow;
   rt.dispose(); mats.forEach(m => m.dispose());
-  const map = coverageTexture(col, size, GRID), normalMap = new THREE.DataTexture(nor, size, size, THREE.RGBAFormat);
+  const map = coverageTexture(col, size, GRID, true, high), w2 = size / 2, h2 = high / 2, half = new Uint8Array(w2 * h2 * 4);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const o = (y * w2 + x) * 4, a = (y * 2 * size + x * 2) * 4, b = a + size * 4; for (let k = 0; k < 4; k++) half[o + k] = (nor[a + k] + nor[a + 4 + k] + nor[b + k] + nor[b + 4 + k] + 2) >> 2; }
+  const normalMap = new THREE.DataTexture(half, w2, h2, THREE.RGBAFormat);
   normalMap.magFilter = THREE.LinearFilter; normalMap.minFilter = THREE.LinearMipmapLinearFilter; normalMap.generateMipmaps = true; normalMap.needsUpdate = true;
   return { map, normalMap };
 }
@@ -103,41 +120,66 @@ const PLACE = /* glsl */`
     if (ortho) W -= c * S * .55;                       // the shadow card stands behind the lit one
   } else W = m3 * vec3(q, 0.);
   vec3 foot = o - vec3(vRot.y * aInst.w, aInst.z, vRot.x * aInst.w); float d = distance(foot, uGreenEye.xyz) * ${JITTER('foot')};
-  vFade = aInst.y > 0. ? smoothstep(aInst.y - ${SWITCH}, aInst.y, d) : 1.;
+  vFade = aInst.y > 0. ? smoothstep(aInst.y * ${(1 - FADE.far).toFixed(4)}, aInst.y, d) : 1.;
   if (ortho) vFade = step(.5, vFade);
   transformed = vFade > 0. ? inverse(m3) * W : vec3(0.);
 }`;
 const CELL = /* glsl */`
 vec2 impCell(float j){
-  if (vRot.z > 99.) return vec2((vRot.z - ${PLANAR}.) * 2., 14.) + vImp.xy * 2.;
+  if (vRot.z > 99.) return vec2((vRot.z - ${PLANAR}.) * 2., ${CURTAINS}.) + vImp.xy * 2.;
   float i = mod(floor(vImp.z + .5 + (j - .5) * .12), ${YAWS}.), p = clamp(floor(vImp.w + .5 + (j - .5) * .12), 0., 3.), n = p * ${YAWS}. + i;
   return vec2(mod(n, ${GRID}.), vRot.z * 2. + floor(n / ${GRID}.)) + clamp(vImp.xy, .01, .99); }`;
 
-/** Material and shadow material for the stand-ins. `final` is the shared leaf transmission snippet. */
-export function impostorMaterial(tex, final, coverage, tone = '') {
-  const uniforms = { tImp: { value: tex.map }, tImpN: { value: tex.normalMap } };
+// A crown shades itself: leaves on its sunny side stand partly in the shade of their neighbours, those on the far side
+// almost wholly (only the rim lets sun through, so the larger the crown the less), and that shade also dims the sky light
+// on them, as it does for every shadow close by. The fine tree gets this from the shadow maps; a card cannot, so the
+// share of the sun that gets through is put back from the way the pictured leaf faces, per species: uImpTone.z on the
+// sunny side, uImpTone.y on the far side.
+// The picture pass that darkens hollows (pipeline.js) finds them between the lumps of a real crown and none on a card:
+// uImpTone.x holds, per species, the share of light it takes from the fine tree, and the card gives up as much while
+// that pass still acts (it fades by 330 m; like that pass, this comes after the haze). All three were set by measuring
+// the fine trees against their stand-ins.
+const SHADE = /* glsl */`
+  vec3 lnTone = uImpTone[int(min(vRot.z, 15.) + .5)];
+  {
+    float lnTo = dot(inverseTransformDirection(normal, viewMatrix), uSunDir), self = vRot.z > 99. ? 1. : mix(lnTone.y, lnTone.z, smoothstep(-.4, .5, lnTo));
+    float sun = max(lnSunFar(vWP) * lnWallShade(vWP) - lnNearShade, 0.), dim = (1. - .48 * (lnNearShade + sun * (1. - self))) / (1. - .48 * lnNearShade);
+    gl_FragColor.rgb -= (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1. - self) + reflectedLight.indirectDiffuse * (1. - dim);
+    directLight.color *= self; reflectedLight.indirectDiffuse *= dim;
+  }`;
+const HOLLOW = /* glsl */`gl_FragColor.rgb *= 1. - lnTone.x * exp(-vViewPosition.z / 330.);`;
+
+/**
+ * Material and shadow material for the stand-ins. `final` is the shared leaf transmission snippet;
+ * `species` lists, by species number, { hollow, far, lit }: the share of light the hollow-darkening pass takes from the
+ * real plant (0 where that pass is off) and the shares of the sun that reach the far and the sunny side of its crown.
+ */
+export function impostorMaterial(tex, final, coverage, tone = '', species = []) {
+  const uniforms = { tImp: { value: tex.map }, tImpN: { value: tex.normalMap } }, each = Array.from({ length: 16 }, (_, i) => new THREE.Vector3(species[i]?.hollow || 0, species[i]?.far ?? .12, species[i]?.lit ?? .62));
   const m = patch(new THREE.MeshStandardMaterial({ alphaTest: .45, side: THREE.DoubleSide, roughness: .9, alphaToCoverage: coverage }), 'green-imp', {
-    uniforms: { ...uniforms, uGreenEye: EYE }, vPars: VPARS, vertex: PLACE,
-    fPars: 'uniform sampler2D tImp, tImpN; varying vec4 vImp; varying vec3 vRot; varying float vFade, vLeaf; vec2 impUv, impDx, impDy;' + CELL,
-    color: /* glsl */`{ float j = lnIGN(gl_FragCoord.xy); if (vFade <= j) discard; float s = vRot.z > 99. ? .125 : .0625;
-      impUv = impCell(lnIGN(gl_FragCoord.yx + 17.)) * .0625; impDx = dFdx(vImp.xy) * s * .6; impDy = dFdy(vImp.xy) * s * .6;
+    uniforms: { ...uniforms, uGreenEye: EYE, uImpTone: { value: each } }, vPars: VPARS, vertex: PLACE,
+    fPars: 'uniform vec3 uImpTone[16]; uniform sampler2D tImp, tImpN; varying vec4 vImp; varying vec3 vRot; varying float vFade, vLeaf; vec2 impUv, impDx, impDy;' + CELL,
+    color: /* glsl */`{ float j = lnIGN(gl_FragCoord.xy); if (vFade <= j) discard; vec2 s = ${UVS} * (vRot.z > 99. ? 1.2 : .6);
+      impUv = impCell(lnIGN(gl_FragCoord.yx + 17.)) * ${UVS}; impDx = dFdx(vImp.xy) * s; impDy = dFdy(vImp.xy) * s;
       diffuseColor *= textureGrad(tImp, impUv, impDx, impDy); }` + tone,
     // a card's own normal means nothing: ask for the sun's shadow as seen from the sun
     normal: /* glsl */`{ nonPerturbedNormal = normalize((viewMatrix * vec4(uSunDir, 0.)).xyz); vec3 n = textureGrad(tImpN, impUv, impDx, impDy).xyz * 2. - 1.;
       normal = normalize((viewMatrix * vec4(vRot.x * n.x + vRot.y * n.z, n.y, vRot.x * n.z - vRot.y * n.x, 0.)).xyz); }`,
-    final });
+    final: SHADE + final });
+  const patched = m.onBeforeCompile; m.onBeforeCompile = sh => { patched(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n' + HOLLOW); };
+  m.userData.tone = each;
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: .45, side: THREE.DoubleSide });
   d.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms, { uGreenEye: EYE });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VPARS).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + PLACE);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tImp; varying vec4 vImp; varying vec3 vRot;' + CELL).replace('#include <alphatest_fragment>', 'diffuseColor.a = texture2D(tImp, impCell(.5) * .0625).a;\n#include <alphatest_fragment>');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tImp; varying vec4 vImp; varying vec3 vRot;' + CELL).replace('#include <alphatest_fragment>', 'diffuseColor.a = texture2D(tImp, impCell(.5) * ' + UVS + ').a;\n#include <alphatest_fragment>');
   };
   d.customProgramCacheKey = () => 'ln:green-imp-depth';
   return { material: m, depthMaterial: d };
 }
 /** Render-space eye position, written once a frame; w is unused. */
 export const EYE = { value: new THREE.Vector4(0, 1e6, 0, 0) };
-/** A fresh quad for one instance list; data: Float32Array(4n) of species, near distance, crown height, lean. */
+/** A fresh quad for one instance list; data: Float32Array(4n) of species, distance at which it has fully taken over (0: always drawn), height of the card's middle over the foot, and how far that middle stands off the foot towards the plant's own +z. */
 export function impostorQuad(data) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));

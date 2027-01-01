@@ -194,14 +194,14 @@ export function grassClump(seed, blades, seg, width) {
   return { P, N, U, I };
 }
 
-/** Small standing or walking figures for the middle distance; the crowd system supplies people close by. */
+/** Small standing figures for the middle distance; the crowd system supplies people close by, and everyone who walks. */
 export function figure(kind) {
   const P = [], N = [], C = [], I = [], skin = [.30, .17, .10], hair = [.02, .015, .012];
   const limb = (a, b, r0, r1, col, n = 6, sq = 1) => { const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).normalize(), u = new THREE.Vector3(1, 0, 0).addScaledVector(d, -d.x).normalize(), w = d.clone().cross(u), k = P.length / 3; for (let i = 0; i <= n; i++) { const t = i / n * 6.2832, c = Math.cos(t), s = Math.sin(t); for (const [e, r] of [[a, r0], [b, r1]]) { P.push(e[0] + (u.x * c + w.x * s * sq) * r, e[1] + (u.y * c + w.y * s * sq) * r, e[2] + (u.z * c + w.z * s * sq) * r); N.push(u.x * c + w.x * s, u.y * c + w.y * s, u.z * c + w.z * s); C.push(...col); } } for (let i = 0; i < n; i++) { const q = k + i * 2; I.push(q, q + 1, q + 3, q, q + 3, q + 2); } };
   const ball = (x, y, z, r, col, sy = 1) => { const g = new THREE.SphereGeometry(r, r > .06 ? 6 : 4, r > .06 ? 4 : 2), k = P.length / 3, p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { P.push(p.getX(i) + x, p.getY(i) * sy + y, p.getZ(i) + z); N.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(...col); } for (const i of g.index.array) I.push(i + k); };
   const looks = [ // top, trousers, robe?, stride
     [[.62, .62, .60], [.62, .62, .60], 1, 0], [[.02, .02, .025], [.02, .02, .025], 1, 0], [[.03, .17, .17], [.03, .035, .05], 0, .16], [[.35, .33, .30], [.05, .05, .07], 0, 0], [[.07, .08, .11], [.12, .10, .08], 0, .2], [[.26, .06, .07], [.03, .03, .04], 0, 0], [[.10, .22, .30], [.20, .18, .15], 0, .12]];
-  const [top, low, robe, st] = looks[kind % looks.length], female = kind % 2;
+  const [top, low, robe] = looks[kind % looks.length], female = kind % 2, st = 0;      // they stay where they are, so they stand: nobody is posed in mid-stride
   if (robe) { limb([0, .04, 0], [0, 1.05, 0], .24, .17, low, 8, .8); limb([0, 1.05, 0], [0, 1.45, 0], .17, .19, top, 8, .65); ball(0, 1.45, 0, .19, top, .4); ball(0, 1.62, -.015, .125, kind ? [.02, .02, .025] : [.6, .58, .55], 1.15); ball(0, 1.62, .035, .1, skin, 1.1); }
   else { limb([.09, .02, st], [.08, .9, 0], .055, .085, low); limb([-.09, .02, -st], [-.08, .9, 0], .055, .085, low); limb([0, .86, 0], [0, 1.42, 0], .15, female ? .15 : .19, top, 8, .6); ball(0, 1.42, 0, female ? .15 : .19, top, .4); ball(0, 1.62, .01, .1, skin, 1.2); ball(0, 1.66, -.02, .108, hair, 1.05); if (female) limb([0, 1.62, -.06], [0, 1.4, -.09], .08, .06, hair, 5); }
   for (const e of [-1, 1]) limb([e * .2, 1.4, 0], [e * .25, .9, (kind % 3 - 1) * .1 * e], .05, .035, top, 5);

@@ -214,7 +214,7 @@ export function createRiders(ctx, max) {
     begin(on) { n = 0; if (!mesh && --wait < 0) { wait = 60; find(); } if (mesh) mesh.visible = on; },
     add(x, y, z, heading, id) {
       if (!mesh || n >= max) return; const cx = ctx.camera.position.x - x, cz = ctx.camera.position.z - z, fx = Math.cos(heading), fz = Math.sin(heading), a = Math.round(Math.atan2(cx * fz - cz * fx, cx * fx + cz * fz) / (Math.PI / 4)) & 7;
-      cell.array[n] = (id >>> 3) % 9 * 40 + 32 + a; const t = TINT[id % 6]; tint.array.set(t, n * 3); put(mesh.instanceMatrix.array, n++, x, y, z);
+      cell.array[n] = (id >>> 3) % 9 * 48 + 32 + a;      // 48 cells a character; 32 is the standing pose const t = TINT[id % 6]; tint.array.set(t, n * 3); put(mesh.instanceMatrix.array, n++, x, y, z);
     },
     end() { if (!mesh) return; mesh.count = n; mesh.instanceMatrix.needsUpdate = cell.needsUpdate = tint.needsUpdate = true; },
   };

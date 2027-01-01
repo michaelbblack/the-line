@@ -100,7 +100,7 @@ function lookout(K, q, y, z, lod) {
   for (let i = 0; i <= 4; i++) { const x = a + .6 + (b - a - 1.2) * i / 4; for (const d of [91, 96]) K.box('dark', x - .015, x + .015, h + .3, y + q.h, z(d) - .015, z(d) + .015, 'yY'); }
 }
 /** Visitors at the glass, standing still: [pose, x from the middle, |z|, turn from facing out] */
-const LOOKERS = [['stand', -4.9, 95.5, .25], ['stand', -4.1, 95.6, -.5], ['stand', 3.9, 95.5, .1], ['walk', 8.2, 94.1, 1.4], ['stand', 6.3, 88.3, .5]];
+const LOOKERS = [['stand', -4.9, 95.5, .25], ['stand', -4.1, 95.6, -.5], ['stand', 3.9, 95.5, .1], ['stand', 8.2, 94.1, 1.4], ['stand', 6.3, 88.3, .5]];
 function lookers(v, k) {
   const crowd = new Crowd(figures); crowd.pick = v * 5 + k; for (const q of plan(v).portals) if (q.level === k) { const w = q.x1 - q.x0, c = (q.x0 + q.x1) / 2; for (const [pose, x, d, turn] of LOOKERS) if (Math.abs(x) < w / 2 - 1.5) crowd.add(pose, c + x, k * 100, q.side * d, (q.side > 0 ? 0 : Math.PI) + turn); }
   const m = crowd.mesh(0); if (!m) return null; const s = m.geometry.userData.split.near; m.geometry.setDrawRange(0, s.all); return { ...m, y0: k * 100, y1: k * 100, reach: 14 };
@@ -118,7 +118,8 @@ function galleries(K, v, lod, walk, solid) {
     K.box('dark', q.x0, q.x1, y, y + .02, z(43.85), z(44.15), 'y');
     if (lod) continue;
     K.near(q.level, () => {
-    for (const e of [-.3, .3]) { F.slab(K, solid, cx + e * w, y, z(92.8), Math.min(7.4, w * .33)); F.bench(K, solid, cx + e * w, y, z(60), Math.PI / 2, 3); F.bench(K, solid, cx + e * w, y, z(72), Math.PI / 2, 3); }
+    for (const e of [-.3, .3]) { const in_ = e < 0 ? Math.PI / 2 : -Math.PI / 2;      // both rows face the rill and the tables in the middle, backs to the walls
+      F.slab(K, solid, cx + e * w, y, z(92.8), Math.min(7.4, w * .33)); F.bench(K, solid, cx + e * w, y, z(60), in_, 3); F.bench(K, solid, cx + e * w, y, z(72), in_, 3); }
     F.scope(K, solid, cx + 1.7, y, z(95.5), -s); F.scope(K, solid, cx - 1.7, y, z(95.5), -s);
     for (const [a, b, d] of [[cx - 8.6, cx - 5.5, 95.3], [cx + 5.5, cx + 8.6, 95.3], [cx - w * .3 - 2.6, cx - w * .3 + 2.6, 90.6], [cx + w * .3 - 2.6, cx + w * .3 + 2.6, 90.6]]) F.trough(K, solid, r, a, b, Math.min(z(d), z(d + .9)), Math.max(z(d), z(d + .9)), y, .42, 'bronze', .85, .34);
     F.pot(K, solid, cx - w * .3, y, z(66), 1.1); F.pot(K, solid, cx + w * .3, y, z(66), 1.1); F.pot(K, solid, cx - w * .3, y, z(52), .9); F.pot(K, solid, cx + w * .3, y, z(52), .9);
@@ -199,7 +200,7 @@ function roof(K, v, lod, solid) {
     // low posts along both walks every 14 m, bollards between them and beside the beds (POOLS in public-materials.js puts light under each)
     for (let i = -5; i < 5; i++) { const x = i * 14 + 7; if (Math.abs(x) > 12) F.lamp(K, solid, x, y, s * P.ROOF_POSTS[0], true, 1); F.lamp(K, solid, x, y, s * P.ROOF_POSTS[1], true, 1); }
     K.near(5, () => {
-      for (let i = -4; i <= 4; i++) F.bench(K, solid, i * 14 + (i % 2 ? 4 : 2), y, s * 95.35, s > 0 ? 0 : Math.PI, 2.6);
+      for (const x of P.ROOF_EDGE_SEATS) F.bench(K, solid, s * x, y, s * P.ROOF_EDGE_Z, s > 0 ? Math.PI : 0, 2.6);      // backs to the parapet, facing the gardens
       for (let i = -10; i < 10; i++) { const x = i * 7 + 3.5; if (Math.abs(x) < 12) continue; for (const a of P.ROOF_BOLLARDS) if (!beds.some(b => x > b.x0 - .2 && x < b.x1 + .2 && s * a > b.z0 - .2 && s * a < b.z1 + .2) && a > 34) F.bollard(K, x, y, s * a); }
     });
   }
@@ -212,7 +213,7 @@ function roof(K, v, lod, solid) {
     K.near(5, () => { shades(0);
       const Z = (a, b) => s > 0 ? [a, b] : [-b, -a]; for (const x of at) { F.slab(K, solid, x, y, s * 33.3, 5.2); }
       for (const [a, b] of gapsOut([[-13.4, 13.4], ...heads.map(q => [q.x - q.w / 2 - 2, q.x + q.w / 2 + 2]), ...at.map(x => [x - 5.7, x + 5.7])])) if (b - a > 1.5) F.trough(K, solid, g, a, b, ...Z(32.15, 32.98), y, .4, 'sand', .95, .55);
-      for (let i = -4; i <= 4; i++) { const x = i * 14; if (!i || heads.some(q => Math.abs(q.x - x) < q.w / 2 + 2.6)) continue; F.bench(K, solid, x, y, s * 27.2, s > 0 ? Math.PI : 0, 2.4); }
+      for (let i = -4; i <= 4; i++) { const x = i * 14; if (!i || heads.some(q => Math.abs(q.x - x) < q.w / 2 + 2.6) || hash(v, s, i, 57) % 3 === 0) continue; F.bench(K, solid, x, y, s * 27.2, s > 0 ? Math.PI : 0, 2.4); }      // two in three places, so the row has gaps
     });
   }
   const draw = lo => { let n = 0; for (const s of [-1, 1]) for (const cx of [-55, -28, 28, 55]) F.roofFeature(K, lo ? null : solid, rng(v, n, 556), kinds[n++], cx, y, s * 55, lo); };

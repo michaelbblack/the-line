@@ -50,6 +50,7 @@ tower |x|<9, 44<|z|<62, full height, lift doors on the canyon face at |z|=44.
 | lifts, shuttles | systems/lifts.js, systems/shuttles.js |
 | rail | systems/rail.js |
 | people | systems/people.js |
+| school | world/school.js (open-air classes, one per 800 m module; children are static posed figures, in session 07:30-16:45) |
 | ui | ui/*, css/*, index.html, places.js |
 | climate, audio | systems/climate.js, systems/audio.js |
 | architect (main session) | config.js, layout.js, main.js, modules.js, core/chunks.js, core/player.js, core/assets.js, tools/ |

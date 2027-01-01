@@ -11,7 +11,7 @@ import { plan, variantOf } from '../layout.js';
 import { BAY, BAYS, EDGE, bayAt, kindOf } from '../config.js';
 import { makeAtlas, makeIvy } from './greenery-atlas.js';
 import { SPECIES, tree, tuft, sprigs, vine } from './greenery-plants.js';
-import { bake, impostorMaterial, impostorQuad, EYE, PLANAR, SWITCH, JITTER } from './greenery-impostor.js';
+import { bake, impostorMaterial, impostorQuad, EYE, PLANAR, FADE, JITTER } from './greenery-impostor.js';
 import { skinMaterial, skinBuilder, TILE } from './greenery-skin.js';
 import { createNear } from './greenery-near.js';
 
@@ -114,10 +114,11 @@ async function palmModel() {
   return parts;
 }
 
-// Which stand-in a species uses: [picture, scale against the pictured plant]
-const LOOKS = ['big', 'broad', 'tall', 'olive', 'acacia', 'palm', 'bush'];
-const LIKE = { big: ['big', 1], broad: ['broad', 1], ficus: ['broad', .8], lean: ['broad', .72], tall: ['tall', 1], olive: ['olive', 1], small: ['olive', .68], mangrove: ['olive', .95], acacia: ['acacia', 1], palm: ['palm', 1],
-  maple: ['broad', .72, [3.4, 1.05, .7]], bush: ['bush', 1], bloom: ['bush', 1, [2.7, .72, 1.75]], autumn: ['bush', 1, [2.9, 1.25, .7]], white: ['bush', 1, [1.9, 1.5, 1.9]] };
+// Every kind of plant is photographed for its own stand-in: a borrowed picture would put another tree in its place at the change-over.
+const LOOKS = [...Object.keys(SPECIES), 'palm'];
+// Share of its light that the hollow-darkening picture pass takes from the fine plant of each kind, measured where its stand-in
+// takes over (mean of sun from behind, sun ahead, open roof and canyon shade). Deep, lumpy crowns lose most; flat and low ones nothing.
+const HOLLOW = { big: .33, broad: .25, ficus: .28, tall: .22, olive: .2, lean: .21, small: .12, maple: .14 };
 const TUFTS = new Set(['sprigs', 'grass', 'reed']), CURTAIN = [3, 3, 6, 6, 6, 10, 10, 10];
 // drifts of colour, linear
 const HUES = { magenta: [.31, .06, .145], red: [.21, .05, .036], amber: [.36, .185, .055] };
@@ -143,21 +144,23 @@ export async function create(ctx) {
   const nearProto = key => ({ parts: key === 'palm' ? palm.map(p => p.near) : [{ geometry: geo(key), ...leafNear }] });
 
   // pictures of every kind of plant for the distance
-  const sphere = n => { if (n === 'palm') { const top = Math.max(...palm.map(p => p.top)); return { cy: top * .5, R: top * .56 }; } const s = SPECIES[n], top = s.cy + s.ry + s.lump * .5, cy = s.foot ? s.cy : top / 2; return { cy, R: Math.max(top - cy, s.rx + s.lump * .55) * 1.03 }; };
+  // the framed sphere: as high as the plant, and for a leaning tree half-way out to its crown
+  const sphere = n => { if (n === 'palm') { const top = Math.max(...palm.map(p => p.top)); return { cy: top * .5, cz: 0, R: top * .56 }; } const s = SPECIES[n], top = s.cy + s.ry + s.lump * .5, cy = s.foot ? s.cy : top / 2, cz = (s.lean || 0) / 2; return { cy, cz, R: Math.max(top - cy, s.rx + s.lump * .55 + cz) * 1.03 }; };
   const PIC = Object.fromEntries(LOOKS.map((n, i) => [n, { i, ...sphere(n) }]));
   const pics = bake(ctx.renderer, LOOKS.map(n => ({ ...PIC[n], parts: n === 'palm' ? palm.map(p => ({ geometry: p.far.geometry, map: p.far.material.map, cut: p.far.leaf ? .4 : 0, tint: p.far.material.color })) : [{ geometry: geo(n + '0'), map: atlas, cut: .45 }] })),
     CURTAIN.map((len, i) => ({ w: 5.4, y0: -len - .1, y1: 1, parts: [{ geometry: geo('vine' + i), map: atlas, cut: .45 }] })), density > .5 ? 2048 : 1024);
-  const imp = impostorMaterial(pics, THROUGH, a2c, SOBER);
+  const imp = impostorMaterial(pics, THROUGH, a2c, SOBER, LOOKS.map(n => ({ hollow: ctx.q.ao ? HOLLOW[n] || 0 : 0, far: SPECIES[n] ? Math.min(.12, Math.max(.04, .3 / SPECIES[n].rx)) : .12, lit: SPECIES[n]?.flat ? 1 : .62 })));
 
   // ------------------------------------------------------------ tiers: how far each kind is drawn in full
   const D = density > .9 ? 1 : density > .5 ? .8 : .42, TIERS = new Map();
   function tiersOf(p) {
     let t = TIERS.get(p); if (t) return t;
-    // each plant changes over within SWITCH metres, at a distance of its own: no belt of half-drawn plants
-    const two = (a, b, cast) => [{ key: p + '0', in0: 0, in1: 0, out0: a * D - SWITCH, out1: a * D, cast }, { key: p + '1', in0: a * D - SWITCH, in1: a * D, out0: b * D - SWITCH, out1: b * D, cast }];
-    if (TUFTS.has(p)) { const f = (p === 'reed' ? 46 : 32) * D; t = [{ key: p, in0: 0, in1: 0, out0: f - SWITCH, out1: f }]; }
-    else if (p.startsWith('vine')) t = [{ key: p, in0: 0, in1: 0, out0: 40 * D - SWITCH, out1: 40 * D, cast: true }];
-    else if (p === 'palm') t = [{ key: p, in0: 0, in1: 0, out0: 80 * D - SWITCH, out1: 80 * D, cast: true }];
+    // each plant cross-fades into its next version over a stretch before a distance of its own (the shaders vary it from plant to plant): no belt of half-drawn plants
+    const two = (a, b, cast) => [{ key: p + '0', in0: 0, in1: 0, out0: a * D * (1 - FADE.near), out1: a * D, cast }, { key: p + '1', in0: a * D * (1 - FADE.near), in1: a * D, out0: b * D * (1 - FADE.far), out1: b * D, cast }];
+    const one = (f, cast) => [{ key: p, in0: 0, in1: 0, out0: f * D * (1 - FADE.far), out1: f * D, cast }];
+    if (TUFTS.has(p)) t = one(p === 'reed' ? 46 : 32);                       // nothing stands in for these: they thin out
+    else if (p.startsWith('vine')) t = one(40, true);
+    else if (p === 'palm') t = one(80, true);
     else if (SPECIES[p].foot) t = two(20, 40, false);
     else t = SPECIES[p].cy < 5 ? two(24, 52, true) : two(29, 64, true);
     t.far = t.at(-1).out1; TIERS.set(p, t); return t;
@@ -361,9 +364,10 @@ export async function create(ctx) {
         const n = +t.p[4], len = CURTAIN[n], mid = (1 - len - .1) / 2; m4.compose(v3.set(t.x, t.y + mid * t.sy, t.z), q4.setFromEuler(e3.set(0, t.yaw, 0)), s3.set(2.7 * grow, (len + 1.1) / 2 * t.sy, 1));
         M.push(...m4.elements); C.push(...t.col); A.push(PLANAR + n, far, mid * t.sy, 0); continue;
       }
-      const [look, scale, hue] = LIKE[t.p], P = PIC[look], k = t.k * scale * (t.pin ? Math.min(grow, 1.1) : grow), lean = (SPECIES[t.p]?.lean || 0) * t.k, up = P.cy * t.k * scale * t.sy;
-      m4.compose(v3.set(t.x + Math.sin(t.yaw) * lean, t.y + up, t.z + Math.cos(t.yaw) * lean), q4.setFromEuler(e3.set(0, t.yaw, 0)), s3.set(P.R * k, P.R * k * t.sy, P.R * k));
-      M.push(...m4.elements); C.push(t.col[0] * (hue?.[0] ?? 1), t.col[1] * (hue?.[1] ?? 1), t.col[2] * (hue?.[2] ?? 1)); A.push(P.i, far, up, lean);
+      // the card stands where the picture was framed: about the middle of the plant, at the plant's own size
+      const P = PIC[t.p], k = t.k * (t.pin ? Math.min(grow, 1.1) : grow), off = P.cz * t.k, up = P.cy * t.k * t.sy;
+      m4.compose(v3.set(t.x + Math.sin(t.yaw) * off, t.y + up, t.z + Math.cos(t.yaw) * off), q4.setFromEuler(e3.set(0, t.yaw, 0)), s3.set(P.R * k, P.R * k * t.sy, P.R * k));
+      M.push(...m4.elements); C.push(...t.col); A.push(P.i, far, up, off);
     }
     return M.length ? { geometry: impostorQuad(new Float32Array(A)), ...imp, matrices: new Float32Array(M), colors: new Float32Array(C), cast: true, receive: true } : null;
   }

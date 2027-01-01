@@ -58,7 +58,11 @@ export const SPECIES = {
   maple:    { cy: 5.2, rx: 3.4, ry: 2.7, lumps: 17, lump: 1.1, cells: ['amber'], cards: 34, size: .5, trunk: .16, stems: 2 },
 };
 
-/** Lod 0: hundreds of fine sprays gathered in lumps on real branch tips, with gaps between the lumps; lod 1: the same tree with fewer, larger sprays. */
+/**
+ * Lod 0: hundreds of fine sprays gathered in lumps on real branch tips, with gaps between the lumps.
+ * Lod 1 is the same tree, worked out from the very same sprays: every stem and branch where it was, and each
+ * handful of neighbouring sprays replaced by one larger card at their middle, with their leaf area, shade and facing.
+ */
 export function tree(name, lod, density) {
   const s = SPECIES[name], r = rng(77, name.length, name.charCodeAt(0), name.charCodeAt(1)), b = builder();
   const lean = s.lean || 0, C = V(0, s.cy, lean), H = s.cy + s.ry, full = .5 + .5 * density;
@@ -69,10 +73,10 @@ export function tree(name, lod, density) {
     const inner = i >= s.lumps - Math.ceil(s.lumps * .14), t = (i + .5) / s.lumps, u = s.flat ? r.range(-.5, .8) : 1 - t * 1.55, a = i * 2.39996 + r.range(-.35, .35);
     const h = Math.sqrt(Math.max(0, 1 - u * u)), k = inner ? r.range(.1, .4) : r.range(.56, .9) * (1 - .3 * s.lump / s.rx);
     const R = s.lump * r.range(.78, 1.22), rad = s.flat ? Math.sqrt(t) * .92 : h * k;
-    lumps.push({ rich: r.range(-.13, .13), p: V(C.x + Math.cos(a) * rad * s.rx, C.y + (s.flat ? u * s.ry * .6 - rad * rad * .5 : (inner ? 0 : u) * k * s.ry * 1.05), C.z + Math.sin(a) * rad * s.rx), R, tint: r.range(-.16, .2), dark: r.range(.78, 1.24) });
+    lumps.push({ rich: r.range(-.13, .13), p: V(C.x + Math.cos(a) * rad * s.rx, C.y + (s.flat ? u * s.ry * .6 - rad * rad * .5 : (inner ? 0 : u) * k * s.ry * 1.05), C.z + Math.sin(a) * rad * s.rx), R, tint: r.range(-.16, .2), dark: r.range(.78, 1.24), sprays: [] });
   }
-  // wood
-  const stems = lod ? Math.min(2, s.stems) : s.stems, sides = lod ? 5 : 8;
+  // wood. Both levels draw the same numbers in the same order, so that everything after it falls in the same place.
+  const stems = s.stems, sides = lod ? 5 : 8;
   for (let i = 0; i < stems; i++) {
     const a = i * 2.4 + 1, spread = s.stems > 1 ? 1 : 0;
     const foot = V(Math.cos(a) * s.trunk * 1.4 * spread, -.25, Math.sin(a) * s.trunk * 1.4 * spread);
@@ -84,18 +88,18 @@ export function tree(name, lod, density) {
     const top = C.clone().add(V(Math.cos(a) * s.rx * .25 * spread, s.ry * (s.flat ? 0 : .45), Math.sin(a) * s.rx * .25 * spread)), leader = y => fork.clone().lerp(top, y);
     if (!s.flat) b.limb(fork, top, rad * .72, rad * .2, lod ? 4 : 6, swayAt(fork.y), swayAt(top.y));
     lumps.forEach((l, j) => {
-      if (j % stems !== i || (lod && j % 2)) return;
+      if (j % stems !== i) return;
       const from = s.flat ? fork : leader(Math.min(.8, Math.max(0, (l.p.y - fork.y - l.R) / Math.max(1, top.y - fork.y) * .7))), mid = from.clone().lerp(l.p, .55); mid.y += s.flat ? .3 : -.05 * from.distanceTo(l.p);
       const w = rad * (s.flat ? .5 : .36);
-      if (lod) return b.limb(from, l.p, w, w * .3, 3, swayAt(from.y), swayAt(l.p.y));
-      b.limb(from, mid, w, w * .6, 5, swayAt(from.y), swayAt(mid.y)); b.limb(mid, l.p, w * .6, w * .22, 4, swayAt(mid.y), swayAt(l.p.y));
-      for (let q = 0; q < 3; q++) { const e = l.p.clone().add(V(r.range(-1, 1), r.range(-.3, 1), r.range(-1, 1)).normalize().multiplyScalar(l.R * .8)); b.limb(mid.clone().lerp(l.p, .7), e, w * .3, w * .08, 3, swayAt(l.p.y), swayAt(e.y)); }
+      if (lod) b.limb(from, l.p, w * .9, w * .3, 3, swayAt(from.y), swayAt(l.p.y));
+      else { b.limb(from, mid, w, w * .6, 5, swayAt(from.y), swayAt(mid.y)); b.limb(mid, l.p, w * .6, w * .22, 4, swayAt(mid.y), swayAt(l.p.y)); }
+      for (let q = 0; q < 3; q++) { const e = l.p.clone().add(V(r.range(-1, 1), r.range(-.3, 1), r.range(-1, 1)).normalize().multiplyScalar(l.R * .8)); if (!lod) b.limb(mid.clone().lerp(l.p, .7), e, w * .3, w * .08, 3, swayAt(l.p.y), swayAt(e.y)); }
     });
   }
-  const per = lod ? Math.max(3, Math.round(s.cards * .2)) : Math.round(s.cards * full), size = lod ? s.lump * .62 : s.size / Math.sqrt(full);
+  const per = Math.round(s.cards * full), size = s.size / Math.sqrt(full);
   let c = 0;
   for (const l of lumps) for (let i = 0; i < per; i++, c++) {
-    const y = 1 - 2 * (i + .5) / per, a = i * 2.39996 + r.range(-.5, .5), h = Math.sqrt(1 - y * y), rad = lod ? r.range(.35, .72) : i % 5 === 4 ? r.range(.15, .5) : r.range(.6, 1);
+    const y = 1 - 2 * (i + .5) / per, a = i * 2.39996 + r.range(-.5, .5), h = Math.sqrt(1 - y * y), rad = i % 5 === 4 ? r.range(.15, .5) : r.range(.6, 1);
     const dir = V(Math.cos(a) * h, y * (s.flat ? .42 : .82), Math.sin(a) * h), p = l.p.clone().addScaledVector(dir, l.R * rad);
     if (s.foot && p.y < .05) p.y = r.range(.05, .3);
     const n = dir.clone().multiplyScalar(.8).add(V(r.range(-.8, .8), r.range(-.3, .9), r.range(-.8, .8))).normalize();
@@ -105,11 +109,35 @@ export function tree(name, lod, density) {
     const e = V((p.x - C.x) / s.rx, (p.y - C.y) / s.ry, (p.z - C.z) / s.rx), depth = THREE.MathUtils.smoothstep(e.length(), .2, .95), sky = THREE.MathUtils.clamp(e.y * .5 + .55, 0, 1);
     const own = .22 + .9 * THREE.MathUtils.smoothstep(rad * (.5 + .5 * y), -.2, .85);
     const k = Math.max(.14, own * (.2 + .92 * depth) * (.68 + .5 * sky)) * l.dark * r.range(.84, 1.18), tip = own * depth * sky;
-    const bent = q => V(q.x - l.p.x, q.y - l.p.y, q.z - l.p.z).multiplyScalar(.5 / l.R).add(V((q.x - C.x) / s.rx * .95, (q.y - C.y) / s.ry * .8 + .35, (q.z - C.z) / s.rx * .95)).normalize();
-    b.card(CELL[lod && s.cells[0] !== 'acacia' && s.cells[0] !== 'olive' && s.cells[c % s.cells.length] === 'ficus' ? 'umbrella' : s.cells[c % s.cells.length]], p, ax.multiplyScalar(half), up.multiplyScalar(half), bent, [k * (1 + .28 * tip + l.tint), k * (1 + .22 * tip), k * (1 - .12 * tip - l.tint + l.rich)], swayAt(p.y), lod ? .5 : 1);
+    const cell = s.cells[c % s.cells.length], col = [k * (1 + .28 * tip + l.tint), k * (1 + .22 * tip), k * (1 - .12 * tip - l.tint + l.rich)];
+    if (lod) { l.sprays.push({ at: V(Math.cos(a) * h, y, Math.sin(a) * h), p, n, ax, half, col, cell, seen: s.flat ? 1 : rad * rad * rad }); continue; }
+    b.card(CELL[cell], p, ax.multiplyScalar(half), up.multiplyScalar(half), bentOf(s, C, l), col, swayAt(p.y), 1);
+  }
+  let c1 = 0; const tone = s.foot ? 1 : s.flat ? LOD1.flat : LOD1.tone[0] + LOD1.tone[1] * s.lump;
+  if (lod) for (const l of lumps) {
+    // gather the sprays of a lump round a few directions spread evenly over it
+    const n1 = Math.max(s.foot ? 6 : 4, Math.round(s.cards * LOD1.share)), seeds = [], groups = [];   // a shrub has few sprays to begin with: fewer than six cards a lump leave holes in the sparser kinds
+    for (let j = 0; j < n1; j++) { const y = 1 - 2 * (j + .5) / n1, a = j * 2.39996 + .7, h = Math.sqrt(1 - y * y); seeds.push(V(Math.cos(a) * h, y, Math.sin(a) * h)); groups.push([]); }
+    for (const q of l.sprays) { let best = 0, far = -2; seeds.forEach((d, j) => { const t = d.dot(q.at); if (t > far) { far = t; best = j; } }); groups[best].push(q); }
+    for (const g of groups) {
+      if (!g.length) continue;
+      const p = V(0, 0, 0), n = V(0, 0, 0), ax = V(0, 0, 0), col = [0, 0, 0], cell = s.cells[c1++ % s.cells.length]; let area = 0, seen = 0;   // kinds of spray in the same proportion as on the fine tree
+      // the shade of the card is that of the sprays one saw: the outer ones, which hid those deep in the lump
+      for (const q of g) { const w = q.half * q.half; area += w; p.addScaledVector(q.p, w); n.addScaledVector(q.n, w); ax.addScaledVector(q.ax, ax.dot(q.ax) < 0 ? -w : w); seen += w * q.seen; for (let i = 0; i < 3; i++) col[i] += q.col[i] * w * q.seen; }
+      p.multiplyScalar(1 / area); if (n.lengthSq() < area * area * .04) n.copy(p).sub(l.p); n.normalize();
+      // the larger card reaches further than the sprays did: it sits a little nearer the middle of its lump, and no lower than they went
+      p.sub(l.p).multiplyScalar(LOD1.pull).add(l.p); if (s.foot && p.y < .05) p.y = .05;
+      ax.cross(n); if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0).cross(n); ax.normalize(); const up = n.clone().cross(ax), half = s.foot ? Math.sqrt(area) * LOD1.low : Math.min(Math.sqrt(area) * LOD1.gain, l.R * LOD1.most);
+      // one large card shows its sprays at twice their size: the fine-leaved cell stands in for the coarse broadleaf one
+      b.card(CELL[cell === 'ficus' ? 'umbrella' : cell], p, ax.multiplyScalar(half), up.multiplyScalar(half), bentOf(s, C, l), col.map(v => v / seen * tone), swayAt(p.y), .5);
+    }
   }
   return b.build();
 }
+/** Leaf normals lean out of their lump and out of the crown, so a crown is lit as one rounded mass. */
+const bentOf = (s, C, l) => q => V(q.x - l.p.x, q.y - l.p.y, q.z - l.p.z).multiplyScalar(.5 / l.R).add(V((q.x - C.x) / s.rx * .95, (q.y - C.y) / s.ry * .8 + .35, (q.z - C.z) / s.rx * .95)).normalize();
+/** Lod 1: cards per lump as a share of the species' sprays, their size against the leaf area they replace (trees, shrubs) and at most against their lump, and how far out in the lump they sit. Set by measuring the silhouettes of both levels. */
+const LOD1 = { share: .3, gain: 1.04, low: .88, most: 1.05, pull: .9, tone: [.92, .09], flat: .92 };   // tone: large cards shade each other more than the sprays did, by lump size; flat crowns the other way
 
 /** Unit crown: crossed cards of radius 1 about the origin (used by districts that draw their own far trees). */
 export function blob(cell, horizontal = true) {
