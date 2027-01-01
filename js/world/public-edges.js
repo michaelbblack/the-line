@@ -157,7 +157,8 @@ export function bridge(K, v, b, lod, walk, solid) {
     if (lod) return;
     K.near(b.level, () => {
       const r = rng(v, b.level, 71); for (let i = 0; i < 5; i++) K.rock('rock', q.x + r.range(-3, 3), y + .2, r.range(-2.4, 2.4), r.range(.4, 1), r.range(.3, .7), r.range(.4, 1), i + v);
-      for (const e of [-1, 1]) for (const s of [-1, 1]) { F.bench(K, solid, q.x + e * 7.6, y, s * 2.2, e * Math.PI / 2, 3); F.lamp(K, solid, b.x + e * (b.w / 2 - 1.3), y, s * 13); }
+      // benches with their backs against the two ends of the pool, looking along the bridge: out of the way round the pool and clear of the kiosk and stall counters
+      for (const e of [-1, 1]) for (const s of [-1, 1]) { F.bench(K, solid, q.x + e * 2.2, y, s * (q.hz + .45), s > 0 ? 0 : Math.PI, 3); F.lamp(K, solid, b.x + e * (b.w / 2 - 1.3), y, s * 13); }
       for (let i = 0; i < 32; i++) { const g = t => t / 32 * 6.2832, P2 = (t, d) => [q.x + Math.cos(t) * d, y + .018, Math.sin(t) * d * .92]; K.quad('bronze', [P2(g(i), 8.6), P2(g(i + 1), 8.6), P2(g(i + 1), 8.9), P2(g(i), 8.9)].reverse()); }
       for (const e of [-1, 1]) F.slot(K, solid, r, e > 0 ? 'market' : 'kiosk', q.x + e * (b.w / 2 - 6.6), y, 0, 5, 0, 0, true);
       for (const s of [-1, 1]) F.cafe(K, solid, r, b.x, y, s * 23.2, Math.min(12, b.w - 22), 2.6, 0);

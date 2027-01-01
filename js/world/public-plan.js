@@ -23,6 +23,11 @@ export const LANES = { floor: [32.6, 38], deck: [35.6, 38], roof: [42.6, 45.4], 
 /** |z| of the roof's low lamp posts (every 14 m, x = 7 mod 14) and bollards (every 7 m, x = 3.5 mod 7). */
 export const ROOF_POSTS = [46, 90.6], ROOF_BOLLARDS = [32.5, 42.3, 65.5];
 
+/** Benches along the roof's outer walk: bay-local x on the south side (the north side mirrors x), in pairs and singles with
+ *  uneven gaps. They stand with their backs against the parapet kerb and face the gardens: seated, the parapet and the
+ *  ledge beyond it hide everything but a sliver of horizon, so the view out is for people standing at the rail between them. */
+export const ROOF_EDGE_Z = 95.35, ROOF_EDGE_SEATS = [-59.7, -56.3, -39, -18.7, -15.3, 13, 28.3, 31.7, 55.5];
+
 /** The stream on the canyon floor: centre line z and half width at x. */
 const streamCoef = memo(v => { const r = rng(v, 901); return [r.range(-1.6, 1.6), r.range(-1, 1), r.range(.2, .8)]; });
 export function streamAt(v, x) {
