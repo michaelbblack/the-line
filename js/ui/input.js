@@ -96,17 +96,43 @@ export function createInput(ctx, root, host) {
   if (matchMedia('(pointer:coarse)').matches) setTouch();
   ctx.on('mode', () => { const d = p.mode === 'drone'; document.body.classList.toggle('flying', d); fly.textContent = d ? 'Land' : 'Fly'; });
 
-  // ---- gamepad
-  const was = []; const dz = v => Math.abs(v) < .16 ? 0 : (v - Math.sign(v) * .16) / .84;
-  function poll(dt) {
-    let g = null; try { for (const q of navigator.getGamepads?.() || []) if (q?.connected && q.axes.length > 3) { g = q; break; } } catch {}
-    if (!g) { if (pad.f || pad.s || pad.u) { pad.f = pad.s = pad.u = 0; pad.run = false; sync(); } return; }
-    const b = i => g.buttons[i]?.value || 0, hit = i => { const on = b(i) > .5, r = on && !was[i]; was[i] = on; return r; };
-    pad.f = -dz(g.axes[1]); pad.s = dz(g.axes[0]); pad.u = b(7) - b(6); pad.run = b(5) > .5 || b(10) > .5; sync();
-    if (!host.blocked()) look(dz(g.axes[2]) * dt * 1100, dz(g.axes[3]) * dt * 800);
-    const go = c => host.command(c, { target: document.body, pad: true });
-    if (hit(0)) go(host.blocked() ? 'Enter' : host.entered() ? 'KeyE' : 'Enter'); if (hit(1)) go('Escape'); if (hit(3)) go('KeyF');
-    if (hit(9)) go('KeyM'); if (hit(8)) go('KeyG'); if (hit(12)) go('ArrowUp'); if (hit(13)) go('ArrowDown');
+  // ---- gamepad (standard layout: Xbox, PlayStation and the like). Browsers show a pad only after one of its buttons is pressed.
+  const was = [], dz = v => Math.abs(v) < .16 ? 0 : (v - Math.sign(v) * .16) / .84, ease = v => v * (.35 + .65 * Math.abs(v));
+  let padOn = false, greeted = false, runLatch = false, navK = '', navT = 0, zoomed = false;
+  const padOff = () => { if (padOn) { padOn = false; document.body.classList.remove('pad'); } };
+  addEventListener('keydown', padOff); addEventListener('pointerdown', padOff);
+  const seen = e => e.offsetParent !== null && !e.disabled;
+  function step(panel, ask, d, e, go) {
+    if (ask || !panel) { go(d > 0 || e > 0 ? 'ArrowDown' : 'ArrowUp'); return; }
+    const a = document.activeElement;
+    if (e && a?.type === 'range' && panel.contains(a)) { e > 0 ? a.stepUp() : a.stepDown(); a.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    const all = [...panel.querySelectorAll('button, input, a[href], select')].filter(seen); if (!all.length) return;
+    const at = all.indexOf(a), to = all[at < 0 ? 0 : (at + (d || e) + all.length) % all.length]; to.focus(); to.scrollIntoView({ block: 'nearest' });
   }
-  return { lock, unlock, locked, poll, sync, isTouch: () => touch, wants: () => wanted, clear() { keys.clear(); sync(); } };
+  function poll(dt) {
+    let g = null; try { const l = [...(navigator.getGamepads?.() || [])].filter(q => q?.connected && q.axes.length > 3); g = l.find(q => q.mapping === 'standard') || l[0] || null; } catch {}
+    if (!g) { if (pad.f || pad.s || pad.u || pad.run) { pad.f = pad.s = pad.u = 0; pad.run = false; sync(); } padOff(); return; }
+    const b = i => g.buttons[i]?.value || 0, hit = i => { const on = b(i) > .5, r = on && !was[i]; was[i] = on; return r; };
+    const go = c => host.command(c, { target: document.body, pad: true }), sx = dz(g.axes[0]), sy = dz(g.axes[1]);
+    if (!padOn && (g.buttons.some(q => q.pressed) || Math.abs(sx) + Math.abs(sy) > .5)) {
+      padOn = true; document.body.classList.add('pad');
+    }
+    if (padOn && !greeted && host.entered() && !document.querySelector('#holder .paper')) { greeted = true; host.toast('Controller ready. A uses, Y flies, X lists places. The rest is in Settings (View button).', 7); }
+    const panel = document.querySelector('#holder .paper'), ask = !!panel?.classList.contains('ask');
+    if (panel || !host.entered()) {                       // menus and the title: the stick or d-pad moves the focus, A presses, B goes back
+      if (pad.f || pad.s || pad.u || pad.run) { pad.f = pad.s = pad.u = 0; pad.run = false; sync(); }
+      const d = b(13) > .5 || sy > .6 ? 1 : b(12) > .5 || sy < -.6 ? -1 : 0, e = d ? 0 : b(15) > .5 || sx > .6 ? 1 : b(14) > .5 || sx < -.6 ? -1 : 0, k = d ? 'v' + d : e ? 'h' + e : '';
+      if (!k) navK = ''; else if (k !== navK) { navK = k; navT = .4; step(panel, ask, d, e, go); } else if ((navT -= dt) <= 0) { navT = .12; step(panel, ask, d, e, go); }
+      if (hit(0)) { const a = document.activeElement; if (ask || !panel) go('Enter'); else if (a && panel.contains(a)) a.click(); }
+      if (hit(1)) go('Escape'); if (hit(9)) go('KeyM'); if (hit(2)) go('KeyG'); if (hit(8)) go('KeyO');
+      for (const n of [3, 4, 5, 10, 11, 12, 13, 14, 15]) hit(n); return;
+    }
+    const flying = p.mode === 'drone'; if (hit(10)) runLatch = !runLatch; if (!sx && !sy) runLatch = false;
+    pad.f = -sy; pad.s = sx; pad.u = flying ? b(7) - b(6) : 0; pad.run = runLatch || (!flying && b(7) > .5); sync();
+    look(ease(dz(g.axes[2])) * dt * 1300, ease(dz(g.axes[3])) * dt * 900);
+    if (hit(0)) go('KeyE'); if (hit(1)) go('Escape'); if (hit(3)) go('KeyF'); if (hit(2)) go('KeyG'); if (hit(9)) go('KeyM'); if (hit(8)) go('KeyO');
+    if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); if (hit(12)) go('KeyK'); if (hit(13)) go('KeyT'); if (hit(14)) go('Digit1'); if (hit(15)) go('Digit2');
+    if (hit(11)) { zoomed = !zoomed; for (let n = 0; n < 14; n++) host.wheel(zoomed ? -1 : 1); }
+  }
+  return { lock, unlock, locked, poll, sync, usingPad: () => padOn, isTouch: () => touch, wants: () => wanted, clear() { keys.clear(); sync(); } };
 }

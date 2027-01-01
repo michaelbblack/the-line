@@ -174,7 +174,7 @@ export function createUI(ctx) {
     tripNow = info; if (!info) { if (!tripEl.hidden) tripEl.hidden = true; tripSig = ''; return; }
     if (tripEl.hidden) tripEl.hidden = false; put(tripTitle, info.title || ''); let line = info.detail || '', note = info.note || ''; if (!note && line.length > 64) { const m = /^(.+?\. .+?\.|.+?\.) (.+)$/.exec(line); if (m) { line = m[1]; note = m[2]; } } put(tripDetail, line); put(tripNote, note); tripBar.parentNode.hidden = info.progress == null; tripBar.style.transform = `scaleX(${clamp(info.progress || 0, 0, 1)})`;
     const sig = (info.actions || []).map(a => a.label).join('|'); if (sig === tripSig) return; tripSig = sig;
-    tripActs.replaceChildren(...(info.actions || []).map((a, i) => h('button', { type: 'button', onclick: e => { tripNow?.actions?.[i]?.act(); e.currentTarget.blur(); } }, h('kbd', {}, i + 1), a.label)));
+    tripActs.replaceChildren(...(info.actions || []).map((a, i) => h('button', { type: 'button', onclick: e => { tripNow?.actions?.[i]?.act(); e.currentTarget.blur(); } }, h('kbd', {}, input.usingPad() && i < 2 ? '\u25c0\u25b6'[i] : i + 1), a.label)));
   }
   const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
   let toastLeft = 0; function toast(t, secs) { toastEl.textContent = t; toastEl.classList.add('on'); toastLeft = secs || clamp(1.8 + t.length * .05, 2.5, 9); }
@@ -237,7 +237,7 @@ export function createUI(ctx) {
     if (toastLeft > 0 && (toastLeft -= dt) <= 0) toastEl.classList.remove('on');
     panels.time.tick(dt, panels.time.box.isConnected); if (panels.climate.box.isConnected) panels.climate.update(dt); if (sheet === 'map') map.update();
     if ((tick -= dt) > 0) return; tick = .1; where(); if (p.vehicle) body.classList.toggle('stuck', !p.vehicle.walk);
-    const n = sheet || dialog || leaving ? null : ctx.nearest(); if (!!n === prompt.hidden) prompt.hidden = !n; if (n) put(promptText, n.label);
+    const n = sheet || dialog || leaving ? null : ctx.nearest(); if (!!n === prompt.hidden) prompt.hidden = !n; if (n) put(promptText, n.label); { const c = input.usingPad() ? 'A' : 'E'; if (cap.textContent !== c) cap.textContent = c; }
     const dark = ctx.env.night > .5; if (dark !== wasNight) { wasNight = dark; body.classList.toggle('night', dark); }
   }
   // A gentle word if this machine is struggling, once.

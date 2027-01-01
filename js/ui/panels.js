@@ -81,6 +81,7 @@ export function placesPanel(ctx, go) {
 
 // ---------------------------------------------------------------- settings
 const KEYS = [['W A S D', 'Walk (arrows work too)'], ['Shift', 'Run'], ['Mouse', 'Look; drag if the pointer is free'], ['Wheel', 'Zoom'], ['E', 'Use what is in front of you'], ['F', 'Fly, or land'], ['Space, C', 'Up and down while flying'], ['M', 'Section map'], ['G', 'Places'], ['T', 'Time of day'], ['[ and ]', 'Half an hour earlier or later'], ['K', 'Climate here'], ['I', 'About the numbers'], ['O', 'Settings'], ['H', 'Hide the interface'], ['P', 'Photo mode'], ['Esc', 'Free the pointer, or close']];
+const PAD = [['Left stick', 'Walk, or fly'], ['Right stick', 'Look'], ['A', 'Use what is in front of you'], ['B', 'Back, or close'], ['Y', 'Fly, or land'], ['X', 'Places'], ['RT', 'Run; rise while flying'], ['LT', 'Descend while flying'], ['Left stick click', 'Keep running'], ['Right stick click', 'Zoom in and out'], ['LB and RB', 'Half an hour earlier or later'], ['D-pad up, down', 'Climate here; time of day'], ['D-pad left, right', 'First and second choice during a ride'], ['Menu', 'Section map'], ['View', 'Settings']];
 export function settingsPanel(ctx, apply) {
   const slide = (label, key, min, max, step, fmt) => { const out = h('output', {}, fmt(settings[key])); const i = h('input', { type: 'range', min, max, step, 'aria-label': label, oninput: () => { settings[key] = +i.value; out.textContent = fmt(settings[key]); save(); apply(key); } }); i.value = settings[key]; return h('label', { class: 'field' }, h('span', {}, label, out), i); };
   const tick = (label, key) => { const i = h('input', { type: 'checkbox', onchange: () => { settings[key] = i.checked; save(); apply(key); } }); i.checked = settings[key]; return h('label', { class: 'check' }, i, label); };
@@ -91,5 +92,7 @@ export function settingsPanel(ctx, apply) {
     tick('Invert vertical look', 'invert'), tick('Reduce motion (no head bob, drift or wind shake)', 'still'),
     h('div', { class: 'field' }, h('button', { type: 'button', class: 'plain', onclick: () => ctx.speedTest?.() }, 'Run the speed test'), h('button', { type: 'button', class: 'plain', onclick: () => ctx.speedTest?.('breakdown') }, 'Short test: where the time goes'), h('p', { class: 'fine' }, 'The full test visits twelve places, then takes two of them apart. Keep this window in front. The results stay on this page.')),
     h('h3', {}, 'Controls'), h('dl', { class: 'keys' }, KEYS.map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
-    h('p', { class: 'fine' }, 'On a touch screen, walk with your left thumb, look with your right, and push the stick past its ring to run. A gamepad works too: A uses, Y flies, B closes, Start opens the map.')) };
+    h('p', { class: 'fine' }, 'On a touch screen, walk with your left thumb, look with your right, and push the stick past its ring to run.'),
+    h('h3', {}, 'Controller'), h('dl', { class: 'keys' }, PAD.map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
+    h('p', { class: 'fine' }, 'Press any button once so the browser notices the controller. In menus, the left stick or d-pad moves, A chooses and B goes back.')) };
 }

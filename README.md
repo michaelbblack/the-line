@@ -18,6 +18,8 @@ python3 -m http.server 8000
 - `W A S D` walks, `Shift` runs, `F` flies or lands.
 - `E` uses what is in front of you: lifts (up, along and across), shuttles,
   express and local trains, the water taxi.
+- A controller works too (Xbox, PlayStation and the like): sticks to move and
+  look, `A` to use, `Y` to fly. The full list is in the settings.
 - `G` lists the places, `M` opens the section map, `T` sets the time of day,
   `K` shows the climate where you stand, `I` explains the numbers, `O` opens
   the settings and the full list of keys.
