@@ -62,6 +62,7 @@ export function createCar(scene) {
       const key = JSON.stringify(s); if (key === last) return; last = key; const W = 512, H = 304, font = '"Helvetica Neue",Helvetica,Arial,sans-serif';
       x.fillStyle = '#0b1416'; x.fillRect(0, 0, W, H); x.fillStyle = '#f4efe6'; x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = '600 104px ' + font; x.fillText(s.big, 28, 124); const w = x.measureText(s.big).width; x.font = '500 34px ' + font; x.fillStyle = '#9db4b4'; x.fillText(s.unit, 38 + w, 124);
       x.font = '500 29px ' + font; x.fillStyle = '#ffc98a'; x.fillText(s.line1, 28, 178, 380); x.fillStyle = '#c9d4d2'; x.font = '400 25px ' + font; x.fillText(s.line2, 28, 216, 380);
+      if (s.ar) { x.textAlign = 'right'; x.direction = 'rtl'; x.fillStyle = '#ffc98a'; x.font = '600 32px "Geeza Pro","Noto Sans Arabic",' + font; x.fillText(s.ar, 410, 66, 170); x.fillStyle = '#c9d4d2'; x.font = '400 25px "Geeza Pro","Noto Sans Arabic",' + font; x.fillText(s.ar2, 410, 108, 140); x.direction = 'ltr'; x.textAlign = 'left'; }
       x.fillStyle = '#26383a'; x.fillRect(28, 252, 380, 8); x.fillStyle = '#ffb45e'; x.fillRect(28, 252, 380 * s.f, 8);
       // section of the building, with the cabin's height
       const Y = v => 268 - (v + 48) / 548 * 236; x.fillStyle = '#26383a'; x.fillRect(452, Y(500), 6, Y(-48) - Y(500)); for (let k = 0; k < 6; k++) x.fillRect(440, Y(k * 100) - 1.5, 30, 3); x.fillStyle = '#ffb45e'; x.beginPath(); x.arc(455, Y(s.y), 9, 0, 7); x.fill(); t.needsUpdate = true;

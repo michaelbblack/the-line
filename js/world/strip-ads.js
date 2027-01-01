@@ -2,11 +2,13 @@
 // shop signs, all invented, drawn once on two sheets; and the surfaces that show them.
 //   sheet A: twelve wide pictures (2:1) on the left half, twelve tall ones (1:2) on the right half; the last four of each
 //            belong to creators (people who are their own brand), all made up
-//   sheet B: four printed walls (2:1), then twenty-four shop signs (4:1), in the order of TRADES in strip-plan.js
+//   sheet B: four printed walls (2:1), then twenty-four shop signs (4:1), in the order of TRADES in strip-plan.js,
+//            then the named shops in Arabic (4:1)
 import * as THREE from 'three';
 import { patch, shaderMaterial, U } from '../core/shared.js';
 import { logoSheet } from './works-art.js';
 import { mediaUniforms } from './buildings-media.js';
+import { ARABIC, drawArabic } from './brand-arabic.js';
 
 const LAT = '"Avenir Next","Segoe UI","Helvetica Neue",Inter,"DejaVu Sans",Arial,sans-serif', AR = '"Geeza Pro","Segoe UI","Noto Kufi Arabic","Noto Sans Arabic","DejaVu Sans",Tahoma,Arial,sans-serif';
 const TAU = Math.PI * 2;
@@ -82,23 +84,24 @@ function wing(g, s) {
 }
 const PRINT = [
   (t, g) => { t.bg('#fff6ee', '#ffe3ee'); wing(g, 1); wing(g, -1); t.say('#MyBestSelf', 984, 480, 34, '#ff3b8d', 400, 'right'); t.say('حلّق', 40, 470, 54, '#7a3cff', 300, 'left'); },
-  (t, g) => { t.bg('#1b2a30', '#2c4249'); for (let i = 0; i < 24; i++) t.blur(`hsla(${i * 47 % 360},95%,60%,.35)`, i * 173 % 1024, i * 97 % 512, 130); g.save(); g.translate(512, 230); g.rotate(-.06); t.say('DREAM BIG*', 6, 8, 170, '#101010', 900, 'center', 900); t.say('DREAM BIG*', 0, 0, 170, '#ffe14a', 900, 'center', 900); g.restore(); t.say('*subject to approval', 980, 440, 40, '#fff', 500, 'right', 600); for (let i = 0; i < 12; i++) t.box(120 + i * 70, 318, 6, 40 + i * 37 % 90, 3, '#ffe14a'); },
+  (t, g) => { t.bg('#1b2a30', '#2c4249'); for (let i = 0; i < 24; i++) t.blur(`hsla(${i * 47 % 360},95%,60%,.35)`, i * 173 % 1024, i * 97 % 512, 130); g.save(); g.translate(512, 230); g.rotate(-.06); t.say('DREAM BIG*', 6, 8, 170, '#101010', 900, 'center', 900); t.say('DREAM BIG*', 0, 0, 170, '#ffe14a', 900, 'center', 900); g.restore(); t.say('*subject to approval', 980, 440, 40, '#fff', 500, 'right', 600); t.say('احلم كبيراً*', 984, 76, 64, '#fff', 420, 'right'); for (let i = 0; i < 12; i++) t.box(120 + i * 70, 318, 6, 40 + i * 37 % 90, 3, '#ffe14a'); },
   t => { t.bg('#1e1a5e', '#2a2585'); for (const x of [110, 914]) { for (let i = 0; i < 9; i++) t.poly('#fff', x - 60 + i * 13, 190 - i * 12, x - 54 + i * 13, 190 - i * 12, x - 54 + i * 13, 330 - i * 6, x - 60 + i * 13, 330 - i * 6); } t.say('نعمل على تحسين تجربتك', 512, 200, 76, '#fff', 620, 'center', 600); t.say('We are working to enhance', 512, 310, 50, '#fff', 620, 'center', 500); t.say('your experience', 512, 368, 50, '#fff', 620, 'center', 500); },
   (t, g) => { t.bg('#ff5fa2', '#ffb14a'); for (let i = 0; i < 5; i++) { const x = 130 + i * 190, y = 250 + (i % 2) * 36, r = 84; g.save(); g.translate(x, y); g.scale(r / 84, r / 84); g.fillStyle = ['#fff', '#16130a', '#2bd1ff', '#ffe14a', '#fff'][i]; g.beginPath(); g.moveTo(0, 70); g.bezierCurveTo(-120, -10, -60, -95, 0, -38); g.bezierCurveTo(60, -95, 120, -10, 0, 70); g.fill(); g.restore(); } t.say('BE DIFFERENT, TOGETHER', 512, 440, 64, '#16130a', 940, 'center', 900); t.say('معاً مختلفون', 512, 84, 76, '#fff', 800, 'center'); },
 ];
-const SIGNS = [['ZAZA', 'زازا', '#ff7a00', '#fff'], ['QAMAR', 'قمر', '#0a3ea8', '#9ff7ff'], ['LAYALI', 'ليالي', '#5b1070', '#ffe2b0'], ['KHATWA', 'خطوة', '#101014', '#00e0ff'], ['LEVEL GROUNDS', 'قهوة', '#c6a97e', '#2e1c10'], ['GLOW BAR', 'إشراقة', '#ff5f95', '#fff'], ['TAMR FIZZ', 'تمر', '#0d8a3e', '#f6ff8a'], ['MEGA MINI', 'ميني', '#ffe02e', '#16130a'],
-  ['PIZZA SAMA', 'بيتزا سما', '#c50018', '#fff'], ['DONUT WORRY', 'دونات', '#ff3b8d', '#fff3b0'], ['GAMEPLEX', 'ألعاب', '#3b12c9', '#35ffd0'], ['ABAYA EDIT', 'عباية', '#16130a', '#f4d9a6'], ['SALT TO SIP', 'شاي', '#1f4fa8', '#f1ebdd'], ['MIRRORLINE', 'نظارات', '#0b0b0d', '#d2aa5a'], ['SKY HOMES', 'منازل', '#00695a', '#ffe3a0'], ['PHONE CASE WORLD', 'أغطية', '#00b0d8', '#fff'],
+const SIGNS = [['ZAZA', 'زازا', '#ff7a00', '#fff'], ['QAMAR', 'قمر', '#0a3ea8', '#9ff7ff'], ['LAYALI', 'ليالي', '#5b1070', '#ffe2b0'], ['KHATWA', 'خطوة', '#101014', '#00e0ff'], ['LEVEL GROUNDS', 'أرض مستوية', '#c6a97e', '#2e1c10'], ['GLOW BAR', 'إشراقة', '#ff5f95', '#fff'], ['TAMR FIZZ', 'تمر', '#0d8a3e', '#f6ff8a'], ['MEGA MINI', 'ميني', '#ffe02e', '#16130a'],
+  ['PIZZA SAMA', 'بيتزا سما', '#c50018', '#fff'], ['DONUT WORRY', 'دونات', '#ff3b8d', '#fff3b0'], ['GAMEPLEX', 'ألعاب', '#3b12c9', '#35ffd0'], ['ABAYA EDIT', 'عباية', '#16130a', '#f4d9a6'], ['SALT TO SIP', 'من الملح إلى الرشفة', '#1f4fa8', '#f1ebdd'], ['MIRRORLINE', 'خط المرآة', '#0b0b0d', '#d2aa5a'], ['SKY HOMES', 'منازل', '#00695a', '#ffe3a0'], ['PHONE CASE WORLD', 'أغطية', '#00b0d8', '#fff'],
   ['MAX STORE', 'ماكس', '#ffd000', '#e00018'], ['MAX BITES', 'برغر ماكس', '#e00018', '#ffe14a'], ['LULU LABS', 'لولو', '#ff9ad2', '#6a0f4a'], ['UMM CRUNCH', 'أم كرنش', '#e2571e', '#ffe9b0'], ['ZIZO ARENA', 'زيزو', '#1b0b46', '#35ffd0'], ['MAX CHOC', 'شوكولاتة', '#7b2c12', '#ffcf3d'], ['COLLAB CAFE', 'كولاب', '#111318', '#ffffff'], ['CREATOR CAMP', 'صناع', '#e9e9f2', '#101014']];
 export const signColours = n => [SIGNS[n][2], SIGNS[n][3]];
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 function texture(c, aniso) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
 export function sheets(quality) {
-  const k = quality === 'low' ? .5 : quality === 'high' ? 1 : .75, A = canvas(4096 * k, 3072 * k), B = canvas(2048 * k, 1792 * k);
+  const k = quality === 'low' ? .5 : quality === 'high' ? 1 : .75, A = canvas(4096 * k, 3072 * k), B = canvas(2048 * k, 2304 * k);
   const cell = (c, x, y, w, h, f) => { const g = c.getContext('2d'); g.save(); g.setTransform(k, 0, 0, k, x * k, y * k); g.beginPath(); g.rect(0, 0, w, h); g.clip(); f(pen(g, w, h), g); g.restore(); };
   WIDE.forEach((f, n) => cell(A, n % 2 * 1024, (n >> 1) * 512, 1024, 512, f)); TALL.forEach((f, n) => cell(A, 2048 + n % 4 * 512, (n >> 2) * 1024, 512, 1024, f));
   PRINT.forEach((f, n) => cell(B, n % 2 * 1024, (n >> 1) * 512, 1024, 512, f));
   SIGNS.forEach(([la, ar, bg, ink], n) => cell(B, n % 4 * 512, 1024 + (n >> 2) * 128, 512, 128, t => { t.bg(bg); t.say(la, 24, 67, 64, ink, 290, 'left', 900); t.say(ar, 488, 64, 62, ink, 160, 'right'); }));
+  ARABIC.forEach((_, n) => cell(B, n % 4 * 512, 1792 + (n >> 2) * 128, 512, 128, (t, g) => drawArabic(g, n)));
   return [texture(A, quality === 'low' ? 4 : 8), texture(B, quality === 'low' ? 4 : 8)];
 }
 
@@ -124,8 +127,8 @@ function makeBoard(quality) {
       vec4 spCell(float kind, float n){                                       // lower left corner and size of a picture on its sheet
         if (kind < .5) return vec4(mod(n, 2.) * .25, (5. - floor(n / 2.)) / 6., .25, 1. / 6.);
         if (kind < 1.5) return vec4(.5 + mod(n, 4.) * .125, (2. - floor(n / 4.)) / 3., .125, 1. / 3.);
-        if (kind < 2.5) return vec4(mod(n, 4.) * .25, (5. - floor(n / 4.)) / 14., .25, 1. / 14.);
-        return vec4(mod(n, 2.) * .5, (5. - floor(n / 2.) * 2.) / 7., .5, 2. / 7.); }`,
+        if (kind < 2.5) return vec4(mod(n, 4.) * .25, (9. - floor(n / 4.)) / 18., .25, 1. / 18.);
+        return vec4(mod(n, 2.) * .5, (7. - floor(n / 2.) * 2.) / 9., .5, 2. / 9.); }`,
     color: /* glsl */`{ vec2 gx = dFdx(vU), gy = dFdy(vU), u = vU * .992 + .004; float kind = floor(vA.x + .5), fp = max(length(gx), length(gy)) * max(vA.z, vA.w);
       spLit = vec3(0.);
       if (kind < 1.5) {
@@ -134,6 +137,7 @@ function makeBoard(quality) {
         vec3 t = textureGrad(tAdA, c.xy + q * c.zw, gx * c.zw, gy * c.zw).rgb;
         vec2 e = abs(fract(vU * vA.zw / .05) - .5); float led = mix(1., 1.35 - 1.1 * smoothstep(.22, .5, max(e.x, e.y)), 1. - smoothstep(.006, .022, fp));       // the lamps of the screen, close to
         float band = u.x + u.y * .5 - fract(uMediaT * .07 + vA.y * .31) * 3.2 + .6; spLit = t * led * (1. + .35 * exp(-band * band * 60.)) * mix(1.15, .95, uNight);
+      } else if (kind > 6.5) { float n = floor(vA.y + .5); vec2 s = vec2(.25, 1. / 18.), q = (vec2(mod(n, 4.), 3. - floor(n / 4.)) + u) * s; spLit = textureGrad(tAdB, q, gx * s, gy * s).rgb * mix(.5, .7, uNight);      // 7: its name in Arabic, 4:1
       } else if (kind > 5.5) { float n = floor(vA.y + .5); vec2 q = (vec2(mod(n, 4.), 3. - floor(n / 4.)) + u) / 4.; spLit = textureGrad(tLg, q, gx / 4., gy / 4.).rgb * mix(.5, .7, uNight);      // 6: a brand's own picture, 4:3
       } else if (kind > 3.5) { vec4 c = spCell(5. - kind, floor(vA.y + .5)); spLit = textureGrad(tAdA, c.xy + u * c.zw, gx * c.zw, gy * c.zw).rgb * mix(.8, .95, uNight);      // 4 tall, 5 wide: a picture that stays
       } else { vec4 c = spCell(kind, floor(vA.y + .5)); vec3 t = textureGrad(tAdB, c.xy + u * c.zw, gx * c.zw, gy * c.zw).rgb;

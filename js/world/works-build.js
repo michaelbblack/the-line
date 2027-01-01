@@ -3,6 +3,7 @@ import { Skin } from './luxury-kit.js';
 import { rng } from '../core/rng.js';
 import { STAGE as T, FACE_Z as F } from './works-plan.js';
 import { FIRMS, PIC, KIND as K, logoBox } from './works-art.js';
+import { arabicBox } from './brand-arabic.js';
 
 const STEEL = 0x9aa0a4, WOOD = 0xb98a55, TARP = [0x2d557c, 0x35684a, 0xa8683a, 0xb9bcb4, 0x737f4c, 0x8a403a], hex = s => parseInt(s.slice(1), 16);
 const W = (S, q) => { S.mat = q; };
@@ -13,8 +14,10 @@ export function sheet(S, x0, x1, y0, y1, z, kind, c = 0xffffff, extra = 0, at = 
 /** The same across, facing -x or +x. */
 function across(S, x, y0, y1, z0, z1, d, kind, c, extra = 0) { S.set(c); const k = []; for (const [z, y] of [[z0, y0], [z1, y0], [z1, y1], [z0, y1]]) { W(S, [z - z0, y - y0, extra, kind]); k.push(S.vert([x, y, z], [d, 0, 0])); } S.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
 /** Brand picture n, 4:3, on a face turned to +z; on(S, ...) below shows it across the street. */
-export function logo(S, x0, x1, y0, y1, z, n, glow = .2) { const q = logoBox(n), k = []; S.set(0xffffff); for (const [x, y, u, v] of [[x0, y0, 0, 1], [x1, y0, 2, 1], [x1, y1, 2, 3], [x0, y1, 0, 3]]) { W(S, [q[u], q[v], glow, K.LOGO]); k.push(S.vert([x, y, z], [0, 0, 1])); } S.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
-export function logoAcross(S, x, y0, y1, z0, z1, d, n, glow = .2) { const q = logoBox(n), k = [], [p, r] = d > 0 ? [z1, z0] : [z0, z1]; S.set(0xffffff); for (const [z, y, u, v] of [[p, y0, 0, 1], [r, y0, 2, 1], [r, y1, 2, 3], [p, y1, 0, 3]]) { W(S, [q[u], q[v], glow, K.LOGO]); k.push(S.vert([x, y, z], [d, 0, 0])); } S.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
+export function logo(S, x0, x1, y0, y1, z, n, glow = .2, kind = K.LOGO) { const q = kind === K.LOGO ? logoBox(n) : arabicBox(n), k = []; S.set(0xffffff); for (const [x, y, u, v] of [[x0, y0, 0, 1], [x1, y0, 2, 1], [x1, y1, 2, 3], [x0, y1, 0, 3]]) { W(S, [q[u], q[v], glow, kind]); k.push(S.vert([x, y, z], [0, 0, 1])); } S.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
+export function logoAcross(S, x, y0, y1, z0, z1, d, n, glow = .2, kind = K.LOGO) { const q = kind === K.LOGO ? logoBox(n) : arabicBox(n), k = [], [p, r] = d > 0 ? [z1, z0] : [z0, z1]; S.set(0xffffff); for (const [z, y, u, v] of [[p, y0, 0, 1], [r, y0, 2, 1], [r, y1, 2, 3], [p, y1, 0, 3]]) { W(S, [q[u], q[v], glow, kind]); k.push(S.vert([x, y, z], [d, 0, 0])); } S.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
+/** The same brand's strip in Arabic, 4:1. */
+export const arabic = (S, x0, x1, y0, y1, z, n, glow) => logo(S, x0, x1, y0, y1, z, n, glow, K.ARABIC), arabicAcross = (S, x, y0, y1, z0, z1, d, n, glow) => logoAcross(S, x, y0, y1, z0, z1, d, n, glow, K.ARABIC);
 export function rod(S, a, b, r, n = 5) {
   const d = b.map((v, i) => v - a[i]), L = Math.hypot(...d), e = d.map(v => v / L), u = Math.abs(e[1]) > .9 ? [1, 0, 0] : [0, 1, 0]; let s = [e[1] * u[2] - e[2] * u[1], e[2] * u[0] - e[0] * u[2], e[0] * u[1] - e[1] * u[0]]; const l = Math.hypot(...s); s = s.map(v => v / l); const t = [s[1] * e[2] - s[2] * e[1], s[2] * e[0] - s[0] * e[2], s[0] * e[1] - s[1] * e[0]];
   for (let k = 0; k < n; k++) { const A = k / n * 6.2832, B = (k + 1) / n * 6.2832, N = q => [0, 1, 2].map(i => s[i] * Math.cos(q) + t[i] * Math.sin(q)), p = N(A), q = N(B), at = (o, v) => o.map((w, i) => w + v[i] * r); S.quadN(at(a, p), at(a, q), at(b, q), at(b, p), p, q, q, p); }

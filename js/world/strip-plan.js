@@ -34,7 +34,7 @@ function face(v, s) {
 /** What each sign sells, in the order of the signs in strip-ads.js; the fit-outs are in shop-rooms.js. */
 export const TRADES = ['fashion', 'phones', 'perfume', 'shoes', 'coffee', 'beauty', 'cans', 'toys', 'pizza', 'donuts', 'arcade', 'gowns', 'coffee', 'glasses', 'homes', 'cases', 'merch', 'burgers', 'beauty', 'snacks', 'gaming', 'chocolate', 'coffee', 'studio'];
 /** Signs whose shop carries a picture of the brand sheet instead (brand-plan.js): sign, picture. */
-export const NAMED = { 4: 0, 12: 12, 13: 13 };
+export const NAMED = { 4: 0, 12: 12, 13: 13 }, ROOM_OF = { 4: 'level-grounds', 12: 'salt-to-sip', 13: 'mirrorline' };
 /** Signs put up by hand, by bay, side and place in the row: the creator's own shops stand either side of the park. */
 const GIVEN = { '20,-1,0': 11, '20,-1,7': 23, '20,1,3': 19, '21,-1,3': 20, '21,1,3': 12, '21,1,8': 18, '22,-1,5': 21, '22,-1,6': 16, '22,-1,7': 17 };
 /** The park in the hall that opens off the parade (maxland.js): bay, side and level. */
@@ -47,8 +47,8 @@ export function signedShops(i, s) {
   const key = i + '|' + s.level + '|' + s.side; let out = roomOf.get(key); if (out) return out;
   out = face(variantOf(i), s).filter(c => c.use === USE.SHOP).map((c, k) => {
     const id = GIVEN[i + ',' + s.side + ',' + k] ?? (s.seed + k * 5) % TRADES.length, w = c.x1 - c.x0, m = (c.x0 + c.x1) / 2, kind = rng(c.r, 17)();
-    const far = x => Math.min(9, ...s.art.map(a => Math.abs(a.x - x))), at = [m, m - (w / 2 - 2.2), m + (w / 2 - 2.2)], door = w < 7.6 ? m : at.reduce((a, b) => Math.min(far(b), 3.6) > Math.min(far(a), 3.6) + .01 ? b : a);
-    return { k, x0: c.x0, x1: c.x1, id, trade: TRADES[id], open: kind > .86 ? 12.6 : kind < .24 ? 9.8 : 5.6, door };
+    const far = x => Math.min(9, ...s.art.map(a => Math.abs(a.x - x))), at = NAMED[id] === undefined ? [m, m - (w / 2 - 2.2), m + (w / 2 - 2.2)] : [m - (w / 2 - 2.3), m + (w / 2 - 2.3)], door = w < 7.6 ? m : at.reduce((a, b) => Math.min(far(b), 3.6) > Math.min(far(a), 3.6) + .01 ? b : a);
+    return { k, x0: c.x0, x1: c.x1, id, trade: ROOM_OF[id] ?? TRADES[id], open: kind > .86 ? 12.6 : kind < .24 ? 9.8 : 5.6, door };
   }).filter(c => s.full || c.k % 3 === s.seed % 3);
   roomOf.set(key, out); return out;
 }

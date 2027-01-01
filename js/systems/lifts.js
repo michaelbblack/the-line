@@ -18,6 +18,8 @@ const LANDING_Z = 44.22, LOBBY_Z = 42.2, STATION_Z = 41;
 const level = k => k < 0 ? RAIL_Y : levelY(k);
 const has = i => i >= FIRST && i <= LAST && kindOf(i) !== 'gate';
 const crossAt = i => has(i) ? crossLevel(variantOf(i)) : 0;
+const digitsAr = n => String(n).replace(/[0-9]/g, d => String.fromCharCode(0x660 + +d));
+const arOf = (k, i) => k % 1 ? `${digitsAr(Math.round(k * 100))} م` : k < 0 ? 'محطة القطار' : k === 0 ? kindOf(i) === 'harbour' ? 'رصيف المرسى' : 'أرض الوادي' : k === 5 ? 'السطح المفتوح' : `المستوى ${digitsAr(k * 100)}`;
 const nameOf = (k, i) => k % 1 ? HOME_STOPS.find(s => s.i === i && s.level === k)?.name ?? `${Math.round(k * 100)} m` : k < 0 ? 'Railway station' : k === 0 ? kindOf(i) === 'harbour' ? 'Marina jetty' : 'Canyon floor' : k === 5 ? 'Open roof' : `${k * 100} m`;
 const yawOf = side => side > 0 ? 0 : Math.PI;
 const LINES = [0, 2, 3];                                                // shafts people queue at; the one a called cabin comes to stays clear
@@ -184,11 +186,13 @@ export async function create(ctx) {
     if (cab.trip.t > s.t1) return 'Changing guide rails';
     return s.axis === 'y' ? `${s.to > s.from ? 'Up' : 'Down'} at ${cab.v.toFixed(1)} m/s` : s.axis === 'X' ? `${s.to > s.from ? 'Inland' : 'Seaward'} at ${cab.v.toFixed(1)} m/s` : s.from * s.to < 0 ? 'Crossing the canyon' : 'Through the deck';
   };
+  /** The same in Arabic, for the second half of the screen. */
+  const arDetail = () => { const s = cab.now; if (cab.state !== 'riding' || !s) return cab.state === 'closing' || cab.state === 'boarding' ? 'تُغلق الأبواب' : 'تُفتح الأبواب'; if (cab.trip.t > s.t1) return 'تغيير المسار'; return s.axis === 'y' ? s.to > s.from ? 'صعود' : 'نزول' : s.axis === 'X' ? s.to > s.from ? 'إلى الداخل' : 'إلى البحر' : 'عبور الوادي'; };
   function report(dt) {
     readout -= dt; if (readout > 0) return; readout = .2; const q = cab.trip, to = q.to, left = Math.max(0, Math.ceil(q.T - q.t));
     const title = `To ${nameOf(to.level, to.i)}${to.i !== bayAt(cab.X) ? `, core ${to.i}` : ''}`, h = Math.round(cab.y);
     ctx.ui.trip({ title, detail: `${detail()} · ${h} m · ${left} s left`, progress: q.t / q.T, actions: cab.state === 'riding' && left > 8 ? [{ label: 'Skip to arrival', act: skip }] : [] });
-    car.show({ big: String(h), unit: 'm', line1: title, line2: detail(), y: h, f: Math.round(q.t / q.T * 100) / 100 });
+    car.show({ big: String(h), unit: 'm', line1: title, line2: detail(), ar: arOf(to.level, to.i), ar2: arDetail(), y: h, f: Math.round(q.t / q.T * 100) / 100 });
   }
   function skip() { if (cab.state === 'riding') { const q = cab.trip; if (q.T - q.t > 5) advance(q.T - q.t - 4); } }
 
@@ -271,7 +275,7 @@ export async function create(ctx) {
       }
     }
     const g = car.group; g.visible = cab.X !== 0 && (cab.y > -20 || p.y < 10); g.position.set(ctx.rx(cab.X), cab.y, cab.z); g.rotation.y = cab.yaw; car.doors(cab.open);
-    if (!cab.aboard) car.show({ big: cab.level < 0 ? '-48' : String(Math.round(cab.level * 100)), unit: 'm', line1: nameOf(cab.level, cab.i), line2: 'Core ' + cab.i, y: level(cab.level), f: 0 });
+    if (!cab.aboard) car.show({ big: cab.level < 0 ? '-48' : String(Math.round(cab.level * 100)), unit: 'm', line1: nameOf(cab.level, cab.i), line2: 'Core ' + cab.i, ar: arOf(cab.level, cab.i), ar2: 'النواة ' + digitsAr(cab.i), y: level(cab.level), f: 0 });
     const on = p.y > -20 && Math.abs(p.z) < 400; fleet.begin(); riders.begin(on); if (on) ambient(p); fleet.end(); riders.end(); hall.update(p, cab);
   }
   function interactables(p) {

@@ -160,17 +160,17 @@ export function materials() {
 }
 
 /* ---------- signs ---------- */
-const WORDS = ['CORE', 'LEVEL', 'm', 'GROUND', 'ROOF', 'LIFTS', 'STATION', 'SHUTTLE', 'INLAND', 'TO THE SEA', 'STOP', 'المستوى', 'مصاعد', 'محطة', 'السطح', 'CANYON', 'MARINA', 'QUAY'];
+const WORDS = ['CORE', 'LEVEL', 'm', 'GROUND', 'ROOF', 'LIFTS', 'STATION', 'SHUTTLE', 'INLAND', 'TO THE SEA', 'STOP', 'المستوى', 'مصاعد', 'محطة', 'السطح', 'CANYON', 'MARINA', 'QUAY', 'مكوك', 'إلى الداخل', 'إلى البحر', 'الأرض'];
 function signAtlas() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 1280; const g = c.getContext('2d'), font = '"Helvetica Neue",Helvetica,Arial,"Noto Sans Arabic","Segoe UI",sans-serif';
-  g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1280); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1536; const g = c.getContext('2d'), font = '"Helvetica Neue",Helvetica,Arial,"Noto Sans Arabic","Segoe UI",sans-serif';
+  g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1536); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
   const map = {}; g.font = '600 116px ' + font; g.textAlign = 'center';
   for (let d = 0; d < 10; d++) g.fillText(d, d * 64 + 32, 106, 62);
   const arrow = (n, rot) => { g.save(); g.translate(n * 64 + 32, 64); g.rotate(rot); g.beginPath(); g.moveTo(0, -40); g.lineTo(26, -8); g.lineTo(9, -8); g.lineTo(9, 40); g.lineTo(-9, 40); g.lineTo(-9, -8); g.lineTo(-26, -8); g.closePath(); g.fill(); g.restore(); };
   arrow(10, 0); arrow(11, Math.PI); arrow(12, -Math.PI / 2); arrow(13, Math.PI / 2);
   g.textAlign = 'left'; g.font = '600 92px ' + font;
   WORDS.forEach((w, k) => { const x = k % 2 * 512 + 6, y = 128 + (k >> 1) * 128, wd = Math.min(496, g.measureText(w).width); g.fillText(w, x, y + 92, 496); map[w] = { x, y, w: wd }; });
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; const V = y => 1 - y / 1280, u = x => x / 1024;
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; const V = y => 1 - y / 1536, u = x => x / 1024;
   /**
    * Write on a wall facing the canyon (or the building, if away) (towards -z before mirroring) with the reader seeing left to right.
    * x is measured towards the reader's left. items: strings from WORDS, digits, 'up' 'down' 'left' 'right', or 'bay' (four live digits). h = cap height.

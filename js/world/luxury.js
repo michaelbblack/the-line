@@ -99,7 +99,7 @@ function gate(S, C, words, x, lod, solid) {
 }
 
 export async function create(ctx) {
-  const skin = skinMaterial(), glass = glassMaterial(), words = wordmarks([...MAISONS.map(m => m.name), STREET]);
+  const skin = skinMaterial(), glass = glassMaterial(), words = wordmarks([...MAISONS.map(m => m.name), STREET], { ONDELINE: 'أوندلين', 'ORSÈNE': 'أورسين', VAELIS: 'فايليس', AURIGNE: 'أورينيه', NACRELLE: 'ناكريل', SOLENNE: 'سولين', ASTRELL: 'أستريل', LUMEYRA: 'لوميرا', BELVISE: 'بلفيز', 'TRAVÈRE': 'ترافير' });
   const clearing = createClearing(ctx, CLEAR);
   // the planting comes from the greenery module's own builders; without it the street is only bare of trees
   const plantAt = await import('./greenery.js').then(m => m.plantAt, () => null);
@@ -141,7 +141,7 @@ export async function create(ctx) {
         const st = buildMaison(m, S, G, lod); fin(S, C, words, m, lod); lines(S, m, lod);
         if (!lod) for (const [s0, s1, z] of st.solid) solid.push({ x0: s0, x1: s1, y0: Y, y1: Y + H, z0: -46, z1: z + .1 });
         if (lod < 2) { S.set(PIER, .48, .4, 0, KIND.BRONZE); S.box(m.a - .12, m.a, Y, Y + H, ZP, ZF + .02, 'flr'); S.box(m.b, m.b + .12, Y, Y + H, ZP, ZF + .02, 'flr'); }
-        if (!lod) for (const w of st.words) { const hw = w.h * words.aspect(m.name) / 2; C.front(w.x - hw, w.x + hw, w.y, w.y + w.h, w.z, words.rect(m.name), w.tint); }
+        if (!lod) for (const w of st.words) { const hw = w.h * words.aspect(m.name) / 2; C.front(w.x - hw, w.x + hw, w.y, w.y + w.h, w.z, words.rect(m.name), w.tint); const h = w.h * .62, ha = h * words.aspect(m.name + '|ar') / 2; C.front(w.x - ha, w.x + ha, w.y - h * .95, w.y + h * .05, w.z, words.rect(m.name + '|ar'), w.tint); }
         if (lod < 2) trees.push(...st.ledges);
         for (const d of st.doors) { gaps.push(d); const X = i * BAY + (d[0] + d[1]) / 2; if (!lod && !doors.some(e => e[0] === X)) doors.push([X, (d[1] - d[0]) / 2]); }
       }

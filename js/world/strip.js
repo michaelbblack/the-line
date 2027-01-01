@@ -15,7 +15,8 @@ import { art, ringLight, ball, SIZE, ART_Z } from './strip-art.js';
 import { buildShop, shopGeometry, glassGeometry, shopMaterial, DEPTH, FRONT, WALL } from './shop-rooms.js';
 import { createOpenings } from './shop-open.js';
 import { M as MAT } from '../materials.js';
-import { createFolk } from './folk.js';
+import { shopFolk } from './folk.js';
+import './brand-rooms.js';
 import { patch } from '../core/shared.js';
 
 const Z = -42.5, NEON = [0xff2fa0, 0x3a5bff, 0x22d3ff, 0x9a3cff], FRAME = 0x0b0b0e;
@@ -35,7 +36,7 @@ function dress(S, B, W, v, s, i, lod, solid) {
   let pic = s.seed % 12; const next = () => (pic = (pic + 5) % 12) + r() * .98;
   for (const { k, x0, x1, id } of signedShops(i, s)) {
     const w = x1 - x0, c = (x0 + x1) / 2, sw = Math.min(w * .66, 6.8), sh = sw / 4;
-    if (NAMED[id] !== undefined) { const ww = Math.min(w - 1, 2.9), h = ww * .75, a = y + 5.16; if (lod < 2) { S.set(FRAME, .45, .3); S.box(c - ww / 2 - .07, c + ww / 2 + .07, a - .07, a + h + .07, Z - .9, Z - .02, 'flrtu'); } B.front(c - ww / 2, c + ww / 2, a, a + h, Z, 6, NAMED[id]); } else {
+    if (NAMED[id] !== undefined) { const ww = Math.min(w - 1, 2.9), h = ww * .75, q = ww / 4, a = y + 5.16 + q; if (lod < 2) { S.set(FRAME, .45, .3); S.box(c - ww / 2 - .07, c + ww / 2 + .07, a - q - .07, a + h + .07, Z - .9, Z - .02, 'flrtu'); } B.front(c - ww / 2, c + ww / 2, a, a + h, Z, 6, NAMED[id]); B.front(c - ww / 2, c + ww / 2, a - q, a, Z, 7, NAMED[id]); } else {
     if (lod < 2) { S.set(FRAME, .45, .3); S.box(c - sw / 2 - .07, c + sw / 2 + .07, y + 5.3 - .07, y + 5.3 + sh + .07, Z - .9, Z - .02, 'flrtu'); }
     B.front(c - sw / 2, c + sw / 2, y + 5.3, y + 5.3 + sh, Z, 2, id); }
     const top = y + 13.55, seed = next();
@@ -105,6 +106,7 @@ export async function create(ctx) {
   const phones = new THREE.InstancedMesh(new THREE.BoxGeometry(.076, .156, .01), phone, 12); phones.count = 0; phones.frustumCulled = false; phones.raycast = () => {}; ctx.scene.add(phones);
   const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   const open = () => { const h = ctx.env.hour; return h > 9 || h < 1; };
+  const inShops = shopFolk(rooms);
   function guests(stand) {
     const p = ctx.player; phones.count = 0; if (!open()) return; const bay = Math.round(p.X / BAY), here = [];
     for (let i = bay - 1; i <= bay + 1; i++) for (const s of stripsOf(i)) if (Math.abs(p.y - s.level * 100) < 20) for (const a of s.art) { const X = i * BAY + (s.side < 0 ? a.x : -a.x), d = Math.hypot(X - p.X, s.side * 40 - p.z); if (d < 75) here.push([d, i, s, a, X]); }
@@ -120,13 +122,7 @@ export async function create(ctx) {
       put(mid - .25, ART_Z + 4.1, Math.PI + .06, 2, 'film');                                                                     // and being filmed
       put(wall ? 2.5 : -1.55, ART_Z + 1.9, -.35, 3, 'selfie');                                                     // somebody else, with themselves
     }
-    // behind the counters, and looking round
-    const near = []; for (let i = bay - 1; i <= bay + 1; i++) for (const q of rooms.get(i) || []) if (Math.abs(p.y - q.y) < 4 && q.side * p.z > 30) { const x = p.X - i * BAY, d = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(0, 44 - Math.abs(p.z))); if (d < 22) near.push([d, i, q]); }
-    near.sort((a, b) => a[0] - b[0]);
-    for (const [, i, q] of near.slice(0, 3)) {
-      const F = q.folk ??= createFolk({ x0: q.x0 + .3, x1: q.x1 - .3, z0: q.side < 0 ? -54.8 : 44.4, z1: q.side < 0 ? -44.4 : 54.8, y: q.y, solid: q.solid, staff: q.staff, spots: q.spots, door: [q.door, q.side * 44.7], out: [q.door, q.side * 42.3] }, hash(i, q.id, 77) % 9000), x = p.X - i * BAY; F.step(passed, x, p.z);
-      F.all.forEach((f, k) => { const e = Math.hypot(f.x - x, f.z - p.z); if (e > .55 && f.fade > .02) stand(i * BAY + f.x, q.y, f.z, f.a + (f.path ? 0 : .1 * Math.sin(k * 7 + f.far)), f.id, e < 3.5 ? 0 : e < 12 ? 1 : 2, (q.id + k * 3) % 11, f.v > .05 || f.path ? f.far : -1, null, f.fade); });
-    }
+    inShops(stand, p, passed);                                                                                          // behind the counters, and looking round
     phones.instanceMatrix.needsUpdate = true;
   }
   let hooked = false;

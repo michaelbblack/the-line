@@ -168,13 +168,14 @@ export function glassMaterial() {
  * The wordmarks of the maisons, drawn once on one sheet: thin serif capitals, widely spaced.
  * Returns { material, rect(name) -> [u0, v0, u1, v1], aspect(name) -> width / height }.
  */
-export function wordmarks(names) {
+export function wordmarks(names, arabic = {}) {
   const Wd = 2048, row = 128, cv = document.createElement('canvas'); cv.width = Wd; cv.height = Math.max(256, 2 ** Math.ceil(Math.log2(row * names.length)));
   const g = cv.getContext('2d'), rects = new Map(); g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = '#fff'; g.textBaseline = 'middle';
   g.font = `500 84px Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", "Cormorant Garamond", Georgia, "Times New Roman", serif`;
   names.forEach((name, i) => {
     let x = 24; const track = 30, y = i * row + row / 2 + 4;
     for (const ch of name) { g.fillText(ch, x, y); x += g.measureText(ch).width + track; }
+    const ar = arabic[name]; if (ar) { const f = g.font; g.font = '500 80px "Geeza Pro","Noto Naskh Arabic","DejaVu Sans",serif'; g.direction = 'rtl'; g.textAlign = 'right'; const u = Math.min(700, g.measureText(ar).width + 40); g.fillText(ar, 2030, y - 6, 660); g.direction = 'ltr'; g.textAlign = 'left'; g.font = f; rects.set(name + '|ar', { r: [(2048 - u) / Wd, 1 - (i + 1) * row / cv.height, 1, 1 - i * row / cv.height], a: u / row }); }
     const w = Math.min(Wd, x - track + 24); rects.set(name, { r: [0, 1 - (i + 1) * row / cv.height, w / Wd, 1 - i * row / cv.height], a: w / row });
   });
   const map = new THREE.CanvasTexture(cv); map.anisotropy = 4; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;

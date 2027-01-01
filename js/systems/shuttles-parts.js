@@ -77,9 +77,9 @@ export function buildStop(v, lod, depot) {
       for (const [a, b] of [[x0, p.x - .85], [p.x + .85, x1]]) { rail(a, z1 - .04, b, z1 - .04); for (const x of [a, b]) K.box(x - .035, x + .035, y, y + 1.14, z1 - .08, z1, F.steelDark); }
       if (!lod) { K.box(p.x - 3.6, p.x - 1.6, y + .4, y + .47, 25.0, 25.45, F.timber); for (const x of [p.x - 3.4, p.x - 1.8]) K.box(x - .04, x + .04, y, y + .4, 25.05, 25.4, F.steelDark); }
       // signs: over the track side, and on the canopy edge towards the boulevard
-      const way = s < 0 ? ['INLAND'] : ['TO THE SEA'];
+      const way = s < 0 ? ['INLAND'] : ['TO THE SEA'], ar = s < 0 ? 'إلى الداخل' : 'إلى البحر';
       if (lod < 2) K.box(p.x - 2.7, p.x + 2.7, y + 2.5, y + 2.95, 28.52, 28.62, F.black);
-      if (lod < 2) { signs.write(S, ['SHUTTLE', ...way, 'right'], left(s, p.x), y + 2.64, 28.505, .2, F.lamp); signs.write(S, ['SHUTTLE', ...way, 'LEVEL', k * 100, 'm'], -left(s, p.x), y + 2.64, 28.635, .2, F.lamp, 0, true); }
+      if (lod < 2) { signs.write(S, ['SHUTTLE', ...way, 'right', ar], left(s, p.x), y + 2.64, 28.505, .2, F.lamp); signs.write(S, ['SHUTTLE', ...way, 'LEVEL', k * 100, 'm', 'مكوك'], -left(s, p.x), y + 2.64, 28.635, .2, F.lamp, 0, true); }
       // escalator: truss, balustrades, hand rails, comb plates
       const { foot, head } = p, sl = FLOOR / PLAT.run, X = t => foot + (head - foot) * t, Y = t => D + FLOOR * t;
       for (const z of [r0 - .12, r1 + .12]) { const q = [[X(0), D + .16, z], [X(1), Y(1) + .16, z], [X(1), Y(1) - .75, z], [X(.11), D + .02, z], [X(0), D + .02, z]];

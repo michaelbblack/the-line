@@ -26,7 +26,7 @@ function frontOf(c) {
   return { rec, room, door, split: w > 9 };
 }
 const cache = new Map();
-/** The named shops of bay i: [{ bay, level, side, n, x0, x1, rec, door, at, half, seed }]. at, half: the clear stretch beside the door. */
+/** The named shops of bay i: [{ bay, level, side, n, x0, x1, door, seed }]. door: the middle of the doorway, near one end. */
 export function brandsOf(i) {
   let out = cache.get(i); if (out) return out; cache.set(i, out = []); if (i < 2 || i >= BAYS - 1 || kindOf(i) !== 'std' || heroOf(i) || LUXURY.bayList.includes(i)) return out;
   const M = massing(variantOf(i)), strips = stripsOf(i), near = [i - 1, i, i + 1].flatMap(j => j > 0 ? worksOf(j) : []);
@@ -34,11 +34,10 @@ export function brandsOf(i) {
     const list = []; for (const side of [-1, 1]) { if (strips.some(s => s.level === level && s.side === side)) continue; const mine = near.filter(s => s.bay === i && s.level === level && s.side === side);
       for (const c of M.levels.find(q => q.k === level && q.side === side)?.cells || []) { if (c.use !== USE.SHOP || c.x1 - c.x0 < 6.4 || c.x1 - c.x0 > 16 || Math.abs(c.x0) > 66 || Math.abs(c.x1) > 66 || c.x0 * c.x1 < 0 || Math.min(Math.abs(c.x0), Math.abs(c.x1)) < 11) continue; const f = frontOf(c); if (!f) continue;
         const n = side < 0, x0 = n ? c.x0 : -c.x1, x1 = n ? c.x1 : -c.x0, door = n ? f.door : -f.door, m = (x0 + x1) / 2; if (mine.some(s => s.x0 < x1 + .5 && s.x1 > x0 - .5)) continue;
-        const gaps = []; for (const [a, b] of f.split ? [[x0 + .6, m - .35], [m + .35, x1 - .6]] : [[x0 + .6, x1 - .6]]) for (const [p, q] of [[a, Math.min(b, door - 1.05)], [Math.max(a, door + 1.05), b]]) if (q - p > 1.7) gaps.push([p, q]); if (!gaps.length) continue; const g = gaps.reduce((a, b) => b[1] - b[0] > a[1] - a[0] ? b : a);
-        list.push({ bay: i, level, side, x0, x1, rec: f.rec, room: f.room, door, at: (g[0] + g[1]) / 2, half: (g[1] - g[0]) / 2, seed: c.r % 99991 }); } }
+                list.push({ bay: i, level, side, x0, x1, rec: f.rec, room: f.room, door: door < m ? x0 + 2.35 : x1 - 2.35, seed: c.r % 99991 }); } }
     const t = TURN[(i + level) % 3]; let got = 0;
     for (let k = 0; k < 5 && got < 3; k++) { const n = t[(k + (i / 3 | 0) + level) % 5], b = BRANDS[n]; if (near.some(s => s.level === level && FIRMS[s.brand].logo === n)) continue; let best = null;
-      for (const c of list) { const q = b[5].indexOf(c.room); if (c.n !== undefined || q < 0 || list.some(o => o.n !== undefined && o.side === c.side && Math.abs(o.x0 + o.x1 - c.x0 - c.x1) < 30)) continue; const v = q * 10 - Math.min(c.half, 2) * 2; if (!best || v < best[0]) best = [v, c]; } if (best) { best[1].n = n; out.push(best[1]); got++; } }
+      for (const c of list) { const q = b[5].indexOf(c.room); if (c.n !== undefined || q < 0 || list.some(o => o.n !== undefined && o.side === c.side && Math.abs(o.x0 + o.x1 - c.x0 - c.x1) < 30)) continue; const v = q * 10 - Math.min(c.x1 - c.x0, 11) * .5; if (!best || v < best[0]) best = [v, c]; } if (best) { best[1].n = n; out.push(best[1]); got++; } }
   }
   return out;
 }
