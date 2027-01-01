@@ -59,6 +59,8 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
   color: /* glsl */`
   {
     vec2 p=pbP(vWP); float az=abs(p.y), lv=floor(vWP.y/100.+.5), bay=floor((vWP.x+uOriginX+70.)/140.);
+    // speed experiment (lnCheap in shared.js): pbCk is 0 unless uCheap is set; as it rises to 1 the stone and timber lookups and the leaf litter go
+    float pbCk=lnCheap(vWP); vec2 pdx=dFdx(p), pdy=dFdy(p);
     float h=lnHash(vec2(lv,3.7)), h2=lnHash(vec2(lv,8.1)), D=distance(cameraPosition,vWP), far=smoothstep(60.,260.,D);
     float n1=lnFbm(vec2(p.x+bay*31.,p.y)*.35+lv*3.), n2=lnNoise(vec2(p.x+bay*17.,p.y)*1.7);
     vec3 cream=vec3(.68,.555,.42), sand=vec3(.51,.375,.255), terra=vec3(.38,.215,.135), umber=vec3(.185,.135,.105), black=vec3(.082,.072,.066), brass=vec3(.33,.20,.10);
@@ -79,7 +81,8 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
       SLAB(vec2(1.4,.9),.0) c=black*(.8+.5*r); inlay=pbLine(az-26.5,.03); ro=.44;
     } else if(az<31.75){
       if(h<=.5){ vec2 b=vec2(floor(p.x/3.5+pbHash(vec2(floor(p.y/.14),5.))),floor(p.y/.14)); r=pbHash(b);   // planks, one tone each
-        float gr=dot(texture2D(tWood,p/1.4).rgb,vec3(5.2,6.5,8.)); c=mix(vec3(.255,.175,.118),vec3(.215,.150,.105),fract(r*7.))*mix(1.,gr,.26*(1.-far))*(.94+.12*r); j=.8*pbJoint(p,vec2(140.,.14),.006); ro=.40+.08*r; oak=1.; }
+        float gr=1.208; if(uCheap<.5) gr=dot(texture2D(tWood,p/1.4).rgb,vec3(5.2,6.5,8.)); else if(pbCk<1.) gr=mix(dot(textureGrad(tWood,p/1.4,pdx/1.4,pdy/1.4).rgb,vec3(5.2,6.5,8.)),gr,pbCk);
+        c=mix(vec3(.255,.175,.118),vec3(.215,.150,.105),fract(r*7.))*mix(1.,gr,.26*(1.-far))*(.94+.12*r); j=.8*pbJoint(p,vec2(140.,.14),.006); ro=.40+.08*r; oak=1.; }
       else { SLAB(vec2(1.,.5),.35) c=mix(sand,cream,fract(r*5.3))*(.66+.42*r); inlay=pbLine(band,.045); ro=.42; }
     } else if(az<35.4){                                      // setts under and between the planters
       SLAB(vec2(.25,.25),.0) c=mix(umber,terra*.8,r)*(.7+.6*fract(r*9.)); ro=.7;
@@ -95,15 +98,18 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
       else { vec2 g=vec2(p.x,az-38.35)/1.4, i=floor(g), f=fract(g); float s=mod(i.x+i.y,2.); float w=s<.5?f.x:f.y; float k=floor(w*4.); r=pbHash(i*4.+k+lv); c=(s<.5?mix(terra,sand,step(.5,fract(k*.5))):mix(cream,sand,step(.5,fract(k*.5))))*(.72+.42*r); j=pbJoint(vec2(w*1.4,0.1),vec2(.35,9.),.006); }
       ro=mix(.52,.34,smoothstep(.5,.65,n1)); float bn=pbLine(band,.35); c=mix(c,black*1.5,bn*.85); inlay=pbLine(band-.42,.035);
     } else if(az>84.){                                       // lookout: broad oiled oak boards, grey-brown
-      vec2 b=vec2(floor(p.x/3.5+pbHash(vec2(floor(p.y/.2),5.))),floor(p.y/.2)); r=pbHash(b); float gr=dot(texture2D(tWood,p/2.).rgb,vec3(5.2,6.5,8.));
+      vec2 b=vec2(floor(p.x/3.5+pbHash(vec2(floor(p.y/.2),5.))),floor(p.y/.2)); r=pbHash(b);
+      float gr=1.208; if(uCheap<.5) gr=dot(texture2D(tWood,p/2.).rgb,vec3(5.2,6.5,8.)); else if(pbCk<1.) gr=mix(dot(textureGrad(tWood,p/2.,pdx/2.,pdy/2.).rgb,vec3(5.2,6.5,8.)),gr,pbCk);
       c=mix(vec3(.300,.235,.175),vec3(.235,.178,.130),r)*mix(1.,gr,.30); j=.8*pbJoint(p,vec2(140.,.2),.005); ro=.30+.08*r; oak=1.; inlay=pbLine(az-84.06,.05);
     } else {                                                 // galleries: large honed slabs with bronze inlay
       SLAB(vec2(2.,2.),.0) c=mix(sand,cream,.35+.5*r)*(.70+.3*r); ro=.30; wet=.3; inlay=pbLine(abs(fract(p.y/4.)-.5)*4.,.03); }
-    vec3 st=mix(texture2D(tStone,p/stk+r*.61).rgb/vec3(.7412,.6021,.4138),texture2D(tStoneB,p.yx/stk+r*.37).rgb/vec3(.3824,.3242,.2271),step(.5,fract(r*5.))*.7);
+    vec3 st=vec3(1.); vec2 sa=p/stk+r*.61, sb=p.yx/stk+r*.37, sax=dFdx(sa), say=dFdy(sa), sbx=dFdx(sb), sby=dFdy(sb);   // gradients taken out here, where every pixel runs
+    if(uCheap<.5) st=mix(texture2D(tStone,p/stk+r*.61).rgb/vec3(.7412,.6021,.4138),texture2D(tStoneB,p.yx/stk+r*.37).rgb/vec3(.3824,.3242,.2271),step(.5,fract(r*5.))*.7);
+    else if(pbCk<1.&&oak<.5) st=mix(mix(textureGrad(tStone,sa,sax,say).rgb/vec3(.7412,.6021,.4138),textureGrad(tStoneB,sb,sbx,sby).rgb/vec3(.3824,.3242,.2271),step(.5,fract(r*5.))*.7),st,pbCk);
     if(oak<.5) c*=mix(vec3(1.),st,sta*(1.-far*.6))*(.90+.18*n1);
     // drifts of fallen leaves and seeds round the planting
-    if(lv<4.5){ float near=(1.-smoothstep(.0,3.4,abs(az-33.4)))*smoothstep(.42,.75,n1*.55+n2*.55); vec2 g=p/.13, i=floor(g), f=fract(g)-.5; float u=pbHash(i), a=u*6.28; f+=(vec2(fract(u*17.),fract(u*31.))-.5)*.5; f=mat2(cos(a),sin(a),-sin(a),cos(a))*f;
-      float leaf=(1.-smoothstep(.16,.22,length(f*vec2(1.,2.2))))*step(1.-near*.75,fract(u*7.7))*(1.-smoothstep(.03,.09,fwidth(p.x)+fwidth(p.y)));
+    if(lv<4.5&&pbCk<1.){ float near=(1.-smoothstep(.0,3.4,abs(az-33.4)))*smoothstep(.42,.75,n1*.55+n2*.55); vec2 g=p/.13, i=floor(g), f=fract(g)-.5; float u=pbHash(i), a=u*6.28; f+=(vec2(fract(u*17.),fract(u*31.))-.5)*.5; f=mat2(cos(a),sin(a),-sin(a),cos(a))*f;
+      float leaf=(1.-smoothstep(.16,.22,length(f*vec2(1.,2.2))))*step(1.-near*.75,fract(u*7.7))*(1.-smoothstep(.03,.09,(abs(pdx.x)+abs(pdy.x))+(abs(pdx.y)+abs(pdy.y))))*(1.-pbCk);
       c=mix(c,mix(vec3(.36,.17,.045),vec3(.20,.19,.055),fract(u*5.)),leaf); ro=mix(ro,.8,leaf); }
     c*=1.-.55*j; ro=mix(ro,.8,j*.7); c*=1.-.28*wet;
     inlay=clamp(inlay,0.,1.); c=mix(c,brass,inlay); mt=inlay*.8; ro=mix(ro,.3,inlay);
@@ -125,13 +131,19 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
   {
     vec2 p=pbP(vWP); float n=lnFbm(p*.9), n2=lnNoise(p*.21+vec2(lnHash(vec2(floor((vWP.x+uOriginX+70.)/140.),1.))*9.,0.)), n3=lnNoise(p*6.);
     float path=vEx.x+(n-.5)*.22, pav=vEx.y, wat=vEx.z+(n-.5)*.9, bed=vEx.w+(n-.5)*1.6;
-    vec3 g=texture2D(tGrass,p/2.5).rgb*texture2D(tGrass,p/14.).rgb*vec3(2.3,2.2,2.6); g=mix(g*vec3(.95,.92,.9),g*vec3(1.35,1.0,.8),n2); 
-    vec3 so=mix(vec3(.10,.072,.047),vec3(.17,.125,.075),n)*(.7+.6*texture2D(tGravel,p/1.4).g); so=mix(so,g*vec3(.55,.62,.5),smoothstep(.42,.66,lnFbm(p*.5+31.)));
-    vec3 gr=texture2D(tGravel,p/2.5).rgb*vec3(.98,.86,.69)*(.86+.24*n2);
-    float r0=pbHash(floor(p/vec2(1.,.5)+vec2(.5*mod(floor(p.y/.5),2.),0.)));
+    // speed experiment (lnCheap in shared.js): the five lookups, or their mean colours where pbCk reaches 1 (uCheap 1 keeps the broad grass pattern)
+    float r0=pbHash(floor(p/vec2(1.,.5)+vec2(.5*mod(floor(p.y/.5),2.),0.))), pbCk=lnCheap(vWP), tGv=.2933, tSb=.3242; vec2 pdx=dFdx(p), pdy=dFdy(p), sb=p/2.5+r0, sbx=dFdx(sb), sby=dFdy(sb);
+    vec3 tG1=vec3(.126,.161,.0347), tG2=tG1, tGr=vec3(.3018,.2933,.2663);
+    if(uCheap<.5){ tG1=texture2D(tGrass,p/2.5).rgb; tG2=texture2D(tGrass,p/14.).rgb; tGv=texture2D(tGravel,p/1.4).g; tGr=texture2D(tGravel,p/2.5).rgb; tSb=texture2D(tStoneB,p/2.5+r0).g; }
+    else { if(uCheap<1.5) tG2=textureGrad(tGrass,p/14.,pdx/14.,pdy/14.).rgb;
+      if(pbCk<1.){ tG1=mix(textureGrad(tGrass,p/2.5,pdx/2.5,pdy/2.5).rgb,tG1,pbCk); tGv=mix(textureGrad(tGravel,p/1.4,pdx/1.4,pdy/1.4).g,tGv,pbCk);
+        tGr=mix(textureGrad(tGravel,p/2.5,pdx/2.5,pdy/2.5).rgb,tGr,pbCk); tSb=mix(textureGrad(tStoneB,sb,sbx,sby).g,tSb,pbCk); } }
+    vec3 g=tG1*tG2*vec3(2.3,2.2,2.6); g=mix(g*vec3(.95,.92,.9),g*vec3(1.35,1.0,.8),n2); 
+    vec3 so=mix(vec3(.10,.072,.047),vec3(.17,.125,.075),n)*(.7+.6*tGv); so=mix(so,g*vec3(.55,.62,.5),smoothstep(.42,.66,lnFbm(p*.5+31.)));
+    vec3 gr=tGr*vec3(.98,.86,.69)*(.86+.24*n2);
     vec2 q=p; q.x+=.5*mod(floor(p.y/.5),2.); float j=pbJoint(q,vec2(1.,.5),.008);
     float az=abs(p.y);
-    vec3 st=mix(vec3(.41,.335,.26),vec3(.53,.455,.37),fract(r0*5.3))*(.60+.36*r0)*(.6+1.1*texture2D(tStoneB,p/2.5+r0).g); if(r0>.92) st*=vec3(.72,.52,.42);
+    vec3 st=mix(vec3(.41,.335,.26),vec3(.53,.455,.37),fract(r0*5.3))*(.60+.36*r0)*(.6+1.1*tSb); if(r0>.92) st*=vec3(.72,.52,.42);
     float bx=1.-smoothstep(.22,.22+pbW(p.x),abs(fract(p.x/7.+.5)-.5)*7.), ln=1.-smoothstep(.25,.25+pbW(p.y),min(abs(az-32.3),abs(az-38.3)));
     st=mix(st,vec3(.20,.185,.165),.85*max(bx*step(32.,az),ln)); st*=(1.-.5*j)*(.84+.3*n2);
     vec3 c=mix(g,so,smoothstep(.0,1.1,bed)*.85);
@@ -140,7 +152,7 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
     c=mix(c,gr,smoothstep(-.05,.04+w,path));
     c=mix(c,vec3(.42,.39,.34)*(.8+.4*n3),edge*step(vEx.y,-.1)*.8);
     float ws=smoothstep(-1.15,-.55,wat);
-    vec3 peb=mix(vec3(.30,.27,.225),vec3(.46,.42,.36),pbHash(floor(p*5.+n*2.)))*(.5+.9*texture2D(tGravel,p/1.4).g);
+    vec3 peb=mix(vec3(.30,.27,.225),vec3(.46,.42,.36),pbHash(floor(p*5.+n*2.)))*(.5+.9*tGv);
     c=mix(c,peb*mix(1.,.42,smoothstep(-.7,-.2,wat)),ws);
     float pv=smoothstep(-.01,.01+pbW(vEx.y),pav)*(1.-ws); c=mix(c,st,pv);
     float rim=smoothstep(-.02,.0,pav)*(1.-smoothstep(.28,.3+pbW(vEx.y),pav))*step(az,31.9); c=mix(c,vec3(.24,.22,.195),rim*.8*(1.-ws));
@@ -156,7 +168,9 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
 const rock = patch(S({ color: 0xffffff, roughness: .9 }), 'pb-rock', {
   uniforms: texU, fPars: PATTERN, color: /* glsl */`
   { vec3 n=abs(normalize(cross(dFdx(vWP),dFdy(vWP)))); n/=n.x+n.y+n.z+1e-4; vec3 q=vWP/2.5;
-    vec3 t=texture2D(tStoneB,q.zy).rgb*n.x+texture2D(tGravel,q.xz).rgb*n.y+texture2D(tStoneB,q.xy).rgb*n.z;
+    vec3 t=vec3(.3824,.3242,.2271)*(n.x+n.z)+vec3(.3018,.2933,.2663)*n.y; float pbCk=lnCheap(vWP); vec3 qx=dFdx(q), qy=dFdy(q);   // speed experiment: mean colours where pbCk reaches 1
+    if(uCheap<.5) t=texture2D(tStoneB,q.zy).rgb*n.x+texture2D(tGravel,q.xz).rgb*n.y+texture2D(tStoneB,q.xy).rgb*n.z;
+    else if(pbCk<1.) t=mix(textureGrad(tStoneB,q.zy,qx.zy,qy.zy).rgb*n.x+textureGrad(tGravel,q.xz,qx.xz,qy.xz).rgb*n.y+textureGrad(tStoneB,q.xy,qx.xy,qy.xy).rgb*n.z,t,pbCk);
     float f=lnFbm(vWP.xz*1.7+vWP.y*2.3), low=(1.-smoothstep(20.,60.,vWP.y));
     vec3 c=mix(vec3(.40,.36,.31),vec3(.25,.23,.205),f)*(.4+.95*t); float moss=smoothstep(.45,.75,n.y)*smoothstep(.42,.62,lnFbm(vWP.xz*1.1+7.))*low;
     c=mix(c,vec3(.12,.16,.06),moss*.5); c*=mix(1.,smoothstep(-.7,.15,vWP.y+f*.25)*.6+.4,low); diffuseColor.rgb=c; }`,
@@ -168,13 +182,15 @@ const soffit = patch(S({ color: 0xffffff, roughness: .5, metalness: .6 }), 'pb-s
   uniforms: texU, fPars: PATTERN + 'float pbRough, pbMetal, pbDown;', color: /* glsl */`
   { vec3 fn=normalize(cross(dFdx(vWP),dFdy(vWP))); vec3 an=abs(fn); pbDown=smoothstep(.6,.8,an.y); float X=vWP.x+uOriginX;
     vec2 p=pbDown>.5?vWP.xz:an.x>an.z?vWP.zy:vWP.xy; float lv=floor(vWP.y/100.+.6);
+    float pbCk=lnCheap(vWP); vec2 pdx=dFdx(p), pdy=dFdy(p);                 // speed experiment: the timber lookup gives way to its mean colour
     vec2 cell=vec2(3.5,1.75), id=floor(p/cell); float r=pbHash(id+lv*7.), zone=pbHash(floor(p/vec2(14.,7.))+lv*3.);
     float n=lnFbm(vec2(X,p.y)*vec2(.12,.31)+lv), streak=lnNoise(vec2(p.x*.6,p.y*7.));
     vec3 c=mix(vec3(.40,.245,.155),vec3(.20,.128,.088),smoothstep(.35,.7,n))*(.80+.40*r)*(.88+.24*streak);
     c=mix(c,vec3(.10,.115,.10),smoothstep(.66,.85,n)*.5); pbMetal=.62; pbRough=.34+.22*n+.08*r;
     float j=pbJoint(p,cell,.022);
     if(zone>.66){ float s=abs(fract(p.x/.2)-.5)*.2, a=fwidth(p.x), g=smoothstep(.07,.07+max(a,.004),s)*(1.-smoothstep(.05,.25,a));
-      c=texture2D(tWood,p.yx/vec2(2.5,5.)).rgb*vec3(3.4,2.5,1.75)*(.85+.3*pbHash(vec2(floor(p.x/.2),floor(p.y/3.5))))*(1.-.8*g)*mix(1.,.72,smoothstep(.05,.25,a)); pbMetal=0.; pbRough=.62; }
+      vec3 tw=vec3(.096,.0626,.0378); if(uCheap<.5) tw=texture2D(tWood,p.yx/vec2(2.5,5.)).rgb; else if(pbCk<1.) tw=mix(textureGrad(tWood,p.yx/vec2(2.5,5.),pdx.yx/vec2(2.5,5.),pdy.yx/vec2(2.5,5.)).rgb,tw,pbCk);
+      c=tw*vec3(3.4,2.5,1.75)*(.85+.3*pbHash(vec2(floor(p.x/.2),floor(p.y/3.5))))*(1.-.8*g)*mix(1.,.72,smoothstep(.05,.25,a)); pbMetal=0.; pbRough=.62; }
     c=mix(c,vec3(.02,.016,.013),j*.85); diffuseColor.rgb=c; }`,
   rough: 'roughnessFactor=pbRough; metalnessFactor=pbMetal;',
   emissive: /* glsl */`
@@ -263,9 +279,9 @@ const trim = surface('pb-trim', { color: 0xffffff, roughness: .8, metalness: 0, 
   pars: `uniform sampler2D tMe,tMeN,tCo,tCoN,tTi,tTiN,tGr;
     vec3 pbBump(sampler2D t, vec2 uv, vec2 gx, vec2 gy, float P, float k){ vec3 n=lnTex(t,uv,gx,gy,P)*2.-1.; n.xy*=k; return normalize(n); }
     float pbPanel(vec2 uv, vec2 gx, vec2 gy, vec2 cell, float w, float tone, inout vec3 col){ float j=lnGrid(uv,gx,gy,cell,w); col*=(1.+tone*(lnHash(floor(uv/cell))-.5)*2.)*(1.-.62*j); return j; }`,
-  code: `int kind=int(vColor.a*12.75+.5); float dt=1.-.75*far, nb=1.-far;
+  code: `int kind=int(vColor.a*12.75+.5); float dt=1.-.75*far, nb=1.-far; if(lnCk>0.){ dt*=1.-lnCk; nb*=1.-lnCk; }   // speed experiment: detail fades out, then its lookups are skipped
     if(kind<5){                                              // bronze, dark metal, light metal, steel
-      float P0=kind==1||kind==4?1.4:1.; vec3 r=lnTex(tMe,uv,gx,gy,P0)/vec3(.2888,.2992,.3154); col*=mix(vec3(1.),r,dt*(kind==1?.9:kind==4?.8:1.)); if(far<.99) tn=pbBump(tMeN,uv,gx,gy,P0,.45*nb);
+      float P0=kind==1||kind==4?1.4:1.; vec3 r=vec3(1.); if(lnCk<1.) r=lnTex(tMe,uv,gx,gy,P0)/vec3(.2888,.2992,.3154); col*=mix(vec3(1.),r,dt*(kind==1?.9:kind==4?.8:1.)); if(far<.99&&lnCk<1.) tn=pbBump(tMeN,uv,gx,gy,P0,.45*nb);
       if(kind==1){ rg=.4; mt=.85; float p=lnFbm(vec2(along*.55,(vert>.5?W.y:W.z)*.32)), o=smoothstep(.38,.68,p); col=mix(col,vec3(.115,.062,.036),o*.62); col=mix(col,vec3(.16,.21,.18),smoothstep(.66,.8,p)*.25); rg+=.22*o; mt-=.35*o;
         float j=pbPanel(uv,gx,gy,vec2(1.4,2.8),.012,.09,col); rg=mix(rg,.9,j); mt*=1.-.6*j; }
       else if(kind==2){ rg=.42+.1*(macro-.5); mt=.8; col*=.9+.2*macro; }
@@ -273,12 +289,12 @@ const trim = surface('pb-trim', { color: 0xffffff, roughness: .8, metalness: 0, 
       else { vec2 pc=vec2(5.6,7.), id=floor(vec2(along,uv.y)/pc); float h=lnHash(id), h2=lnHash(id+5.); col*=(.82+.3*h)*mix(vec3(1.),vec3(.86,.95,1.08),h2*.7);
         float c=h2<.33?.7:h2<.62?1.4:.35, g=h<.8?lnMaze(uv,gx,gy,c,.035,floor(h*40.)):0.; g=max(g,lnGrid(uv,gx,gy,pc,.05)); col*=1.-.72*g; rg=mix(.36+.16*(h-.5)+.08*(macro-.5),.8,g); mt=.72*(1.-.7*g); }
     } else if(kind<8){                                       // sand and white precast, board-marked concrete
-      float P0=kind==5?7.:5., am=kind==5?1.1:kind==6?.45:1.15; col*=mix(vec3(1.),lnTex(tCo,uv,gx,gy,P0)/vec3(.4315,.4103,.3928),am*dt); if(far<.99) tn=pbBump(tCoN,uv,gx,gy,P0,(kind==6?.1:.75)*nb);
+      float P0=kind==5?7.:5., am=kind==5?1.1:kind==6?.45:1.15; vec3 r=vec3(1.); if(lnCk<1.) r=lnTex(tCo,uv,gx,gy,P0)/vec3(.4315,.4103,.3928); col*=mix(vec3(1.),r,am*dt); if(far<.99&&lnCk<1.) tn=pbBump(tCoN,uv,gx,gy,P0,(kind==6?.1:.75)*nb);
       float run=lnNoise(vec2(along*2.3,W.y*.045))*lnNoise(vec2(along*.37+3.,W.y*.02)); run=smoothstep(.18,.62,run)*vert; col*=1.-(kind==5?.18:kind==6?.09:.24)*(run*.8+(macro-.5)*.9);
       float j=pbPanel(uv,gx,gy,kind==5?vec2(2.8,5.):kind==6?vec2(3.5,4.):vec2(3.5,2.5),.016,.04,col); rg=mix(kind==5?.8:kind==6?.52:.86,.9,j)+.06*(macro-.5); mt=0.;
       if(kind==7&&far<.98){ vec2 q=abs(fract(uv/vec2(3.5,2.5))-.5)*vec2(3.5,2.5)-vec2(1.05,.72); col*=1.-.5*(1.-smoothstep(.012,.022+foot,length(q)))*nb*vert; }
-    } else if(kind==8){ col*=mix(vec3(1.),lnTex(tGr,uv,gx,gy,2.)/vec3(.3018,.2933,.2663),dt)*(.75+.5*macro); rg=1.; mt=0.; }
-    else if(kind==9){ col*=mix(vec3(1.),lnTex(tTi,uv,gx,gy,2.5)/vec3(.096,.0626,.0378),.8*dt); if(far<.99) tn=pbBump(tTiN,uv,gx,gy,2.5,.9*nb); mt=0.;
+    } else if(kind==8){ vec3 r=vec3(1.); if(lnCk<1.) r=lnTex(tGr,uv,gx,gy,2.)/vec3(.3018,.2933,.2663); col*=mix(vec3(1.),r,dt)*(.75+.5*macro); rg=1.; mt=0.; }
+    else if(kind==9){ vec3 r=vec3(1.); if(lnCk<1.) r=lnTex(tTi,uv,gx,gy,2.5)/vec3(.096,.0626,.0378); col*=mix(vec3(1.),r,.8*dt); if(far<.99&&lnCk<1.) tn=pbBump(tTiN,uv,gx,gy,2.5,.9*nb); mt=0.;
       float pl=floor(uv.y/.1471), h=lnHash(vec2(pl,floor(along/3.5+lnHash(vec2(pl,9.))))); col*=(.84+.32*h)*mix(vec3(1.),vec3(1.06,.97,.86),macro); rg=.58+(h-.5)*.14; }
     else { rg=1.; mt=0.; }`,
   emissive: 'if(kind==10) totalEmissiveRadiance=vec3(1.,.70,.40)*(.12+lnArt(vWP)*3.6);' });

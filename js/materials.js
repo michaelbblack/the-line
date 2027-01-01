@@ -57,7 +57,8 @@ const registry = new Map();
  * A textured surface. o: { color, roughness, metalness, ... } for MeshStandardMaterial;
  * s: { map, period, amt (albedo detail), bump, code (GLSL) }. In code: col, rg, mt may be edited;
  * tn (tangent normal) too; available: uv, gx, gy, wn (face normal), P (position), W (absolute position),
- * far (0 near .. 1 where detail is gone), foot (metres per pixel), macro (slow noise 0..1), vert (1 on walls).
+ * far (0 near .. 1 where detail is gone), foot (metres per pixel), macro (slow noise 0..1), vert (1 on walls),
+ * lnCk (speed experiment, see lnCheap in shared.js: 0 full detail .. 1 no texture lookups; always 0 unless uCheap is set).
  */
 export function surface(key, o, s = {}) {
   const make = local => {
@@ -71,10 +72,10 @@ export function surface(key, o, s = {}) {
         float foot=length(gx)+length(gy), far=smoothstep(.04,.5,foot), vert=1.-smoothstep(.5,.8,abs(wn.y));
         float along=vert>.5?(abs(wn.x)>abs(wn.z)?W.z:W.x):W.x;
         float macro=.65*lnNoise(vec2(along,vert>.5?W.y:W.z)*.043)+.35*lnNoise(vec2(along,vert>.5?W.y:W.z)*.31+7.);
-        float rg=roughness, mt=metalness; vec3 col=diffuseColor.rgb, tn=vec3(0.,0.,1.);
-        ${s.map ? `{ float P0=${(s.period || 5).toFixed(3)}; vec3 r=lnTex(tA,uv,gx,gy,P0)/${v3(s.map.mean)};
+        float rg=roughness, mt=metalness, lnCk=lnCheap(vWP); vec3 col=diffuseColor.rgb, tn=vec3(0.,0.,1.);
+        ${s.map ? `{ float P0=${(s.period || 5).toFixed(3)}; vec3 r=vec3(1.); if(lnCk<1.){ r=lnTex(tA,uv,gx,gy,P0)/${v3(s.map.mean)}; if(lnCk>0.) r=mix(r,vec3(1.),lnCk); }
           col*=mix(vec3(1.),r,${(s.amt ?? 1).toFixed(3)}*(1.-.75*far));
-          ${s.bump === 0 ? '' : `if(far<.99){ tn=lnTex(tN,uv,gx,gy,P0)*2.-1.; tn.xy*=${(s.bump ?? 1).toFixed(3)}*(1.-far); tn=normalize(tn); }`} }` : ''}
+          ${s.bump === 0 ? '' : `if(far<.99&&lnCk<1.){ tn=lnTex(tN,uv,gx,gy,P0)*2.-1.; tn.xy*=${(s.bump ?? 1).toFixed(3)}*(1.-far); if(lnCk>0.) tn.xy*=1.-lnCk; tn=normalize(tn); }`} }` : ''}
         ${s.code || ''}
         diffuseColor.rgb=max(col,0.);`,
       rough: 'roughnessFactor=clamp(rg,.03,1.); metalnessFactor=mt;',
@@ -112,7 +113,7 @@ export const M = {
   paving: surface('paving', { color: 0xcfc3b0, roughness: .62 }, { map: T.gravel, period: 2.8, amt: .22, bump: .22, uniforms: { tC: T.banded.a }, pars: 'uniform sampler2D tC;', code: /* glsl */`
     { float rowH=.5, row=floor(uv.y/rowH), sh=lnHash(vec2(mod(row,280.),3.)); float len=sh<.4?1.:sh<.75?.7:1.4;
       float uu=uv.x+floor(sh*13.)*.1; vec2 cell=vec2(len,rowH), id=vec2(floor((uu+${'uOriginX'})/len),row); float h1=lnHash(id), h2=lnHash(id+19.);
-      vec3 st=lnTex(tC,uv.yx+vec2(h1,h2)*5.,gx.yx,gy.yx,4.)/${v3(T.banded.mean)};
+      vec3 st=vec3(1.); if(lnCk<1.){ st=lnTex(tC,uv.yx+vec2(h1,h2)*5.,gx.yx,gy.yx,4.)/${v3(T.banded.mean)}; if(lnCk>0.) st=mix(st,vec3(1.),lnCk); }
       col*=mix(vec3(1.),st,.38*(1.-.6*far))*(1.+(h1-.5)*.24*(1.-.5*far)); col=mix(col,col*vec3(1.04,.97,.88),h2);
       rg+=(h2-.5)*.2-.06*macro;
       float j=lnGrid(vec2(uu,uv.y),gx,gy,cell,.011); col*=1.-.55*j; rg=mix(rg,.95,j);

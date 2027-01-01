@@ -63,7 +63,7 @@ export function createChunks(ctx) {
       const fine = m.reach !== undefined; o.castShadow = m.cast !== false && !(fine && lod); if (fine && o.castShadow) group.userData.fine = true, o.userData.fine = true; if (!m.top) m.top = topOf(m, o); o.userData.top = m.top[0]; o.receiveShadow = m.receive !== false; o.renderOrder = m.order ?? (m.material.alphaTest > 0 ? 1 : 0);   // cut-out leaves after solids, so hidden ones cost nothing
       o.matrixAutoUpdate = false; o.raycast = () => {};
       if (fine) { o.userData.y0 = m.y0; o.userData.y1 = m.y1; o.userData.reach = m.reach; }
-      o.userData.mod = mod; o.userData.lod = lod; group.add(o);
+      o.userData.mod = mod; o.userData.lod = lod; o.userData.pre = true; group.add(o);
     }
   }
   // The outer wall repeats the same few shapes in every bay, so a stretch of RUN bays shares one draw call per shape.
@@ -82,6 +82,55 @@ export function createChunks(ctx) {
     if (o.isInstancedMesh) { o.computeBoundingBox(); return [o.boundingBox.max.y]; }
     const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); return [g.boundingBox.max.y];
   }
+
+  // ---- experiment: which meshes may be drawn depth-only before the picture (pipeline.js, opt.prepass)
+  // A mesh qualifies only if its depth there is certain to be the depth it has in the picture: a built-in lit material,
+  // solid, depth written, nothing cut out of it, vertices where the plain shader puts them. The shader is judged from its
+  // real source: the material's own compile hook is run on the stock template and what it adds is read.
+  const LIB = { MeshStandardMaterial: 'physical', MeshPhysicalMaterial: 'physical', MeshLambertMaterial: 'lambert', MeshPhongMaterial: 'phong', MeshBasicMaterial: 'basic' };
+  const bare = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const expand = (s, n = 0) => s.replace(/^[ \t]*#include +<([\w./]+)>/gm, (m, k) => n < 8 && THREE.ShaderChunk[k] !== undefined ? expand(bare(THREE.ShaderChunk[k]), n + 1) : '\ndiscard;\n');   // an unknown chunk counts against it
+  const cuts = s => (s.match(/\bdiscard\b|\bgl_FragDepth\b/g) || []).length, stock = {}, verdicts = new WeakMap();
+  function shaderWhy(m) {
+    const id = LIB[m.type], lib = id && THREE.ShaderLib[id]; if (!lib || m.isShaderMaterial) return 'own shader';
+    const sh = { uniforms: {}, defines: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+    try { m.onBeforeCompile(sh, ctx.renderer); } catch { return 'compile hook failed'; }
+    const f = bare(sh.fragmentShader); stock[id] ??= cuts(expand(bare(lib.fragmentShader)));
+    if (cuts(f) || cuts(expand(f)) !== stock[id]) return 'discard in the fragment shader';
+    const had = new Set(lib.vertexShader.split('\n').map(l => l.trim())), now = sh.vertexShader.split('\n').map(l => l.trim()), kept = new Set(now);
+    for (const l of had) if (l && !kept.has(l)) return 'vertex shader rewritten';
+    const added = bare(now.filter(l => !had.has(l)).join('\n')).replace(/=\s*transformed\s*;/g, '=;');            // reading the position is harmless
+    return /#include|\b(transformed|mvPosition|gl_Position)\b/.test(added) ? 'vertices moved in the shader' : '';
+  }
+  /** '' if a material is safe to draw depth-only ahead of the picture, or the reason it is not. */
+  function preWhy(m) {
+    if (!m || Array.isArray(m)) return 'several materials';
+    if (m.transparent || m.blending !== THREE.NormalBlending || m.transmission > 0) return 'blended';
+    if (m.alphaTest > 0 || m.alphaHash || m.alphaToCoverage) return 'alpha test';
+    if (!m.depthWrite || !m.depthTest || m.depthFunc !== THREE.LessEqualDepth || !m.colorWrite || !m.visible || m.stencilWrite) return 'depth or colour state';
+    if (m.polygonOffset || m.side === THREE.BackSide || m.displacementMap || m.wireframe || m.clippingPlanes?.length) return 'offset, back faces, displacement or clipping';
+    let v = verdicts.get(m); if (!v || v.version !== m.version || v.hook !== m.onBeforeCompile) verdicts.set(m, v = { version: m.version, hook: m.onBeforeCompile, why: shaderWhy(m) });
+    return v.why;
+  }
+  let preDraw = null;
+  const preBay = c => { const g = c.group; if (!g.visible) return; for (const o of g.children) if (o.visible && o.userData.pre && o.layers.test(ctx.camera.layers) && !preWhy(o.material)) preDraw(o); };
+  /** Calls draw(mesh) for every chunk mesh that is shown now and safe to draw depth-only first. Same visibility as the picture. */
+  function occluders(draw) {
+    if (!root.visible) return; preDraw = draw; live.forEach(preBay);
+    for (const o of runs) if (o.visible && o.layers.test(ctx.camera.layers) && !preWhy(o.material)) draw(o);
+    preDraw = null;
+  }
+  /** For the test tools: triangles of the shown chunk meshes that go into the pre-pass and that stay out, by reason and by material. */
+  function occluderReport() {
+    const out = { inTris: 0, inMeshes: 0, outTris: 0, outMeshes: 0, why: {}, mats: {} };
+    const add = o => { const g = o.geometry, n = Math.round((g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1)), m = o.material, w = o.userData.pre || o.userData.lod === 9 ? preWhy(m) : 'not marked';
+      const k = (o.userData.mod || '?') + ' ' + (m.customProgramCacheKey?.().slice(0, 40) || m.type) + (w ? ' [' + w + ']' : ''); out.mats[k] = (out.mats[k] || 0) + n;
+      if (w) { out.outTris += n; out.outMeshes++; out.why[w] = (out.why[w] || 0) + n; } else { out.inTris += n; out.inMeshes++; } };
+    for (const c of live.values()) for (const o of c.group.children) if (o.visible && o.layers.test(ctx.camera.layers)) add(o);
+    for (const o of runs) if (o.visible) add(o);
+    return out;
+  }
+  if (ctx.pipeline) ctx.pipeline.occluders = occluders;
 
   // ---- what cannot be seen is not drawn
   // 1. Fine detail is only worth drawing near the visitor's own height (reach).
@@ -195,6 +244,6 @@ export function createChunks(ctx) {
     return false;
   }
   const extraGround = [], extraSolid = [];
-  return { builders, update, groundAt, blocked, extraGround, extraSolid, live, cache, root, settled, shadowPass, putAway, get floorSeen() { return low; }, get bytes() { return bytes; },
+  return { builders, update, groundAt, blocked, extraGround, extraSolid, live, cache, root, settled, shadowPass, putAway, occluders, occluderReport, preWhy, get floorSeen() { return low; }, get bytes() { return bytes; },
     rebase() { for (const [i, c] of live) c.group.position.x = i * BAY - ctx.originX; for (const o of runs) o.position.x = o.userData.s * RUN * BAY - ctx.originX; } };
 }

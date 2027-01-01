@@ -135,8 +135,32 @@ export function createPipeline(renderer, scene, camera, q) {
     aoA.setSize(aw, ah); aoB.setSize(aw, ah); volA.setSize(vw, vh); volB.setSize(vw, vh);
     bl.forEach((r, i) => r.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)))); up.forEach((r, i) => r.setSize(bl[i].width, bl[i].height));   // no cut: exposure carries on through a change of resolution
   }
+  // ---- experiment (opt.prepass): the depth of the big solid shapes is laid down first, so that what they hide fails the
+  // depth test before its costly shader runs. It happens inside the one scene render: a mesh sorted ahead of everything
+  // draws the occluders itself as it comes up, with colour writes off. A second renderer.render() would resolve the
+  // multisampled target in between. `api.occluders(draw)` (set by chunks.js) names the meshes that are safe.
+  // The two programs need not give the same depth to the last bit, so the pre-pass is pushed away from the eye:
+  // a hidden surface a hair behind it is then shaded after all, and the true surface never loses. Reversed depth has
+  // far = 0, so "away" is a negative offset there. opt.push scales it (tests: -1 pulls it towards the eye, which must break the picture).
+  const opt = { prepass: false, push: 1 }, away = reversed ? -1 : 1;
+  const preM = [0, 1].map(() => { const m = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true }); m.onBeforeCompile = () => {}; return m; });   // [plain, instanced]: one program each
+  const hookG = new THREE.BufferGeometry(); hookG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); hookG.setDrawRange(0, 0);
+  const hook = new THREE.Mesh(hookG, preM[0]); hook.frustumCulled = false; hook.renderOrder = -Infinity; hook.visible = false; hook.castShadow = false; hook.raycast = () => {}; scene.add(hook);
+  const frustum = new THREE.Frustum(), pv = new THREE.Matrix4();
+  const preOne = o => {
+    if (o.frustumCulled && !frustum.intersectsObject(o)) return;
+    o.onBeforeRender(renderer, scene, camera, o.geometry, o.material, null);          // some meshes choose their draw range here
+    o.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, o.matrixWorld);
+    renderer.renderBufferDirect(camera, scene, o.geometry, preM[o.isInstancedMesh ? 1 : 0], o, null);
+  };
+  hook.onBeforeRender = () => {
+    if (!api.occluders || renderer.getRenderTarget() !== main) return;
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    api.occluders(preOne);
+  };
   function render(dt) {
     const shaftsOn = shafts && !skip.shafts && U.uInside.value > .01 && U.uCamY.value > -8 && U.uNight.value < .98; U.uVol.value = shaftsOn ? 1 : 0;
+    hook.visible = !!opt.prepass; if (hook.visible) for (const m of preM) { m.polygonOffsetFactor = away * 2 * opt.push; m.polygonOffsetUnits = away * 16 * opt.push; }
     renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera); if (skip.post) { pass(copyM, null); return; }   // skip.*: the speed test times the picture with one stage left out
     uPI.value.copy(camera.projectionMatrixInverse); uCW.value.copy(camera.matrixWorld);
     if (q.ao && !skip.ao) { aoM.uniforms.uPx.value.set(1 / W, 1 / H); aoM.uniforms.uProj.value = .5 * camera.projectionMatrix.elements[5]; aoM.uniforms.uAsp.value = W / H; pass(aoM, aoA); smooth2(aoA, aoB, 3); }
@@ -154,6 +178,6 @@ export function createPipeline(renderer, scene, camera, q) {
     final.uniforms.tExp.value = ex0.texture; pass(final, ldr);
     fxaa.uniforms.uPx.value.set(1 / W, 1 / H); fxaa.uniforms.uT.value = (U.uTime.value * 60) % 1000; pass(fxaa, null);
   }
-  const skip = {}, api = { resize, render, exposure: .4, main, skip };
+  const skip = {}, api = { resize, render, exposure: .4, main, skip, opt, occluders: null };
   return api;
 }

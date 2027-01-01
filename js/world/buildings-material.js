@@ -17,6 +17,10 @@ const fPars = /* glsl */`
 varying vec4 vMat; varying vec2 vST; varying vec3 vWN, vWT; flat varying vec4 vRoom; flat varying float vBay;
 uniform sampler2D tTimber, tConcrete, tStone, tMetal, tGrass;
 float bRough, bMetal; vec3 bEmit, bBump; float bGlass;
+// Speed experiment (lnCheap in shared.js), always 0 unless uCheap is set. bCk: 0 full detail .. 1 no texture lookups or
+// engraved joints; bCkRoom: 0 rooms ray traced .. 1 each window shows its room's mean light. With uCheap 2 the
+// painted cuboids, streaks and blotches go as well, replaced by their mean.
+float bCk, bCkRoom;
 float bH(vec2 p, float s){ return lnHash(p + vec2(s * 1.37 + 3.1, s * 2.71 + mod(vBay, 97.) * 5.3)); }
 // anti-aliased line: d distance to its centre, w half width, f pixel footprint
 float bLine(float d, float w, float f){ return (1. - smoothstep(w - f * .5, w + f, d)) * min(1., (2. * w + f * .2) / (f + 1e-4)); }
@@ -51,6 +55,11 @@ float bCuboids(vec2 m, float up, float s, float f, out vec2 tilt, out float id){
   float q = .10 + (2.2 - d) * .27, sh = max((1.-smoothstep(q * .35,q + f,e)), (1.-smoothstep(q * .4,q * 1.3 + f,L - v))) * min(1., q * 1.6 / (f + .01));
   float hi = bLine(min(w - e, v), .05, f) * step(.6, d);
   return (.56 + .50 * smoothstep(0., 1.3, d)) * (1. - .80 * sh) * (1. + .35 * hi); }
+// the cell part of bCuboids alone (same id and tilt), for the speed experiment's cheapest level
+float bCuboidCell(vec2 m, float up, float s, out vec2 tilt){
+  if (up > 1.5) m = m.yx; float c = floor(m.x / 7.), e = m.x - c * 7., k = mix(2.4, 4.6, bH(vec2(c, 3.), s)), left = step(e, k);
+  vec2 col = vec2(c * 2. + left, 7.); float L = mix(5., 13., bH(col, s)), y = m.y / L + bH(col, s + 1.) * 9., r = floor(y);
+  float id = bH(vec2(col.x, r), s + 2.); tilt = (vec2(fract(id * 37.7), fract(id * 91.3)) - .5) * .09; return id; }
 /* What sheet metal reflects inside the canyon: a soft gradient from the shaded floor to the sky slot, bright along the
    axis. The shared reflection is made of 7 m squares, right for glass but a chequerboard on steel. */
 vec3 bSheen(vec3 p, vec3 r, float rough){
@@ -62,22 +71,25 @@ vec3 bSheen(vec3 p, vec3 r, float rough){
   return mix(w, sky * 1.2, esc); }
 void bClad(float id, float sd, vec2 m, float f, vec2 dx, vec2 dy, float up, out vec3 col){
   float lit = 1.; bBump = vec3((vec2(fract(sd * .4142), fract(sd * .7321)) - .5) * .085, 0.); float sd0 = sd;       // every cuboid leans a degree or two its own way
-  if (up > .5 && f < 6.) { vec2 tl; float ci; lit = bCuboids(m, up, sd, f, tl, ci); lit = mix(lit, .8, smoothstep(2.5, 6., f)); bBump.xy = tl; if (ci > .92) id = id < .5 ? 1. : id < 1.5 ? 2. : id < 2.5 ? 0. : id; sd += floor(ci * 60.);
+  if (up > .5 && f < 6.) { vec2 tl; float ci;
+    if (uCheap > 1.5) { ci = bCuboidCell(m, up, sd, tl); lit = .8; }   // speed experiment: each cuboid's own id, lean, cladding and glazing, without its painted steps
+    else { lit = bCuboids(m, up, sd, f, tl, ci); lit = mix(lit, .8, smoothstep(2.5, 6., f)); } bBump.xy = tl; if (ci > .92) id = id < .5 ? 1. : id < 1.5 ? 2. : id < 2.5 ? 0. : id; sd += floor(ci * 60.);
     if (ci < .13) {                                          // one in eight is glazed: rooms of their own warmth and brightness, a few dark
       vec2 rm = m / vec2(2.4, 3.5), fr = abs(fract(rm) - .5) * vec2(2.4, 3.5); float h = bH(floor(rm / vec2(2., 1.)), sd + 4.), h2 = fract(h * 37.), bar = max(bLine(1.2 - fr.x, .06, f), bLine(1.75 - fr.y, .11, f));
       bPane = mix(vec3(1., .60, .30), vec3(1., .82, .62), h2) * (step(.24, h) * (.25 + .75 * h2)) * (1. - bar) * smoothstep(.08, .5, lit) * (.05 + .62 * lnArt(vWP)) * (.75 + .5 * fract(rm.y)); lit *= mix(.22, .6, bar); } }
   col = bPalette(id, sd) * lit; vec2 g = vec2(0.); float X = mod(vBay * 140., 1400.);
-  float streak = lnNoise(vec2(m.x * 1.7 + sd, m.y * .10)) * .6 + lnNoise(vec2(m.x * 6.1, m.y * .3 + sd)) * .4;
-  float blot = lnFbm(m * .21 + sd * 3.7 + X);
+  float streak = .5, blot = .484;
+  if (uCheap < 1.5) { streak = lnNoise(vec2(m.x * 1.7 + sd, m.y * .10)) * .6 + lnNoise(vec2(m.x * 6.1, m.y * .3 + sd)) * .4;
+    blot = lnFbm(m * .21 + sd * 3.7 + X); }
   if (id < 2.5 || id > 5.5) {
     // brushed or weathered sheet in large plates; most plates are engraved with a maze of fine joints
     vec2 pl = id > 1.5 ? vec2(3.2, 5.6) : vec2(2.8, 5.2); vec2 pc = floor(m / pl + sd * .37); vec2 pq = fract(m / pl + sd * .37); pq = min(pq, 1. - pq) * pl;
     float ph = bH(pc, sd), seam = bLine(min(pq.x, pq.y), .011, f), mz = 0.;
-    if (ph > (id < .5 ? .42 : id < 1.5 ? .48 : .66)) mz = bMaze(m, fract(ph * 31.) > .5 ? .58 : .94, sd, f, g);
+    if (bCk < 1. && ph > (id < .5 ? .42 : id < 1.5 ? .48 : .66)) { mz = bMaze(m, fract(ph * 31.) > .5 ? .58 : .94, sd, f, g); if (bCk > 0.) { mz *= 1. - bCk; g *= 1. - bCk; } }
     // each plate is very slightly dished, so light slides across it as on rolled sheet
     vec2 dish = fract(m / pl + sd * .37) - .5; bBump.xy += g * .22 + dish * vec2(.05, .16) + (vec2(fract(ph * 17.), fract(ph * 7.3)) - .5) * .03;
     col *= 1. + (fract(sd * .271) - .5) * .5 * dish.y;
-    float t = textureGrad(tMetal, m * .37, dx * .37, dy * .37).g, own = fract(sd * .5497);
+    float t = .2992, own = fract(sd * .5497); if (bCk < 1.) { t = textureGrad(tMetal, m * .37, dx * .37, dy * .37).g; if (bCk > 0.) t = mix(t, .2992, bCk); }
     col *= .97 + .06 * ph; col *= .80 + .36 * streak; col *= .86 + .28 * t;
     // kept above .31: below that the canyon's reflection breaks into large squares
     bRough = .33 + .20 * own + .10 * blot; bMetal = id < .5 ? .40 : .50;
@@ -85,14 +97,17 @@ void bClad(float id, float sd, vec2 m, float f, vec2 dx, vec2 dy, float up, out 
     col *= 1. - .68 * max(seam, mz);
   } else if (id < 3.5) {
     vec2 pl = vec2(3.6, 6.3); float ph = bH(floor(m / pl), sd), seam = max(bSeam(m.x, pl.x, .012, f), bSeam(m.y, pl.y, .012, f));
-    col *= .55 + .45 * textureGrad(tStone, m * .23 + ph, dx * .23, dy * .23).rgb / vec3(.62, .55, .47); col *= .96 + .06 * ph; col *= .84 + .24 * streak; col *= 1. - .5 * seam; bRough = .62; bMetal = 0.;
+    vec3 ts = vec3(.3824, .3242, .2271); if (bCk < 1.) { ts = textureGrad(tStone, m * .23 + ph, dx * .23, dy * .23).rgb; if (bCk > 0.) ts = mix(ts, vec3(.3824, .3242, .2271), bCk); }
+    col *= .55 + .45 * ts / vec3(.62, .55, .47); col *= .96 + .06 * ph; col *= .84 + .24 * streak; col *= 1. - .5 * seam; bRough = .62; bMetal = 0.;
   } else if (id < 4.5) {
     float seam = max(bSeam(m.x, 4., .014, f), bSeam(m.y, 3.5, .014, f)); vec2 q = abs(fract(m / vec2(2., 1.75)) - .5) * vec2(2., 1.75);
-    col *= .5 + .5 * textureGrad(tConcrete, m * .25, dx * .25, dy * .25).rgb / .55; col *= .74 + .36 * streak; col *= 1. - .5 * seam; col *= 1. - .5 * bLine(length(q), .035, f); bRough = .84; bMetal = 0.;
+    vec3 tc = vec3(.4315, .4103, .3928); if (bCk < 1.) { tc = textureGrad(tConcrete, m * .25, dx * .25, dy * .25).rgb; if (bCk > 0.) tc = mix(tc, vec3(.4315, .4103, .3928), bCk); }
+    col *= .5 + .5 * tc / .55; col *= .74 + .36 * streak; col *= 1. - .5 * seam; col *= 1. - .5 * bLine(length(q), .035, f); bRough = .84; bMetal = 0.;
   } else {
     // upright terracotta and timber boards
     float b = floor(m.x / .24), ph = bH(vec2(b, floor(m.y / 3.5 + fract(b * .37))), sd);
-    col *= mix(.72 + .5 * ph, .96, smoothstep(.1, .3, f)); col *= .8 + .4 * textureGrad(tTimber, m.yx * vec2(.2, .5) + ph, dx.yx * .3, dy.yx * .3).g / .4 * .7; col *= 1. - .6 * bSeam(m.x, .24, .018, f); bRough = .62; bMetal = 0.;
+    col *= mix(.72 + .5 * ph, .96, smoothstep(.1, .3, f)); float tt = .0626; if (bCk < 1.) { tt = textureGrad(tTimber, m.yx * vec2(.2, .5) + ph, dx.yx * .3, dy.yx * .3).g; if (bCk > 0.) tt = mix(tt, .0626, bCk); }
+    col *= .8 + .4 * tt / .4 * .7; col *= 1. - .6 * bSeam(m.x, .24, .018, f); bRough = .62; bMetal = 0.;
   }
 }
 /* Lined ceilings: timber coffers of uneven length between the beams (every 6.4 m), battens turning from one to the next.
@@ -104,7 +119,8 @@ void bCeiling(vec2 m, float sd, float f, vec2 dx, vec2 dy, out vec3 col, out vec
   vec2 q = min(vec2(ex, ey), vec2(wx - ex, L - ey)); float e = min(q.x, q.y), beam = 1. - smoothstep(.15, .17 + f, e);
   vec2 b = turn > .5 ? m.yx : m; vec2 bx = turn > .5 ? dx.yx : dx, by = turn > .5 ? dy.yx : dy; float k = floor(b.x / .20), ph = lnHash(vec2(k, floor(b.y / 3.1 + ph0(k)) + sd));
   col = mix(vec3(.40, .275, .175), vec3(.60, .44, .29), ph * (1.-smoothstep(.1,.3,f)) + .5 * smoothstep(.1, .3, f)) * (.82 + .36 * h2);
-  col *= .55 + .9 * textureGrad(tTimber, b.yx * vec2(.22, .6) + ph, bx.yx * vec2(.22, .6), by.yx * vec2(.22, .6)).g; col *= 1. - .72 * bSeam(b.x, .20, .02, f);
+  float tt = .0626; if (bCk < 1.) { tt = textureGrad(tTimber, b.yx * vec2(.22, .6) + ph, bx.yx * vec2(.22, .6), by.yx * vec2(.22, .6)).g; if (bCk > 0.) tt = mix(tt, .0626, bCk); }
+  col *= .55 + .9 * tt; col *= 1. - .72 * bSeam(b.x, .20, .02, f);
   float lip = e - .17; col *= mix(1., .42, (1. - smoothstep(0., .55 + f, lip)) * (1. - beam)); col = mix(col, vec3(.30, .205, .135) * (.9 + .2 * h2), beam);     // the panel lies above its frame
   float art = lnArt(vWP), cove = step(h, .15), spots = step(.15, h) * step(h, .43), r = max(lip, 0.);
   glow = col * (vec3(1., .74, .50) * art * .10 + lnGlow(vWP.y) * vec3(1.12, 1., .84) * .55 * (1. - .6 * uNight));                                                       // light back from the paving
@@ -125,7 +141,7 @@ vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, 
   if (h4 > .72) wall = mix(vec3(.37, .255, .175), vec3(.22, .29, .26), step(.86, h4));
   if (kind > 4.5 && kind < 5.5) wall = mix(vec3(.50, .38, .26), vec3(.62, .58, .52), step(.5, h3));
   vec3 avg = wall * (lampC * on * .52 + day * vec3(.42, .46, .5)); 
-  float far = smoothstep(.22, .7, f); if (far > .995) return avg * mix(1., .9, vary);
+  float far = smoothstep(.22, .7, f); if (bCkRoom > 0.) far = max(far, bCkRoom); if (far > .995) return avg * mix(1., .9, vary);
   vec3 p = vec3(q * dim.xy, 0.), inv = 1. / max(abs(r), vec3(1e-3));
   vec3 e = vec3(r.x > 0. ? dim.x - p.x : p.x, r.y > 0. ? dim.y - p.y : p.y, dim.z) * inv;
   float t = min(e.x, min(e.y, e.z)); vec3 s = p + r * t; vec3 col = wall; float glow = 0.;
@@ -200,14 +216,17 @@ const color = /* glsl */`
   bRough = .7; bMetal = 0.; bEmit = vec3(0.); bBump = vec3(0.); bGlass = 0.; vec3 col = vec3(.5);
   vec2 dx = dFdx(vST), dy = dFdy(vST); vec3 V = normalize(vWP - cameraPosition), N = normalize(vWN), T = normalize(vWT);
   vec2 sc = id > 9.5 && id < 10.5 ? vRoom.xy * .1 : vec2(1.); float f = sqrt(max(dot(dx * sc, dx * sc), dot(dy * sc, dy * sc))) * .8;
+  bCk = lnCheap(vWP); bCkRoom = lnCheapK(vWP, 200., 300.);
   bPane = vec3(0.); if (id < 5.5) { bClad(id, sd, vST, f, dx, dy, pa, col); bEmit = bPane; }
   else if (id < 6.5) { col = vec3(.052, .050, .050); bRough = .42; bMetal = .6; }
   else if (id < 7.5) {
     // timber: boards on small undersides, coffers on wide ceilings
     if (pa > .5) { bRough = .55; bCeiling(vST, sd, f, dx, dy, col, bEmit); } else {
     float b = floor(vST.x / .20), ph = lnHash(vec2(b, sd));
-    col = mix(vec3(.38, .265, .17), vec3(.54, .40, .27), ph * (1.-smoothstep(.1,.3,f)) + .5 * smoothstep(.1, .3, f)); col *= .55 + .9 * textureGrad(tTimber, vST.yx * vec2(.22, .6) + ph, dx.yx * .4, dy.yx * .4).g; col *= 1. - .75 * bSeam(vST.x, .20, .02, f); bRough = .55; bEmit = col * vec3(1., .74, .50) * lnArt(vWP) * .07; } }
-  else if (id < 8.5) { vec3 g = textureGrad(tGrass, vST * .31, dx * .31, dy * .31).rgb; col = g * (.55 + .7 * lnFbm(vST * .33 + sd)) * vec3(.82, .95, .6); bRough = .95;
+    col = mix(vec3(.38, .265, .17), vec3(.54, .40, .27), ph * (1.-smoothstep(.1,.3,f)) + .5 * smoothstep(.1, .3, f)); float tt = .0626; if (bCk < 1.) { tt = textureGrad(tTimber, vST.yx * vec2(.22, .6) + ph, dx.yx * .4, dy.yx * .4).g; if (bCk > 0.) tt = mix(tt, .0626, bCk); }
+    col *= .55 + .9 * tt; col *= 1. - .75 * bSeam(vST.x, .20, .02, f); bRough = .55; bEmit = col * vec3(1., .74, .50) * lnArt(vWP) * .07; } }
+  else if (id < 8.5) { vec3 g = vec3(.126, .161, .0347); if (bCk < 1.) { g = textureGrad(tGrass, vST * .31, dx * .31, dy * .31).rgb; if (bCk > 0.) g = mix(g, vec3(.126, .161, .0347), bCk); }
+    float gf = .484; if (uCheap < 1.5) gf = lnFbm(vST * .33 + sd); col = g * (.55 + .7 * gf) * vec3(.82, .95, .6); bRough = .95;
     vec2 q = (fract(vST / 5.2 + sd * .17) - .5) * 5.2; bEmit = col * vec3(1., .68, .38) * lnArt(vWP) * (.10 + 2.4 * exp(-dot(q, q) * .9)); }   // low lamps among the planting
   else if (id < 9.5) { vec2 c = floor(vST / vec2(1.2, .6)); col = vec3(.44, .40, .34) * (.82 + .3 * lnHash(c + sd)); col *= 1. - .4 * max(bSeam(vST.x, 1.2, .01, f), bSeam(vST.y, .6, .01, f)); bRough = .62; }
   else if (id < 10.5) bWindow(V, N, T, sd, pa, ao, f, dx, dy, col);
