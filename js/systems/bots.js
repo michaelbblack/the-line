@@ -82,12 +82,12 @@ export async function create(ctx) {
   /* ---------- giving way ---------- */
   // Only units near the visitor remember anything: how long they have been held up (they make it up later), how far they
   // have moved aside, which way they have turned from their line, and where the head is looking.
-  const states = Array.from({ length: STATES }, () => ({ id: -1, lag: 0, off: 0, k: 1, wait: 0, amber: 0, head: 0, yaw: 0, spin: 0, turn: -1, off0: 0, seen: 0, X: 0, z: 0, heading: 0, type: 0 }));
+  const states = Array.from({ length: STATES }, () => ({ id: -1, lag: 0, off: 0, k: 1, wait: 0, amber: 0, head: 0, yaw: 0, spin: 0, back: 0, turn: -1, off0: 0, seen: 0, X: 0, z: 0, heading: 0, type: 0 }));
   let frameNo = 0;
   const stateOf = id => { for (let j = 0; j < STATES; j++) if (states[j].id === id) return states[j]; return null; };
   function claim(id) {
     let best = null; for (const s of states) if (s.id < 0) { best = s; break; } else if (s.seen < frameNo - 1 && (!best || s.lag < best.lag)) best = s;
-    if (best) { best.id = id; best.lag = best.off = best.wait = best.amber = best.head = best.yaw = best.spin = 0; best.k = 1; best.turn = -1; }
+    if (best) { best.id = id; best.lag = best.off = best.wait = best.amber = best.head = best.yaw = best.spin = best.back = 0; best.k = 1; best.turn = -1; }
     return best;
   }
   const o = {};                                    // the unit being placed
@@ -117,7 +117,7 @@ export async function create(ctx) {
   function avoid(st, k, dt, i, side, slot) {
     const p = ctx.player, type = o.type, pass = P.HALF_W[type] + GAP, nose = P.HALF_L[type] + .6;
     if (st.spin) {                                  // turning round on the spot: nothing else until it is done
-      st.spin += clamp(-st.spin, -SPIN * dt, SPIN * dt); st.k = 0; st.lag += dt; st.wait = 0; st.yaw -= clamp(st.yaw, -dt, dt); return;
+      st.spin += clamp(-st.spin, -SPIN * dt, SPIN * dt); st.k = 0; st.lag += dt; st.wait = st.back = 0; st.yaw -= clamp(st.yaw, -dt, dt); return;
     }
     const ln = o.lane, s = o.z < 0 ? -1 : 1, hx = Math.cos(o.heading), hz = Math.sin(o.heading), zn = o.z, zc = s * clamp(Math.abs(zn + st.off), ln.lo, ln.hi);
     let n = 0;
@@ -135,7 +135,7 @@ export async function create(ctx) {
     let stop = 1, tight = false;
     for (let j = 0; j < n; j++) {
       const dx = obsX[j], dz = obsZ[j] - zc, f = dx * hx + dz * hz, l = Math.abs(dz * hx - dx * hz);
-      if (f > -.15 && f < nose + 1.1 && l < pass) { stop = Math.min(stop, clamp((f - nose) / 1.1, 0, 1)); if (f < nose + .15) tight = true; }
+      if (f > -.15 && f < nose + 1.1 + o.v && l < pass) { stop = Math.min(stop, clamp((f - nose) / (1.1 + o.v), 0, 1)); if (f < nose + .15) tight = true; }
       if (dx * dx + dz * dz < 1.1) tight = true;
     }
     if (stop < .3 && !tight && score > -1e8 && Math.abs(best - zc) > .03) stop = .3;      // there is a way round: creep and turn into it
@@ -144,18 +144,25 @@ export async function create(ctx) {
     steer(st, best - zn - st.off, o.v * st.k, hx, dt);
     st.lag += (1 - st.k) * dt; if (st.k > .95) st.lag = Math.max(0, st.lag - .25 * dt);
     st.amber += clamp((st.k < .5 ? 1 : 0) - st.amber, -2 * dt, 2 * dt);
-    // nobody has moved: turn round where it stands (if there is room to swing) and go back the way it came
+    // nobody has moved: turn round where it stands and go back the way it came; with no room to swing, back away first
+    let back = 0;
     if (st.wait > PATIENCE && o.rev >= 0) {
-      const reach = Math.hypot(P.HALF_W[type], P.HALF_L[type]) + .3; let room = true;
-      for (let j = 0; j < n; j++) { const dx = obsX[j], dz = obsZ[j] - zc; if (dx * dx + dz * dz < reach * reach) room = false; }
-      if (room) {
-        const held = (1 - st.k) * dt; st.lag += o.rev; st.wait = 0; st.spin = Math.PI * s;
-        P.ground(i, k, side, slot, t, shareG, o, st.lag - held); st.off = zc - o.z;      // the same spot, seen from the other line of the beat
+      const reach = Math.hypot(P.HALF_W[type], P.HALF_L[type]) + .3; let room = true, behind = true;
+      for (let j = 0; j < n; j++) {
+        const dx = obsX[j], dz = obsZ[j] - zc, f = dx * hx + dz * hz; if (dx * dx + dz * dz < reach * reach) room = false;
+        if (f < 0 && f > -nose - 1.2 && Math.abs(dz * hx - dx * hz) < pass) behind = false;
       }
+      if (room) {
+        const held = (1 - st.k) * dt; st.lag += o.rev; st.wait = st.back = 0; st.spin = Math.PI * s;
+        P.ground(i, k, side, slot, t, shareG, o, st.lag - held); st.off = zc - o.z;      // the same spot, seen from the other line of the beat
+        return;
+      }
+      if (behind) back = .7;
     }
+    st.back += clamp(back - st.back, -dt, dt); st.lag += st.back * dt;      // its clock runs backwards, and so does it
   }
   function relax(st, dt) {
-    steer(st, -st.off, o.v, Math.cos(o.heading), dt); st.lag = Math.max(0, st.lag - .3 * dt); st.k = 1; st.amber = Math.max(0, st.amber - 2 * dt); st.wait = 0;
+    steer(st, -st.off, o.v, Math.cos(o.heading), dt); st.lag = Math.max(0, st.lag - .3 * dt); st.k = 1; st.amber = Math.max(0, st.amber - 2 * dt); st.wait = st.back = 0;
     st.spin -= clamp(st.spin, -SPIN * dt, SPIN * dt);
     if (!st.lag && !st.off && !st.spin && Math.abs(st.yaw) < .01) st.id = -1;
   }
@@ -244,7 +251,7 @@ export async function create(ctx) {
   // What is solid: the masts of the landing pads, and every ground unit, to the visitor and to walkers alike (people ask
   // the same question before each step). A unit is found from the place asked about, like everything else here.
   const q = {};
-  /** Is (X, y, z) within r of a ground unit? ahead: extra metres before and behind it, for walkers who need time to step aside. */
+  /** Is (X, y, z) within r of a ground unit? ahead: if not 0, the seconds of its travel to add before and behind it, plus as many metres, for walkers who need time to step aside. */
   function unitAt(X, y, z, r, ahead) {
     const az = Math.abs(z); if (az < 27 || az > 46 || (az > 30.2 && az < 33.8)) return false;
     const k = Math.round(y / DECK_PITCH); if (k < 0 || k > 5 || y - k * DECK_PITCH > 1.2 || y - k * DECK_PITCH < -1.5) return false;
@@ -252,6 +259,7 @@ export async function create(ctx) {
     const side = z > 0 ? 1 : -1, slot = P.slotAt(X - i * BAY), st = stateOf(P.groundId(i, k, side, slot));
     if (!P.ground(i, k, side, slot, t, shareG, q, st ? st.lag : 0)) return false;
     const ux = st ? st.X : q.X, uz = st ? st.z : q.z, h = st ? st.heading : q.heading, c = Math.cos(h), n = Math.sin(h), hl = P.HALF_L[q.type], hw = P.HALF_W[q.type];
+    if (ahead) ahead += ahead * q.v * (st ? st.k : 1);
     const dx = X - ux, dz = z - uz; if (Math.abs(dx * c + dz * n) > hl + r + ahead || Math.abs(dz * c - dx * n) > hw + r) return false;
     if (ahead) return true;
     // never a trap: if a unit has come to rest against the visitor, every step away from it is free
@@ -265,7 +273,7 @@ export async function create(ctx) {
     const x = P.padX(bayAt(X), k, z > 0 ? 1 : -1); return x === x && Math.abs(X - x) < r + .05;
   });
 
-  // walkers look only a stride ahead, too late to step round a machine: keep them out of the stretch before and behind it
+  // walkers look only a stride ahead, too late to step round a machine coming at them: keep them out of the stretch before and behind it
   ctx.on('ready', () => ctx.systems.people?.keepOut?.push((i, x, z, level) => unitAt(i * BAY + x, level * DECK_PITCH, z, .3, 1.2)));
 
   return {
