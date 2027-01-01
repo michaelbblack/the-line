@@ -7,6 +7,7 @@ export const MODULES = {
   heroGarden: () => import('./world/hero-garden.js'),
   heroPark: () => import('./world/hero-park.js'),
   heroFalls: () => import('./world/hero-falls.js'),
+  luxury: () => import('./world/luxury.js'),
   exterior: () => import('./world/exterior.js'),
   luxury: () => import('./world/luxury.js'),
   school: () => import('./world/school.js'),
@@ -15,6 +16,8 @@ export const MODULES = {
   shuttles: () => import('./systems/shuttles.js'),
   rail: () => import('./systems/rail.js'),
   people: () => import('./systems/people.js'),
+  bots: () => import('./systems/bots.js'),
+  school: () => import('./world/school.js'),
   climate: () => import('./systems/climate.js'),
   audio: () => import('./systems/audio.js'),
 };
