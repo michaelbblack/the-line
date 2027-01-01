@@ -181,23 +181,23 @@ export function makeIvy(src, size) {
   return t;
 }
 
-/** RGBA texture of grid x grid cells: colour bled into the gaps, and mips that keep each cell's coverage. */
-export function coverageTexture(base, size, grid, srgb = true) {
-  const C = size / grid, cells = grid * grid, data = new Uint8Array(base.buffer.slice(base.byteOffset, base.byteOffset + base.byteLength)), cov = [];
+/** RGBA texture of square cells, `grid` of them across (and as many down, unless a height is given): colour bled into the gaps, and mips that keep each cell's coverage. */
+export function coverageTexture(base, size, grid, srgb = true, height = size) {
+  const C = size / grid, cells = grid * Math.round(height / C), data = new Uint8Array(base.buffer.slice(base.byteOffset, base.byteOffset + base.byteLength)), cov = [];
   for (let cell = 0; cell < cells; cell++) {
     const ox = (cell % grid) * C, oy = Math.floor(cell / grid) * C; let n = 0, s0 = 0, s1 = 0, s2 = 0, m = 0;
     for (let y = oy; y < oy + C; y++) for (let x = ox; x < ox + C; x++) { const i = (y * size + x) * 4; if (data[i + 3] > 127) n++; if (data[i + 3] > 200) { s0 += data[i]; s1 += data[i + 1]; s2 += data[i + 2]; m++; } }
     cov[cell] = n / (C * C);
     if (m) for (let y = oy; y < oy + C; y++) for (let x = ox; x < ox + C; x++) { const i = (y * size + x) * 4, a = data[i + 3] / 255; if (a < .8) { const k = a / .8; data[i] = data[i] * k + s0 / m * (1 - k); data[i + 1] = data[i + 1] * k + s1 / m * (1 - k); data[i + 2] = data[i + 2] * k + s2 / m * (1 - k); } }
   }
-  const mips = [{ data, width: size, height: size }];
-  for (let prev = data, w = size >> 1; w >= 1; w >>= 1) {
-    const next = new Uint8Array(w * w * 4), pw = w * 2;
-    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
-      const o = (y * w + x) * 4, a = (y * 2 * pw + x * 2) * 4, b = a + 4, c = a + pw * 4, d = c + 4;
+  const mips = [{ data, width: size, height }];
+  for (let prev = data, pw = size, ph = height; pw > 1 || ph > 1;) {
+    const w = Math.max(1, pw >> 1), h = Math.max(1, ph >> 1), next = new Uint8Array(w * h * 4), sx = pw > 1 ? 1 : 0, sy = ph > 1 ? 1 : 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4, a = ((y << sy) * pw + (x << sx)) * 4, b = a + sx * 4, c = a + sy * pw * 4, d = c + sx * 4;
       for (let k = 0; k < 4; k++) next[o + k] = (prev[a + k] + prev[b + k] + prev[c + k] + prev[d + k] + 2) >> 2;
     }
-    prev = next;
+    prev = next; pw = w; ph = h;
     const out = next.slice(), c = w / grid;
     if (c >= 4) for (let cell = 0; cell < cells; cell++) {
       const ox = (cell % grid) * c, oy = Math.floor(cell / grid) * c, hist = new Uint32Array(256);
@@ -207,9 +207,9 @@ export function coverageTexture(base, size, grid, srgb = true) {
       const k = 118 / t;
       if (k > 1) for (let y = oy; y < oy + c; y++) for (let x = ox; x < ox + c; x++) { const i = (y * w + x) * 4 + 3; out[i] = Math.min(255, next[i] * k); }
     }
-    mips.push({ data: out, width: w, height: w });
+    mips.push({ data: out, width: w, height: h });
   }
-  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  const t = new THREE.DataTexture(data, size, height, THREE.RGBAFormat);
   t.mipmaps = mips; t.generateMipmaps = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true;
   return t;
