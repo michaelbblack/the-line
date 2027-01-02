@@ -1,7 +1,9 @@
-// Forty invented shops and the pictures they hang out (assets/brands/names.webp, eight to a row, in this order), with the ordinary
+// Fifty invented businesses and the pictures they hang out (assets/brands/names.webp, eight to a row, in this order), with the ordinary
 // shop signs they suit. A name only takes a front whose room is of its own trade. Where that room can be entered it also brings its own
 // layout and colours; elsewhere it colours the painted room. Those without a sign have no room of their trade yet, and hang nowhere.
-// Pure data, no three.js. The signs, in the order of the sheet in buildings-material.js: 0 bakery 2 coffee 3 clinic 4 school 6 workshop
+// The last ten are finance firms: they bring their trade
+// with them, and `size` is the width of front that suits it, from an exchange counter to a trading floor, `per` how many
+// of them a stretch of 140 m has on average. Pure data, no three.js. The signs, in the order of the sheet in buildings-material.js: 0 bakery 2 coffee 3 clinic 4 school 6 workshop
 // 7 flowers 8 grocer 9 books 10 tailor 12 pharmacy 13 kitchen.
 
 /** id, name, sign, { bg, ink, two: the front; over: cloth ('stripes') or a slab over the window; lit: how strongly the picture shines;
@@ -45,6 +47,16 @@ export const NAMES = [
   ['asriya', 'Asriya', 13, { bg: 0x4a176a, ink: 0xffbf2a, two: 0xd8206a, over: 'stripes', wall: 0xe89a3a }],
   ['foul-badri', 'Foul Badri', 13, { bg: 0xf4ecd8, ink: 0x3a2014, two: 0x1f8084, over: 'stripes', wall: 0x3f9094 }],
   ['khidab-noura', 'Khidab Noura', -1],
+  ['lanthorn-stewards', 'Lanthorn Stewards', -2, { trade: 'office', size: [9.5, 16], per: 0.25, bg: 0xece1c6, ink: 0x1d4030, two: 0x8a6a34, over: 'slab', lit: .35, design: 1, look: [0x5a4230, 0xd8ccb0, 0x1d4030, 0xffdcae, { rough: .4 }, 0x4a2e1c, 0x1d4030] }],
+  ['threshwell-mutual', 'Threshwell Mutual', -2, { trade: 'office', size: [7, 12], per: 0.6, bg: 0xf4efe2, ink: 0x22334a, two: 0xb98a36, over: 'slab', lit: .4, design: 0, look: [0xb49874, 0xece4d0, 0xb98a46, 0xfff0d8, {}, 0xb98a5a, 0x22334a] }],
+  ['tallyglass', 'Tallyglass', -2, { trade: 'bank', size: [6, 10.5], per: 0.6, bg: 0xe8ecef, ink: 0x14224a, two: 0x62a89c, over: 'slab', lit: .5, design: 2, look: [0xb8bec2, 0xe6ebee, 0x14224a, 0xf6faff, { rough: .25 }, 0xd8dcde, 0x62a89c] }],
+  ['okonski-and-bell', 'Okonski & Bell', -2, { trade: 'office', size: [6, 10], per: 0.5, bg: 0xf5eedc, ink: 0x1f3550, two: 0xb4453a, over: 'slab', lit: .4, design: 0, look: [0x8a6a4c, 0xe8deC6, 0x1f3550, 0xffe8c8, {}, 0x6a4028, 0xb4453a] }],
+  ['amberyear', 'Amberyear', -2, { trade: 'office', size: [6.5, 11], per: 0.5, bg: 0xefe6d2, ink: 0x3e2a1e, two: 0xbe8a34, over: 'slab', lit: .4, design: 0, look: [0xa87c50, 0xeaddc2, 0x8a6a40, 0xffe0b4, {}, 0x9a6c44, 0xbe8a34] }],
+  ['firnline-re', 'Firnline Re', -2, { trade: 'office', size: [12.2, 18], per: 0.17, bg: 0xffffff, ink: 0x2c303a, two: 0x7f9ab2, over: 'slab', lit: .5, design: 2, look: [0x8a949c, 0xe8edf0, 0x38424e, 0xf4f9ff, { rough: .25 }, 0xc8ced2, 0x7f9ab2] }],
+  ['quayset-clearing', 'Quayset Clearing', -2, { trade: 'office', size: [12.2, 18], per: 0.17, bg: 0xdcdcd9, ink: 0x14474a, two: 0x14474a, over: 'slab', lit: .4, design: 2, look: [0x6a706e, 0xd6d8d4, 0x14474a, 0xf8faf4, { floor2: 0x747a78, rough: .3 }, 0x9aa09c, 0x2f6a6a] }],
+  ['shizumori-counsel', 'Shizumori Counsel', -2, { trade: 'office', size: [8, 13], per: 0.25, bg: 0xf2ede0, ink: 0x2a2624, two: 0xa8452c, over: 'slab', lit: .3, design: 1, look: [0xc0a884, 0xe6dfcc, 0x6a5a4a, 0xffe6c0, {}, 0xa87c50, 0xa8452c] }],
+  ['pelekea', 'Pelekea', -2, { trade: 'bank', size: [5, 7.6], per: 2, bg: 0xeadcc2, ink: 0x242c5c, two: 0xb0543a, over: 'slab', lit: .6, design: 1, look: [0xb89a78, 0xeadcc2, 0x242c5c, 0xfff0d8, {}, 0xb98a5a, 0xb0543a] }],
+  ['vedstabel-sparebank', 'Vedstabel Sparebank', -2, { trade: 'bank', size: [9, 18], per: 1.3, bg: 0xf2ede0, ink: 0x1a1816, two: 0xa8452c, over: 'slab', lit: .45, design: 0, look: [0xb09878, 0xece4d2, 0xa87c50, 0xffe8c8, {}, 0xc09868, 0xa8452c] }],
 ].map(([id, name, sign, o = {}], n) => ({ n, id, name, sign, ...o }));
 /** The names that suit each sign. */
 export const BY_SIGN = Array.from({ length: 16 }, (_, k) => NAMES.filter(q => q.sign === k));

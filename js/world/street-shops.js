@@ -19,10 +19,11 @@ import './street-rooms.js';
 
 const NEAR = 48, FAR = 64, MOST = 7, FRAME = ['#2a2520', '#f3ead8'];
 const half = ({ x0, x1, z0, z1, ...q }) => ({ ...q, x0: -x1, x1: -x0, z0: -z1, z1: -z0 });
-const first = ok => { for (let i = 14; i < 260; i++) for (const s of shopsOf(i)) if (s.level > 0 && s.level < 4 && s.x1 - s.x0 > 8 && ok(s)) return s; return null; };
+/** The first front of every trade and every name, in one pass over the nearer bays and then those the rarest firms stand in. */
+const FIRST = (() => { const out = new Map(), put = (k, s) => { if (!out.has(k)) out.set(k, s); }, rare = NAMES.filter(q => q.sign !== -1).map(q => q.n); for (const [a, b] of [[14, 130], [600, 660]]) for (let i = a; i < b && !(a > 14 && rare.every(n => out.has(n))); i++) for (const s of shopsOf(i)) { if (s.level < 1 || s.level > 3 || s.x1 - s.x0 <= 6) continue; if (s.name !== undefined) put(s.name, s); else if (s.trade && s.high < 6 && s.x1 - s.x0 > 8) put(s.trade, s); } return out; })();
 const see = (s, id, group, name, note, z, hour, pitch) => { const t = s.side < 0 ? 1 : -1, m = (s.x0 + s.x1) / 2, off = z < 40 ? (m > 0 ? -3.4 : 3.4) : s.door - m; return { id, group, name, note, X: s.bay * BAY + t * (m + off), y: s.level * 100, z: s.side * z, yaw: z < 40 ? Math.atan2(s.side * (44 - z), -t * off) * 180 / Math.PI : s.side * 90, pitch, hour, fov: z < 40 ? 72 : undefined }; };
-export const views = [...[['grocer', 'A grocer'], ['bakery', 'A bakery'], ['coffee', 'A coffee house'], ['books', 'A bookshop'], ['pharmacy', 'A pharmacy'], ['lobby', 'The lobby of a house']].flatMap(([trade, name], n) => { const s = first(s => s.trade === trade && s.high < 6 && s.name === undefined); return s ? [see(s, 'street-' + trade, 'Inside', name, 'An ordinary shop front, and a room one can walk into', 41.4, 11 + n * 2, 2)] : []; }),
-  ...NAMES.flatMap(q => { if (q.sign < 0) return []; const s = first(s => s.name === q.n); return s ? [see(s, 'shop-' + q.id, 'Shops by name', q.name, undefined, 36.4, 15 + q.n % 4 * 1.7, 12)] : []; })];
+export const views = [...[['grocer', 'A grocer'], ['bakery', 'A bakery'], ['coffee', 'A coffee house'], ['books', 'A bookshop'], ['pharmacy', 'A pharmacy'], ['lobby', 'The lobby of a house']].flatMap(([trade, name], n) => { const s = FIRST.get(trade); return s ? [see(s, 'street-' + trade, 'Inside', name, 'An ordinary shop front, and a room one can walk into', 41.4, 11 + n * 2, 2)] : []; }),
+  ...NAMES.flatMap(q => { if (q.sign === -1) return []; const s = FIRST.get(q.n); return s ? [see(s, 'shop-' + q.id, q.trade ? 'Finance' : 'Shops by name', q.name, undefined, 36.4, 15 + q.n % 4 * 1.7, 12)] : []; })];
 
 export function create(ctx) {
   const shade = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, fog: false }), inside = shopMaterial(), rooms = new Map(), open = new Map(), facades = new WeakMap(), bad = new Set(), P = ctx.player, stats = { built: 0, ms: 0, worst: 0, cut: 0 };

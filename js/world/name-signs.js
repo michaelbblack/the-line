@@ -6,7 +6,7 @@ import { NAMES } from './names.js';
 import { plain, rod } from './works-build.js';
 import { awning } from './brand-build.js';
 
-const ROWS = 5, COLS = 8, F = -44;
+const ROWS = 7, COLS = 8, F = -44;
 /** Flat pictures, 4:3, all drawn in one go. */
 export class NameBoards {
   constructor() { this.p = []; this.n = []; this.u = []; this.i = []; }
@@ -25,10 +25,11 @@ export const nameMaterial = () => one ??= patch(new THREE.MeshStandardMaterial({
 });
 /** The front of shop s ({ name, x0, x1, door, high, level, seed }): N takes the pictures, S the rest (surfaces of works-art.js). North frame, absolute height. */
 export function nameFront(S, N, s) {
-  const { bg, ink, two, over, lit = .5, n } = NAMES[s.name], y = s.level * 100, a = s.x0 + .55, b = s.x1 - .55, m = (a + b) / 2, top = y + s.high, W = Math.min(3.5, b - a - .5), H = W * .75, y0 = top + .5, cx = m + (b - a > 7.5 ? (s.seed % 3 - 1) * (b - a - W) * .3 : 0), z = F + .3;
+  const { bg, ink, two, over, lit = .5, n, size } = NAMES[s.name], great = size && size[0] > 11, y = s.level * 100, a = s.x0 + .55, b = s.x1 - .55, m = (a + b) / 2, top = y + s.high, W = Math.min(great ? 5 : 3.5, b - a - .5), H = W * .75, y0 = top + .5, cx = m + (b - a > 7.5 ? (s.seed % 3 - 1) * (b - a - W) * .3 : 0), z = F + .3;
   plain(S, bg, .5); S.box(a, b, top, top + .9, F - .02, F + .09, 'flrtu'); plain(S, ink, .4, .1, lit > .8 ? 1.2 : 0); S.box(a, b, top, top + .07, F + .08, F + .13, 'flrtu'); plain(S, two, .4, .1); S.box(a, b, top + .82, top + .9, F + .08, F + .12, 'flrtu');
   plain(S, two, .4, .2); S.box(cx - W / 2 - .07, cx + W / 2 + .07, y0 - .07, y0 + H + .07, F - .01, z - .01, 'flrtu'); N.front(cx - W / 2, cx + W / 2, y0, y0 + H, z, n, lit);
   const bx = s.door > m ? s.x0 + .28 : s.x1 - .28, zb = F + .22, zw = 1.3, h = zw * .75, yb = y + 2.95; for (const d of [-1, 1]) N.side(bx + d * .05, yb, yb + h, zb, zb + zw, d, n, lit);      // the sign one reads walking up to it
   plain(S, two, .4, .2); S.box(bx - .045, bx + .045, yb - .04, yb + h + .04, zb - .04, zb + zw + .04, 'flrtub'); plain(S, 0x2a2b2f, .4, .6); rod(S, [bx, yb + h + .12, F], [bx, yb + h + .12, zb + zw], .02, 5); for (const q of [.15, 1.1]) rod(S, [bx, yb + h, zb + q], [bx, yb + h + .12, zb + q], .01, 4);
+  if (great) { for (const x of [a + .08, b - .08]) for (let k = 0; k < 4; k++) { const q = x + (x < m ? -1 : 1) * (.04 + k * .13); plain(S, k & 1 ? ink : two, .35, .6); S.box(q - .03, q + .03, y, top + H + .9, F + .0, F + .34 - k * .05, 'flrtu'); } plain(S, two, .35, .6); S.box(a, b, top + H + .82, top + H + .9, F, F + .36, 'flrtu'); }      // a large firm: fins the height of its front, and a cornice
   if (over === 'slab') { plain(S, bg, .45, .1); S.box(a, b, y + 4.3, y + 4.42, F + .01, F + .7, 'flrtub'); plain(S, 0xffe3b8, .3, 0, 2.2); S.box(a + .2, b - .2, y + 4.285, y + 4.3, F + .5, F + .56, 'flru'); } else awning(S, a, b, y, s.seed & 1 ? [bg, ink] : [bg, two]);
 }

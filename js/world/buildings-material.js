@@ -210,7 +210,7 @@ ${STREET_GLSL}
 vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, float art, float vary){
   float trade = kind > 8.5 ? kind - 9. : -1., st = -1., sd1 = 0., right = 0.; int sk = 0;          // st: a shop one can enter, as street-looks.js lays it out
   float zc = floor(dim.z * 10. + .5), lk = 0., tint = -1.;
-  if (kind > 59.5) { float q = kind - 60.; st = floor(q / 2.); right = q - st * 2.; sd1 = floor(zc / 16.); lk = zc - sd1 * 16.; sk = sIndex(st, lk); trade = st < .5 ? 0. : st < 1.5 ? 8. : st < 2.5 ? 15. : st < 3.5 ? 2. : st < 4.5 ? 9. : 12.; dim.z = 11.; }
+  if (kind > 59.5) { float q = kind - 60.; st = floor(q / 2.); right = q - st * 2.; sd1 = floor(zc / 16.); lk = zc - sd1 * 16.; sk = sIndex(st, lk); trade = st < .5 ? 0. : st < 1.5 ? 8. : st < 2.5 ? 15. : st < 3.5 ? 2. : st < 4.5 ? 9. : st < 5.5 ? 12. : 10.; dim.z = 11.; }
   else if (kind > 24.5) { trade = kind - 25.; tint = zc; dim.z = 11.; }      // the painted room of a named shop
   if (trade > -.5) kind = trade < 3. || trade > 12.5 && trade < 13.5 ? 8. : 6.;
   vec2 c = floor(uv), q = uv - c; float h = bH(c, sd), h2 = fract(h * 17.13), h3 = fract(h * 91.7), h4 = fract(h * 293.3);

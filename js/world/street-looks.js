@@ -4,7 +4,7 @@ import { rng, hash } from '../core/rng.js';
 import { NAMES, BY_SIGN } from './names.js';
 
 const OAK = 0xb98a5a, WALNUT = 0x5a3a24;
-export const SIGNS = 16, TRADES = { 0: 'bakery', 2: 'coffee', 8: 'grocer', 9: 'books', 12: 'pharmacy', 15: 'lobby' }, ORDER = ['bakery', 'grocer', 'lobby', 'coffee', 'books', 'pharmacy'], JAMB = .55, DESIGNS = 3, LOOKS = 5, CODE = 60, TINT = 25;
+export const SIGNS = 16, TRADES = { 0: 'bakery', 2: 'coffee', 8: 'grocer', 9: 'books', 12: 'pharmacy', 15: 'lobby' }, ORDER = ['bakery', 'grocer', 'lobby', 'coffee', 'books', 'pharmacy', 'bank', 'office'], JAMB = .55, DESIGNS = 3, LOOKS = 5, CODE = 60, TINT = 25;
 /** floor, walls, back wall, lamp colour, { floor2, ceil, rough }, then wood and accent. The walls stay near the colour the window shows from afar. */
 const look = (floor, wall, back, lamp, more, wood, accent) => Object.assign([floor, wall, back, lamp, more], { wood, accent });
 export const PAINT = {
@@ -13,6 +13,7 @@ export const PAINT = {
   coffee: [look(0x8a6a4c, 0xd8c8ac, 0x4a2f20, 0xffdfb0, {}, WALNUT, 0xb5623a), look(0xbcb6aa, 0xd9d4c8, 0x2f4a48, 0xffe8c8, { floor2: 0xa8a296 }, OAK, 0xd9a441), look(0x6a4a34, 0xc9a884, 0x8a4630, 0xffd9a4, { ceil: 0x3a2a20 }, 0x8a6038, 0x35504a), look(0x9a958c, 0xcfd2cc, 0xcaa878, 0xffe8c8, { ceil: 0x2f3234 }, 0xcaa878, 0x17171a), look(0xb07a58, 0xe2d2b6, 0x5f6f4a, 0xffdfb0, {}, WALNUT, 0xe0b040)],
   books: [look(0x7a5538, 0xd6c8ac, 0x2f4038, 0xffe0b4, {}, WALNUT, 0xa83a2a), look(0xa89880, 0xdcd6c8, 0x8a3a2e, 0xffe8c8, {}, OAK, 0x26406a), look(0x5f4632, 0xc2ae8c, 0x26344a, 0xffd9a4, { ceil: 0x3a3028 }, 0x6e4a2e, 0xc79a4a), look(0xb9a98e, 0xe0dccf, 0xb98a3a, 0xfff0d8, {}, 0xd0b088, 0x35605a), look(0x6a5a4c, 0xcbb8a4, 0x5a3a4c, 0xffe0b4, {}, 0x4a3020, 0x6f8a5a)],
   pharmacy: [look(0xd8dcd8, 0xeef2ee, 0x2f8a6a, 0xf8fbff, { rough: .2 }, 0xe6e9e6, 0x2f8a6a), look(0xc2b8a4, 0xe2dcc8, 0x2f5a48, 0xffecd0, { floor2: 0xb0a68f }, WALNUT, 0xb8863a), look(0xc8d2d8, 0xe6eef2, 0x3a6a94, 0xf4f9ff, { rough: .2 }, 0xd0b088, 0x3a6a94), look(0xd9cfbc, 0xece6d6, 0x8a4a38, 0xfff0d8, {}, OAK, 0xb5543a), look(0xb9c4bc, 0xdfe8de, 0x6a8a5a, 0xfaf8ec, { rough: .24 }, 0xcaa878, 0x4a7a4a)],
+  bank: Array(LOOKS), office: Array(LOOKS),      // only firms with a name of their own
   lobby: [look(0xcfc5b2, 0xaa9783, 0x6b5b4e, 0xffdfb4, { rough: .16 }, WALNUT, 0x35504a), look(0x4b4844, 0xa29180, 0xc0b6a7, 0xffe2bc, { rough: .18 }, OAK, 0x9a4a2c), look(0xb9a083, 0xb1a08c, 0x404746, 0xffe0b4, { rough: .2, floor2: 0xae9578 }, 0x6e4a2e, 0xc79a4a), look(0xdad6cc, 0xa28f79, 0x6e4942, 0xffe6c4, { rough: .14 }, 0x4a3020, 0x2f4468), look(0x6d5a4a, 0xb7a792, 0x5d6456, 0xffdcae, { rough: .2 }, 0x9a6c44, 0x7c8a5a)],
 };
 
@@ -21,8 +22,9 @@ export function frontOf(c) {
   const r = rng(c.r, 17), kind = r(), tall = kind < .24, full = kind > .86, rec = full ? 1.2 : r.pick([1.6, 2.2, 2.8]), hall = tall && r() < .25, w = c.x1 - c.x0 - 2 * JAMB, k = Math.max(1, Math.round(w / 1.9)), n = full ? 0 : r.int(0, k - 1);
   return { high: full ? 12.6 : tall ? 9.8 : 5.6, rec, plain: full || hall, door: JAMB + (n + .5) * w / k, half: w / k / 2 - .05 };
 }
-for (const q of NAMES) if (q.look) PAINT[TRADES[q.sign]].push(look(...q.look));
-const nth = q => LOOKS + BY_SIGN[q.sign].filter(o => o.look).indexOf(q), BASE = ORDER.map((_, k) => ORDER.slice(0, k).reduce((n, t) => n + PAINT[t].length, 0)), COUNT = ORDER.reduce((n, t) => n + PAINT[t].length, 0);
+const tradeOf = q => q.trade ?? TRADES[q.sign], size = t => PAINT[t].filter(Boolean).length;
+for (const q of NAMES) if (q.look) PAINT[tradeOf(q)].push(look(...q.look));
+const nth = q => LOOKS + NAMES.filter(o => o.look && tradeOf(o) === tradeOf(q)).indexOf(q), BASE = ORDER.map((u, k) => ORDER.slice(0, k).reduce((n, t) => n + size(t), 0) - (PAINT[u].length - size(u))), COUNT = ORDER.reduce((n, t) => n + size(t), 0);
 /** Gives shops of one stretch their names (c.name, the number in names.js): none twice on one level, none more than three times in all. */
 export function nameShops(levels, v) {
   const times = new Map(), on = new Map();
@@ -31,16 +33,23 @@ export function nameShops(levels, v) {
     const here = on.get(L.k) ?? on.set(L.k, new Set()).get(L.k); let best = null, bs = 1e9; for (const q of list) { const t = times.get(q.n) ?? 0, s = t * 100 + hash(c.r, q.n, v, 612) % 100; if (t < 3 && !here.has(q.n) && s < bs) { bs = s; best = q; } }
     if (best) { c.name = best.n; here.add(best.n); times.set(best.n, (times.get(best.n) ?? 0) + 1); c.fit = fitOf(c); }
   }
+  // the finance firms, the largest first, each in a front of its size, taken from shops that have no room of their own yet
+  const spare = levels.flatMap(L => L.cells.filter(c => c.shop && c.name === undefined && SPARE.includes(c.r % SIGNS) && !frontOf(c).plain).map(c => [L.k, c])).sort((a, b) => hash(a[1].r, 613) - hash(b[1].r, 613)), money = NAMES.filter(q => q.sign === -2).sort((a, b) => b.size[0] - a.size[0]);
+  for (const q of money) for (let n = 0; n < Math.floor(q.per + hash(v, q.n, 614) % 1000 / 1000); n++) {
+    const fits = spare.filter(([k, c]) => c.name === undefined && c.x1 - c.x0 >= q.size[0] && c.x1 - c.x0 <= q.size[1] && !on.get(k)?.has(q.n)), s = (q.size[0] > 11 && fits.find(([, c]) => frontOf(c).high > 6)) || fits[0]; if (!s) break;
+    s[1].name = q.n; (on.get(s[0]) ?? on.set(s[0], new Set()).get(s[0])).add(q.n); s[1].fit = fitOf(s[1]);
+  }
 }
+const SPARE = [1, 3, 5, 11, 14];
 /** { trade, design, look, code } for a cell with such a shop, else null. code tells the shader the trade and the side of the
  *  door, deep (which the glass carries as its room's depth) the layout and the colours. A named shop has those of its name. */
 export function fitOf(c) {
-  const trade = TRADES[c.r % SIGNS]; if (!trade) return null; const f = frontOf(c); if (f.plain) return null;
+  const trade = c.name !== undefined && NAMES[c.name].trade || TRADES[c.r % SIGNS]; if (!trade) return null; const f = frontOf(c); if (f.plain) return null;
   const own = c.name === undefined ? null : NAMES[c.name], design = own ? own.design : hash(c.r, 606) % DESIGNS, look = own ? nth(own) : hash(c.r, 607) % LOOKS;
   return { ...f, trade, design, look, code: CODE + ORDER.indexOf(trade) * 2 + (f.door < (c.x1 - c.x0) / 2 ? 0 : 1), deep: (design * 16 + look + .3) / 10 };
 }
 const lin = v => { v /= 255; return (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).toFixed(3); }, vec = h => `vec3(${lin(h >> 16)}, ${lin(h >> 8 & 255)}, ${lin(h & 255)})`;
-const all = of => ORDER.flatMap(t => PAINT[t].map(l => vec(of(l)))).join(', ');
+const all = of => ORDER.flatMap(t => PAINT[t].filter(Boolean).map(l => vec(of(l)))).join(', ');
 /** The colours of every look, and the walls and furniture of every layout as seen through the window from some distance. */
 export const STREET_GLSL = /* glsl */`
 vec3 sGoods(float n, float h){ vec3 c = bGoodsHue(n, h); return mix(c, vec3(dot(c, vec3(.35, .5, .15))), .3) * .85; }
@@ -68,6 +77,17 @@ vec3 sWalls(int k, float t, float d, vec2 b, float len, float back, float dr, fl
     if (back > .5) { if (d > .5 && d < 1.5) { if (y < 2.5 && x > .3 && x < len - .3) { if (y > 2.25 || y < .25) return vec3(.72, .78, .78); float q = (len - .6) / max(2., floor((len - .6) / .95 + .5)); if (abs(fract((x - .3) / q) - .5) > .47) return vec3(.3); lit += .12; return mix(bShelf(b, .3, .49, .105, 2., vec3(.5), sd, m, lit), vec3(.8, .86, .9), .25); } return wall; }
       float lo = d < .5 ? .55 : .4, top = d < .5 ? 2.47 : 2.8; if (x > .5 && x < len - .5 && y > lo && y < top) return bShelf(b, lo, d < .5 ? .48 : .4, .13, 8., wood, sd, m, lit); return wall; }
     float a = d < .5 ? 5.2 : d < 1.5 ? 3.4 : 3.2, e = d < .5 ? 9.6 : d < 1.5 ? 9.2 : 10., lo = d < .5 ? .55 : d < 1.5 ? .3 : .4; if (x > a && x < e && y > lo && y < (d < .5 ? 2.75 : d < 1.5 ? 2.4 : 2.8)) return bShelf(b, lo, d < .5 ? .44 : d < 1.5 ? .42 : .4, .14, 8., d > .5 && d < 1.5 ? vec3(.8) : wood, sd, m, lit); return wall; }
+  if (t > 5.5) {
+    if (back < .5) return t > 6.5 && d < .5 && x > 2.2 && x < 9.8 && y > .5 && y < 2.6 ? bShelf(b, .5, .42, .09, 9., wood, sd, m, lit) : t > 6.5 && d > .5 && d < 1.5 && y < 2.6 ? wood * (.8 + .25 * step(.04, fract(x / .6))) : wall;
+    if (t < 6.5) {
+      if (d < .5) { float r = length(vec2(mid, y - 1.45)); if (r < 1.15) return vec3(.42, .43, .44) * (r > .95 ? .7 : r < .3 ? 1.5 : 1.); if (abs(mid) > 1.4 && abs(mid) < len * .5 - .5 && y > .3 && y < 2.7) { vec2 q = abs(fract(vec2(x / .36, y / .24)) - .5); return max(q.x, q.y) > .45 ? vec3(.06) : vec3(.38, .32, .22); } return wall; }
+      if (d < 1.5) { if (abs(mid) < len * .5 - .7 && y > 1.3 && y < 3.1) { float h = bH(floor(vec2(x / .12, y / .22)), sd); if (fract(y / .22) < .55 && h > .35 && fract(x / .12) < .7) { lit += .7; return mix(vec3(.9, .8, .5), sAcc[k] * 2., step(.8, fract(x / 1.2))); } return vec3(.012, .014, .03); } return wall; }
+      if (abs(mid) < len * .5 - .7 && y > .6) { float h = bH(vec2(floor(x / .34), 3.), sd); if (y < .7 + 2.2 * h && fract(x / .34) < .72) { lit += .25; return sAcc[k]; } } return wall; }
+    if (d < .5) { if (abs(mid) < len * .5 - .5 && y > .5 && y < 2.6) return bShelf(b, .5, .42, .09, 9., wood, sd, m, lit); return wall; }
+    if (d < 1.5) { if (y > 2.75) return wall; float c = abs(abs(mid) - len * .25); if (c < .5 && y < 2.3) return c > .45 || y > 2.25 ? vec3(.3, .2, .08) : wood * .7; return wood * (.8 + .25 * step(.04, fract(x / .6))); }
+    if (y > 5.25) { if (y < 5.6 || y > 8.6) return wall * .8; vec2 q = vec2(fract(x / 2.4), y - 5.6); lit += .25; if (q.x < .03 || q.y < .08) return vec3(.05); return q.y < .8 && abs(q.x - .5) < .3 ? wood * .6 : vec3(.75, .72, .64); }
+    if (abs(mid) < len * .5 - .6 && y > .9 && y < 3.2) { vec2 c = floor(vec2((x - .6) / 1.5, (y - .9) / 1.15)), q = fract(vec2((x - .6) / 1.5, (y - .9) / 1.15)); if (q.x < .03 || q.y < .04) return vec3(.02); float h = bH(c, sd), g = .5 + .3 * sin(q.x * 9. + h * 20.) * h + .12 * sin(q.x * 31. + h * 9.); lit += .5 * step(abs(q.y - g), .03); return abs(q.y - g) < .03 ? vec3(.5, .9, .8) : q.y < g ? sAcc[k] * .35 : vec3(.015, .03, .05); }
+    return wall; }
   if (t > 2.5 && t < 3.5) {
     if (back > .5) { if (d < .5) { if (y > 1.1 && y < 2.48 && x > .6 && x < len - .6) return bShelf(b, 1.1, .46, .2, 2., wood, sd, m, lit); }
       else if (d < 1.5) { float c = (fract((x - .5) / 1.05) - .5) * 1.05; if (x > .5 && x < .5 + 1.05 * floor((len - 1.) / 1.05) && y > .5 && y < 2.9 && abs(c) < .38) return (y < 1. && abs(c) > (y - .5) * .76 ? wall * .7 : vec3(.50, .47, .43) * (1.1 - 1.7 * abs(c))); }
@@ -87,9 +107,15 @@ vec3 sWalls(int k, float t, float d, vec2 b, float len, float back, float dr, fl
   return wall; }
 float c_(float x, float P){ return floor(x / P); }
 /* What stands on two planes across the room; i 0 the further one. a: metres from the left and up, w the width, dx the door's half. */
-float sPlane(float t, float d, int i){ if (t > 2.5) return i == 0 ? (t < 3.5 ? (d < .5 ? 7.2 : d < 1.5 ? 8. : 5.) : t < 4.5 ? (d < .5 ? 4.2 : d < 1.5 ? 5.4 : 5.) : (d < 1.5 ? 7.4 : 6.)) : (t < 3.5 ? (d < .5 ? 2.2 : d < 1.5 ? 3.9 : 99.) : t < 4.5 ? (d < .5 ? 1.8 : d < 1.5 ? 3.2 : 99.) : (d < .5 ? 3.6 : 99.)); return i == 0 ? (t < .5 ? (d < .5 ? 4.9 : d < 1.5 ? 5.85 : 7.6) : t < 1.5 ? (d < .5 ? 3.4 : d < 1.5 ? 4.75 : 7.5) : (d < .5 ? 4.3 : 3.6)) : t < .5 ? (d < .5 ? 99. : d < 1.5 ? 2. : 1.6) : t < 1.5 ? (d < .5 ? 1.1 : d < 1.5 ? 2.65 : 2.) : 99.; }
+float sPlane(float t, float d, int i){ if (t > 5.5) return i == 0 ? (t < 6.5 ? (d < .5 ? 7.4 : d < 1.5 ? 4.6 : 4.4) : d < .5 ? 6.6 : d < 1.5 ? 7.6 : 6.4) : t < 6.5 ? 99. : d < .5 ? 3.6 : d < 1.5 ? 4.2 : 3.8; if (t > 2.5) return i == 0 ? (t < 3.5 ? (d < .5 ? 7.2 : d < 1.5 ? 8. : 5.) : t < 4.5 ? (d < .5 ? 4.2 : d < 1.5 ? 5.4 : 5.) : (d < 1.5 ? 7.4 : 6.)) : (t < 3.5 ? (d < .5 ? 2.2 : d < 1.5 ? 3.9 : 99.) : t < 4.5 ? (d < .5 ? 1.8 : d < 1.5 ? 3.2 : 99.) : (d < .5 ? 3.6 : 99.)); return i == 0 ? (t < .5 ? (d < .5 ? 4.9 : d < 1.5 ? 5.85 : 7.6) : t < 1.5 ? (d < .5 ? 3.4 : d < 1.5 ? 4.75 : 7.5) : (d < .5 ? 4.3 : 3.6)) : t < .5 ? (d < .5 ? 99. : d < 1.5 ? 2. : 1.6) : t < 1.5 ? (d < .5 ? 1.1 : d < 1.5 ? 2.65 : 2.) : 99.; }
 bool sFit(int k, float t, float d, int i, vec2 a, float w, float right, float sd, inout vec3 col, out float lit){
   lit = 0.; float x = right > .5 ? w - a.x : a.x, y = a.y, h; vec3 wood = sWood[k], top = vec3(.8, .78, .72);        // x from the side of the door
+  if (t > 5.5) { float P = t < 6.5 ? 2.4 : d < .5 ? 2.9 : d < 1.5 ? 3.4 : 1.7, lx = (fract(x / P) - .5) * P; if (x < .7 || x > w - .7) return false;
+    if (t < 6.5 && d < 1.5) { if (y < 1.05) { col = y > 1. ? top : d < .5 ? wood : sAcc[k]; return true; } if (y < 2. && abs(abs(lx) - 1.17) < .03) { col = wood; return true; } return false; }
+    if (abs(x - w * .25) < 1. && (i == 1 || t < 6.5)) return false;
+    if (t < 6.5) { if (abs(y - .98) < .03 || abs(lx) < .05 && y < .96) { col = wood; return true; } if (abs(lx) < .28 && abs(y - 1.3) < .17) { lit = .5; col = sAcc[k]; return true; } return false; }
+    if (d > .5 && d < 1.5) { if (abs(abs(lx) - .95) < .42 && y > .08 && y < .84) { col = mix(sAcc[k], vec3(.5, .45, .38), .3) * (y > .44 ? 1. : .8); return true; } return false; }
+    if (abs(lx) > P * .44 || y > 1.25) return false; if (y < .72) { if (abs(abs(lx) - P * .4) > .05 && y < .66) return false; col = wood; return true; } if (y < .76) { col = wood * 1.2; return true; } if (y > .84 && abs(abs(lx) - (d < .5 ? 0. : .36)) < .3) { lit = .25; col = vec3(.10, .16, .2); return true; } return false; }
   if (t > 2.5) { float e = max(.6, w * .14), far = w > 6. ? max(1.9, min(w - 1.9, w * .25 + 2.9)) : w - 1.2;
     if (t < 3.5 && d > 1.5) { float lx = (fract(x / 2.4) - .5) * 2.4; if (abs(x - w * .25) < 1.1 || abs(lx) > .45 || y > .36) return false; col = y > .3 ? wood * 1.4 : wood * .5; return true; }
     if (t < 3.5 && i == 1 && d > .5) { float u = x - far; if (abs(u) < .75 && y < .5 || length(vec2(u, y - 1.15)) < .62 || abs(u) < .11 && y < 4.2) { col = y > 1.9 ? vec3(.12) : mix(sAcc[k], vec3(.04), step(.56, length(vec2(u, y - 1.15)))); return true; } return false; }
