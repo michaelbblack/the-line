@@ -3,6 +3,7 @@
 // All coordinates are bay-local metres; y is absolute (level k is at 100k).
 import { plan } from '../layout.js';
 import { rng } from '../core/rng.js';
+import { shutAt } from './seat-plan.js';
 
 const memo = f => { const c = new Map(); return v => { if (!c.has(v)) c.set(v, f(v)); return c.get(v); }; };
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -132,4 +133,17 @@ export function groundHeight(v, kind, x, z, ymax) {
   if (ymax < 60) return kind === 'std' && az <= 44.4 ? floorY(v, x, z) : null;
   if (ymax > 499 && az > 66 && az < 90) for (const b of plan(v).beds) if (b.level === 5 && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return 500 + roofMound(v, b, x, z);
   return null;
+}
+
+const SLOTS = [-66.4, -56, -42, -28, -14, 14, 28, 42, 56, 66.4];
+/** What stands along the shopfronts of ground k on side s: { list: [[type, x, half its length, seed]], r (the same stream, for the rest of that strip) }. */
+export function slotsOf(v, k, s) {
+  const p = plan(v), r = rng(v, k, s, 31), bag = [], next = () => { if (!bag.length) bag.push(...['cafe', 'cafe', 'market', 'lounge', 'kiosk', 'play', 'bikes', 'lounge', 'air', 'cafe'].map(t => [r(), t]).sort((a, b) => a[0] - b[0]).map(e => e[1])); return bag.pop(); };
+  const portal = p.portals.filter(q => q.level === k && q.side === s), list = [];
+  for (const cx of SLOTS) {
+    const end = Math.abs(cx) > 60, half = end ? 3 : Math.abs(cx) < 20 ? 5.2 : 6, x = Math.abs(cx) < 20 ? cx + Math.sign(cx) * .9 : cx;
+    if (shutAt(v, s, k) && Math.abs(cx) > 20 && Math.abs(cx) < 64) continue;
+    if (!portal.some(q => x + half > q.x0 && x - half < q.x1)) list.push([end ? r.pick(['bikes', 'lounge', 'air']) : next(), x, half, r() * 1e6]);
+  }
+  return { list, r };
 }

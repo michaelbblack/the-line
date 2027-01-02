@@ -24,11 +24,14 @@ const CAST = {
   Thobe_Male_03: { body: 'Male_Adult_19', head: 'Medical_Male_01', under: true, tint: { body: ['skin'] } }, Thobe_Male_04: { body: 'Male_Adult_21', head: 'Male_Adult_20', under: true, tint: { body: ['skin'] } },
   Male_Adult_03: { body: 'Male_Adult_03', drop: /opacity/ },      // his loose hair is brown in the library, and he is grey
   Street_Male_01: { body: 'Male_Adult_08', head: 'Male_Adult_10', drop: /opacity/, tint: { body: ['skin'] } }, Street_Male_02: { body: 'Male_Adult_04', head: 'Male_Adult_06', hair: true, drop: /opacity/, tint: { body: ['skin'] } },
-  Street_Male_03: { body: 'Male_Adult_12', head: 'Sports_Male_03', hair: true, drop: /opacity/, tint: { body: ['skin'] } },
+  Street_Male_03: { body: 'Male_Adult_12', head: 'Sports_Male_03', hair: true, drop: /opacity/, tint: { body: ['skin-dark'] } },
   Scarf_Female_01: { body: 'Female_Adult_09', head: 'Medical_Female_01', under: true, drop: /opacity/, hat: ['Female_Adult_06', 'head', 1.02, 0, 'scarf'], tint: { body: ['skin'] } },
   Scarf_Female_02: { body: 'Female_Adult_10', head: 'Business_Female_04', under: true, drop: /opacity/, tint: { body: ['skin'] } },
   Scarf_Female_03: { body: 'Female_Adult_10', head: 'Female_Party_02', under: true, drop: /opacity/, tint: { body: ['skin'] } },
   Scarf_Female_04: { body: 'Business_Female_01', head: 'Female_Adult_07', under: true, drop: /opacity/, hat: ['Female_Adult_06', 'head', 1.02, 0, 'scarf'], tint: { body: ['skin'] } },
+  Nomad_Male_01: { body: 'Male_Adult_04', head: 'Male_Adult_16', hair: true, drop: /opacity/, tint: { body: ['skin'] } }, Nomad_Male_02: { body: 'Male_Adult_12', head: 'Male_Adult_01', hair: true, drop: /opacity/, tint: { body: ['skin-dark'] } },
+  Nomad_Male_03: { body: 'Male_Adult_08', head: 'Sports_Male_01', drop: /opacity/, tint: { body: ['skin'] } }, Nomad_Female_01: { body: 'Female_Adult_09', head: 'Female_Adult_04', hair: true, drop: /opacity/, tint: { body: ['skin'] } },
+  Nomad_Female_02: { body: 'Female_Adult_02', head: 'Female_Adult_01', hair: true, drop: /opacity/, tint: { body: ['skin'] } }, Nomad_Female_03: { body: 'Female_Adult_11', head: 'Female_Adult_14', hair: true, drop: /opacity/, tint: { body: ['skin'] } },
   Street_Female_01: { body: 'Female_Adult_15', head: 'Female_Adult_03', hair: true, drop: /opacity/, tint: { body: ['skin'] } },
   Construction_Male_07: { body: 'Construction_Male_07', head: 'Male_Adult_07', tint: { body: ['skin'] } },
 };

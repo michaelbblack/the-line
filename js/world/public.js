@@ -10,11 +10,11 @@ import { Kit } from './public-kit.js';
 import { MATS, FAR, LITE, NEAR } from './public-materials.js';
 import { decks, rail, bridge } from './public-edges.js';
 import * as P from './public-plan.js';
-import { shutAt } from './seat-plan.js';
 import * as F from './public-furniture.js';
 import { buildSigns, totem } from './public-signs.js';
 import { loadFigures, Crowd } from './hero-park-people.js';
 
+import { slotsOf } from './public-plan.js';
 export * from './public-plan.js';
 
 const L = -70, R = 70, WATER = -.3;
@@ -69,18 +69,11 @@ function waterfalls(K, v, kind, lod) {
 function puff(K, x, y, z, size, seed) { K.quad('mist', [[x, y, z], [x, y, z], [x, y, z], [x, y, z]], [[-1, -1, size, seed], [1, -1, size, seed], [1, 1, size, seed], [-1, 1, size, seed]]); }
 
 /* ----------------------------------------------------------- boulevards */
-const SLOTS = [-66.4, -56, -42, -28, -14, 14, 28, 42, 56, 66.4];
 /** The furniture strip in front of the shops (|z| 38.6-43.2) and along the railing; also used on the canyon floor */
 function boulevard(K, v, k, lod, solid) {
   const p = plan(v), y = k * 100;
   for (const s of [-1, 1]) {
-    const r = rng(v, k, s, 31), bag = [], next = () => { if (!bag.length) bag.push(...['cafe', 'cafe', 'market', 'lounge', 'kiosk', 'play', 'bikes', 'lounge', 'air', 'cafe'].map(t => [r(), t]).sort((a, b) => a[0] - b[0]).map(e => e[1])); return bag.pop(); };
-    const portal = p.portals.filter(q => q.level === k && q.side === s), list = [];
-    for (const cx of SLOTS) {
-      const end = Math.abs(cx) > 60, half = end ? 3 : Math.abs(cx) < 20 ? 5.2 : 6, x = Math.abs(cx) < 20 ? cx + Math.sign(cx) * .9 : cx;
-      if (shutAt(v, s, k) && Math.abs(cx) > 20 && Math.abs(cx) < 64) continue;
-      if (!portal.some(q => x + half > q.x0 && x - half < q.x1)) list.push([end ? r.pick(['bikes', 'lounge', 'air']) : next(), x, half, r() * 1e6]);
-    }
+    const { list, r } = slotsOf(v, k, s);
     const slots = lo => { for (const [t, x, half, seed] of list) F.slot(K, lo ? null : solid, rng(seed), t, x, y, s * 41, half, s > 0 ? Math.PI : 0, lo); };
     if (lod) slots(1); else { K.near(k, () => slots(0)); K.away(k, () => slots(1)); }
     for (let i = -5; i < 5; i++) { const x = i * 14 + 7; if (Math.abs(x) > 12) F.lamp(K, lod ? null : solid, x, y, s * 38.4, false, lod + 1); }

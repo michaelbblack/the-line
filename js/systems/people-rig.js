@@ -16,6 +16,7 @@ const CAST = [
   ['Business_Female_01', 'f', .8], ['Business_Female_03', 'f', .6, .8], ['Female_Adult_09', 'f', .9], ['Female_Adult_15', 'f', .9],
   ['Thobe_Male_01', 'm', .9], ['Thobe_Male_02', 'm', 1], ['Thobe_Male_03', 'm', .9], ['Thobe_Male_04', 'm', 1], ['Street_Male_01', 'm', .8], ['Street_Male_02', 'm', .8], ['Street_Male_03', 'm', .6],
   ['Scarf_Female_01', 'f', 1.1], ['Scarf_Female_02', 'f', .9, .62], ['Scarf_Female_03', 'f', .9, .62], ['Scarf_Female_04', 'f', .9], ['Street_Female_01', 'f', .7],      // faces of their own on the bodies above (BODY in wardrobe-data.js)
+  ['Nomad_Male_01', 'm', .45], ['Nomad_Male_02', 'm', .45], ['Nomad_Male_03', 'm', .45], ['Nomad_Female_01', 'f', .45], ['Nomad_Female_02', 'f', .45], ['Nomad_Female_03', 'f', .45],      // from abroad: most of them in the quarters of world/nomad-plan.js
   // at their work only (TRADES in wardrobe-data.js): never among the passers-by, so their share is none
   ['Medical_Female_02', 'f', 0], ['Medical_Male_01', 'm', 0], ['Medical_Male_03', 'm', 0], ['Chef_Female_01', 'f', 0, .8], ['Police_01', 'm', 0], ['Police_02', 'm', 0], ['Guard_Male_01', 'm', 0], ['Guard_Female_01', 'f', 0], ['Construction_Male_03', 'm', 0], ['Construction_Male_08', 'm', 0], ['Construction_Male_07', 'm', 0],
 ];
@@ -23,8 +24,8 @@ const CAST = [
 export const CROWD = CAST.filter(c => c[2]).length;
 export const WALK_FRAMES = 32, IDLE_FRAMES = 64;
 export const PHONE_FRAMES = 16;
-const ROWS = WALK_FRAMES + IDLE_FRAMES + 2 + 2 * PHONE_FRAMES;               // + leaning and sitting poses, and two ways to hold up a telephone
-export const CLIP = { walk: 0, idle: WALK_FRAMES, lean: WALK_FRAMES + IDLE_FRAMES, sit: WALK_FRAMES + IDLE_FRAMES + 1, selfie: WALK_FRAMES + IDLE_FRAMES + 2, film: WALK_FRAMES + IDLE_FRAMES + 2 + PHONE_FRAMES };
+const ROWS = WALK_FRAMES + IDLE_FRAMES + 2 + 2 * PHONE_FRAMES + 1;               // + leaning and sitting poses, and two ways to hold up a telephone
+export const CLIP = { walk: 0, idle: WALK_FRAMES, lean: WALK_FRAMES + IDLE_FRAMES, sit: WALK_FRAMES + IDLE_FRAMES + 1, selfie: WALK_FRAMES + IDLE_FRAMES + 2, film: WALK_FRAMES + IDLE_FRAMES + 2 + PHONE_FRAMES, type: WALK_FRAMES + IDLE_FRAMES + 2 + 2 * PHONE_FRAMES };
 export const STRIDE = { m: 1.187, f: 1.412 };             // metres per walk cycle
 export const IDLE_TIME = { m: 2.708, f: 2.667 };
 const BONES = 80, TEXW = BONES * 3;
@@ -171,6 +172,12 @@ function sitPose(root, bones) {
   }
 }
 
+/** Seated at a table, both hands on a keyboard, eyes on the screen. */
+function typePose(root, bones) {
+  sitPose(root, bones); turn(root, bones, 'Bip01 Neck', X, .22);
+  for (const [s, k] of [['L', 1], ['R', -1]]) { turn(root, bones, `Bip01 ${s} UpperArm`, X, -.12); turn(root, bones, `Bip01 ${s} Forearm`, X, -.30); turn(root, bones, `Bip01 ${s} Forearm`, Y, -.06 * k); }
+}
+
 /** One arm out with a telephone turned on oneself, or both hands holding it up at somebody else. */
 function phonePose(root, bones, film) {
   if (film) for (const [s, k] of [['L', 1], ['R', -1]]) { turn(root, bones, `Bip01 ${s} UpperArm`, X, -.9); turn(root, bones, `Bip01 ${s} Forearm`, X, -1.0); turn(root, bones, `Bip01 ${s} Forearm`, Y, -.42 * k); }
@@ -197,6 +204,7 @@ function bake(scene, clips, sex, bones, inverses, data, row0, step) {
   // shorter steps: the legs swing about the way they hang when standing. The pose of the file will not do: its hips are turned, and half way to it the figure squats
   if (legs.length) { run('idle', 1, CLIP.idle); for (const l of legs) l[1] = l[0].quaternion.clone(); }
   run('walk', WALK_FRAMES, CLIP.walk, () => { for (const [b, q] of legs) b.quaternion.slerpQuaternions(q, qa.copy(b.quaternion), step); }); run('idle', IDLE_FRAMES, CLIP.idle); run('idle', 1, CLIP.lean, () => leanPose(scene, bones)); run('idle', 1, CLIP.sit, () => sitPose(scene, bones));
+  run('idle', 1, CLIP.type, () => typePose(scene, bones));
   const hands = {};      // where the telephone is, in the figure's own space
   run('idle', PHONE_FRAMES, CLIP.selfie, () => { phonePose(scene, bones, false); scene.updateMatrixWorld(true); hands.selfie ??= where(bones, 'Bip01 R Hand').toArray(); });
   run('idle', PHONE_FRAMES, CLIP.film, () => { phonePose(scene, bones, true); scene.updateMatrixWorld(true); hands.film ??= where(bones, 'Bip01 R Hand').add(where(bones, 'Bip01 L Hand')).multiplyScalar(.5).toArray(); });
@@ -220,7 +228,7 @@ function footLevel(d, data, row0, frames = WALK_FRAMES) {
 
 /* ---------- sprite atlas ---------- */
 
-export const SPRITE = { cols: 32, rows: 62, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
+export const SPRITE = { cols: 32, rows: 71, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
 
 function sprites(renderer, chars, bonesTex) {
   const { cols, rows, poses, angles, w, h, cw, ch } = SPRITE;

@@ -10,10 +10,13 @@ import { planOf, variantOf, heroOf, cutOf } from '../layout.js';
 import { stopSpot } from './shuttles-parts.js';
 import { pathAt, bridgeBeds, plazaPools, ROOF_EDGE_SEATS, ROOF_EDGE_Z } from '../world/public-plan.js';
 import { patch } from '../core/shared.js';
-import { rng } from '../core/rng.js';
+import { rng, hash } from '../core/rng.js';
 import { loadCast, SPRITE, CLIP, WALK_FRAMES, IDLE_FRAMES, PHONE_FRAMES } from './people-rig.js';
 import { createAir } from './people-air.js';
 import { createBags } from './people-bags.js';
+import { createLaptops } from './people-laptops.js';
+import { tablesOf } from '../world/public-tables.js';
+import { nomadsAt } from '../world/nomad-plan.js';
 import { classAt } from './wear-mix.js';
 import { foot } from './demand.js';
 
@@ -30,7 +33,7 @@ const ROOF = [[0, .25], [3, .05], [6, .35], [8, .3], [11, .04], [15, .04], [17, 
 const curve = (c, h) => { for (let i = 1; i < c.length; i++) if (h <= c[i][0]) { const [a, u] = c[i - 1], [b, v] = c[i]; return u + (v - u) * (h - a) / (b - a); } return c[0][1]; };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // near-population mix, people at full density
-const MIX = { walk: 146, group: 100, lean: 24, sit: 36, bridge: 26, gallery: 18 };
+const MIX = { walk: 146, group: 100, lean: 24, sit: 36, table: 44, bridge: 26, gallery: 18 };
 // Walking bands as |z|, clear of beds and furniture: along the balustrade and the
 // shopfronts on the decks; four strips on the roof; the paving on the canyon floor
 // (its other way is the winding garden path).
@@ -78,7 +81,7 @@ export async function create(ctx) {
     return b;
   });
 
-  const bags = createBags(ctx, chars, wear);
+  const bags = createBags(ctx, chars, wear), laptops = createLaptops(ctx);
   const SPR = NEAR_MAX + FAR_MAX;
   const quad = new THREE.PlaneGeometry(SPRITE.w, SPRITE.h).translate(0, SPRITE.h / 2 - .05, 0);
   quad.setAttribute('iCell', attr(SPR, 1)); quad.setAttribute('iFit', attr(SPR, 1));
@@ -149,20 +152,20 @@ export async function create(ctx) {
 
   /* ---------- the near population ---------- */
   /** A figure that has something of class `cls` to wear: suits among the offices, hoods and shirts in the street. */
-  const casts = Object.fromEntries(['quiet', 'loud', 'office', 'street', 'staff'].map(k => { const l = chars.map((c, i) => [i, c.wear[k].length ? c.share * Math.min(1, c.wear[k].length / 3) : 0]).filter(c => c[1]); return [k, { l, sum: l.reduce((s, c) => s + c[1], 0) }]; }));
+  const casts = Object.fromEntries(['quiet', 'loud', 'office', 'street', 'staff', 'nomad'].map(k => { const l = chars.map((c, i) => [i, c.wear[k].length ? c.share * Math.min(1, c.wear[k].length / 3) : 0]).filter(c => c[1]); return [k, { l, sum: l.reduce((s, c) => s + c[1], 0) }]; }));
   const pickChar = cls => { const { l, sum } = casts[cls]; let u = r() * sum; for (const [i, w] of l) if ((u -= w) <= 0) return i; return l[0][0]; };
   const make = () => ({ on: false, kind: '', wait: 0, gx: 0, gz: 0, path: 0, X: 0, y: 0, z: 0, level: 0, yaw: 0, face: 0, type: 'walk', axis: 0, dir: 1, lane: 0, laneT: 0, off: 0, offT: 0, v: 0, vmax: 1, phase: 0, scale: 1, c: 0, tint: null, fade: 0, clip: 0, blend: 1, x0: 0, x1: 0, hx: 0, hz: 0, hop: 0, area: null });
   const near = Array.from({ length: NEAR_MAX + AREA_MAX }, make);
   /** Dress slot `a` for a place: nobody within 16 m wears the same, nor has the same face within 3.5 m. */
-  const person = (a, X, z, level) => {
-    let c = 0, tint = null, cls = classAt(X, level, z < 0 ? -1 : 1, r());      // what kind of street it is decides who is met there (wear-mix.js)
+  const person = (a, X, z, level, as) => {
+    let c = 0, tint = null, cls = as || classAt(X, level, z < 0 ? -1 : 1, r());      // what kind of street it is decides who is met there (wear-mix.js)
     for (let t = 0; t < 16; t++) {
       c = pickChar(cls); tint = r.pick(chars[c].wear[cls]); let twin = false;
       for (const o of near) if (o.on && o.c === c && o.level === level) { const d = Math.hypot(o.X - X, o.z - z); if (d < 3.5 || (d < 16 && alike(o.tint, tint, d))) { twin = true; break; } }
       if (!twin) break;
     }
     a.c = c; a.tint = tint; a.scale = r.range(.94, 1.045); a.phase = r();
-    a.vmax = chars[c].stride / 1.1667 * a.scale * r.range(.94, 1.18); a.off = a.offT = 0; a.v = 0; a.clip = 1; a.area = null; a.hop = Math.floor(r() * 16);
+    a.vmax = chars[c].stride / 1.1667 * a.scale * r.range(.94, 1.18); a.off = a.offT = 0; a.v = 0; a.clip = 1; a.area = null; a.lap = 0; a.hop = Math.floor(r() * 16);
   };
   /** Would the two look dressed alike side by side: the same outfit, the same print, the same plain colour close by, or the same bag? */
   const alike = (a, b, d) => a === b || (a.look === b.look && (a.print || d < 7)) || (d < 8 && a.bag && b.bag && a.bag.tile >= 0 && a.bag.tile === b.bag.tile);
@@ -262,6 +265,22 @@ export async function create(ctx) {
         if (published && ctx.chunks.live.get(i)?.lod === 0 && !ctx.chunks.blocked(X, y, z, .05)) continue;      // no bench here after all
         const a = freeSlot(); if (!a) break; person(a, X, z, level); a.type = a.kind = 'sit'; place(a, X, z, y, level, fill);
         a.yaw = a.face = (out > 0 ? 0 : Math.PI) + (n > 1 ? ((n - 1) / 2 - k) * .3 * -out : 0) + r.range(-.12, .12); made++;
+      }
+      return made;
+    },
+    /** At the tables of a cafe. In the quarters of nomad-plan.js nearly every chair is taken, and most who sit there have a laptop open. */
+    table(level, fill) {
+      if (level < 1 || level > 4) return 0; let i = bayAt(alongX()), side = pickSide();
+      for (let t = 0; t < 2 && !nomadsAt(i, level, side); t++) { const j = bayAt(alongX()), s = pickSide(); if (nomadsAt(j, level, s)) { i = j; side = s; } }
+      if (kindOf(i) !== 'std' || heroOf(i)) return 0;
+      const T = tablesOf(variantOf(i), level).filter(q => q.side === side && Math.abs(i * BAY + q.x - ctx.player.X) < LOCAL_R - 4); if (!T.length) return 0;
+      const one = r.pick(T), two = r.pick(T), far2 = t => Math.abs(i * BAY + t.x - ctx.player.X), q = far2(one) < far2(two) ? one : two, abroad = nomadsAt(i, level, side), y = level * DECK_PITCH, h = ctx.env.hour; let made = 0;
+      if (q.seats.some(([x, z]) => !roomy(i * BAY + x, z, level, .4)) || ctx.chunks.live.get(i)?.lod === 0 && published && !ctx.chunks.blocked(i * BAY + q.x, y + .05, q.z, .05)) return 0;      // taken, or no table here after all
+      for (const [x, z, yaw] of q.seats) {
+        const X = i * BAY + x; if (!r.chance(abroad ? .5 + .45 * abroad : .62) || !unseen(X, y, z, fill)) continue;
+        const a = freeSlot(); if (!a) break; const far = abroad && r.chance(.88); person(a, X, z, level, far ? 'nomad' : null); a.type = 'sit'; a.kind = 'table'; place(a, X, z, y, level, fill); a.yaw = a.face = yaw;
+        if (r.chance(far ? h > 7 && h < 19.5 ? .78 : .3 : .07)) { a.lap = 1 + hash(i, Math.round(x * 50), Math.round(z * 50), level) % 99989; a.reach = Math.hypot(q.x - x, q.z - z) - .28; }
+        made++;
       }
       return made;
     },
@@ -369,7 +388,7 @@ export async function create(ctx) {
     weather();
     hourMul = (level === 5 ? curve(ROOF, h) : foot(h)) * (level === 5 && unsafe ? 0 : galeMul);
 
-    const have = { walk: 0, group: 0, lean: 0, sit: 0, bridge: 0, gallery: 0 };
+    const have = { walk: 0, group: 0, lean: 0, sit: 0, table: 0, bridge: 0, gallery: 0 };
     for (const a of near) {
       if (!a.on || a.area) continue;
       if (Math.hypot(a.X - p.X, a.y - p.y, a.z - p.z) > LOCAL_R + 5) a.on = false;
@@ -381,8 +400,9 @@ export async function create(ctx) {
     }
     arrived = false;
     if (level >= 0) {
+      const here = bayAt(p.X), quarter = [-1, 0, 1].some(d => nomadsAt(here + d, level, p.z < 0 ? -1 : 1));
       for (const type in MIX) {
-        const want = Math.round((level === 0 ? type === 'group' ? MIX.group + MIX.lean + MIX.sit : type === 'lean' || type === 'sit' ? 0 : MIX[type] : MIX[type]) * Math.sqrt(density) * hourMul * (level === 0 && type === 'walk' ? .8 : 1));
+        const want = Math.round((type === 'table' && quarter ? 1.9 : 1) * (level === 0 ? type === 'group' ? MIX.group + MIX.lean + MIX.sit : type === 'lean' || type === 'sit' ? 0 : MIX[type] : MIX[type]) * Math.sqrt(density) * hourMul * (level === 0 && type === 'walk' ? .8 : 1));
         let tries = refill ? want * 4 : 6;
         while (have[type] < want && tries-- > 0) have[type] += spawners[type](level, refill);
         // thin out, unseen, when the hour or the weather empties the streets
@@ -596,7 +616,7 @@ export async function create(ctx) {
     for (const b of casters) b.n = 0;
     // body lean in the wind on the roof: drag over weight, about v^2 / 1750, tops out at 14 degrees
     if (p.y > 380 && ctx.climate?.local) { ctx.climate.local(p.X, 501.2, 30, roofAir); const v = roofAir.speed || 0, k = -Math.min(.25, v * v / 1750) / (v || 1), e = 1 - Math.exp(-dt * 2.5); brace.x += (roofAir.x * k - brace.x) * e; brace.z += (roofAir.z * k - brace.z) * e; }
-    bags.begin(); spr.n = 0; blobs.count = 0; active = 0; drawn = 0; areaNew = areaTris = 0;
+    bags.begin(); laptops.begin(); spr.n = 0; blobs.count = 0; active = 0; drawn = 0; areaNew = areaTris = 0;
     const outside = Math.abs(p.z) > 104 && p.y < 495;            // the mirror is opaque from the desert
 
     for (let i = 0; i < near.length; i++) {
@@ -609,14 +629,14 @@ export async function create(ctx) {
         // drift back after making way
         a.X += clamp(a.hx - a.X, -.25 * dt, .25 * dt); a.z += clamp(a.hz - a.z, -.25 * dt, .25 * dt);
         a.yaw = a.type === 'lean' ? a.face : a.face + Math.sin(t * .23 + i * 2.1) * .22;
-      } else if (a.type === 'sit') a.yaw = a.face + Math.sin(t * .19 + i * 1.7) * .07;
+      } else if (a.type === 'sit') a.yaw = a.face + Math.sin(t * .19 + i * 1.7) * (a.lap ? .025 : .07);
       giveWay(a);
       if (a.type !== 'flee' || a.fade > .99) a.fade = Math.min(1, a.fade + dt * 1.3);
       if (outside || (p.y < -20 && a.y > -20)) continue;
       const ch = chars[a.c], row = rowOf(a.c);
       let rowA, rowB, blend;
       const walking = a.clip < .5 && (a.type !== 'flee' || a.wait <= 0) && a.type !== 'stand' && a.type !== 'lean' && a.type !== 'sit';
-      if (a.type === 'sit') { rowA = rowB = row + CLIP.sit; blend = 0; }
+      if (a.type === 'sit') { rowA = rowB = row + (a.lap ? CLIP.type : CLIP.sit); blend = 0; if (a.lap && a.fade > .5 && inView(a.X, a.y, a.z, 1.5)) laptops.add(a.X - ctx.originX + Math.sin(a.face) * a.reach, a.y + .745, a.z + Math.cos(a.face) * a.reach, a.face, a.lap, cam); }
       else if (a.type === 'lean' && Math.abs(a.X - a.hx) + Math.abs(a.z - a.hz) < .3) { rowA = rowB = row + CLIP.lean; blend = 0; }
       else {
         const it = ((t + i * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = row + CLIP.idle + Math.floor(it);
@@ -648,7 +668,7 @@ export async function create(ctx) {
       draw(f.X, f.y, f.z, f.yaw, f.c, f.scale, f.tint, 1, rowA, rowA, 0, moving, f.phase, cam, 1, false);
     }
 
-    bags.end();
+    bags.end(); laptops.end();
     for (const l of lods) for (const d of l) {
       d.mesh.count = d.n; d.mesh.visible = d.n > 0;
       if (d.n) { send(d.mesh.instanceMatrix, 0, d.n * 16); send(d.anim, 0, d.n * 4); send(d.tint, 0, d.n); }

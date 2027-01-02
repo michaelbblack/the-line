@@ -13,7 +13,7 @@ export const KEFFIYEH = /^(Male_Adult_(19|21)|Thobe_Male_\d+)$/;
 /** The women in a headscarf that changes colour with the outfit. */
 export const HEADSCARF = /^(Female_Adult_06|Scarf_Female_\d+)$/;
 /** quiet to staff: who passes by (wear-mix.js). house: those who serve in a shop. The rest: trades with a uniform of their own. */
-export const CLASSES = ['quiet', 'loud', 'office', 'street', 'staff', 'house', ...new Set(Object.values(TRADES))];
+export const CLASSES = ['quiet', 'loud', 'office', 'street', 'staff', 'house', 'nomad', ...new Set(Object.values(TRADES))];
 const BARE = [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]], lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
 export const tileOf = n => n ? tile[n] : -1, colourOf = h => lin(h), groundOf = n => TILES[tile[n]][1];
 

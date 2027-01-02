@@ -10,9 +10,11 @@ def put(m, c): global a; a = np.clip(np.where(m[..., None], c, a), 0, 1)
 for what in sys.argv[4:]:
     k, _, arg = what.partition(':')
     if k == 'badge': put(((H > 345) | (H < 6)) & (Sa > .62), np.stack([.1 * V, .55 * V, .55 * V], -1))          # the red cross is a protected sign: a teal one instead
-    elif k == 'skin':                                                                                              # the hands take the tone of the face
-        f, fh, fs, fv = read(Image.open(sys.argv[3])); m = f.shape[0]; p = f[int(.27 * m):int(.42 * m), int(.40 * m):int(.60 * m)].reshape(-1, 3); w = (H < 42) & (Sa > .2) & (Sa < .74) & (V > .4) & ((yy > .8) | (yy < .28)) & ((xx < .27) | (xx > .73))
-        put(w, a * np.median(p, 0) / np.median(a[w], 0))
+    elif k in ('skin', 'skin-dark'):                                                                                              # the hands take the tone of the face
+        f, fh, fs, fv = read(Image.open(sys.argv[3])); m = f.shape[0]; p = f[int(.27 * m):int(.42 * m), int(.40 * m):int(.60 * m)].reshape(-1, 3); w = (H < 42) & (Sa > .2) & (Sa < (.74 if k == 'skin' else .86)) & (V > (.4 if k == 'skin' else .1)) & ((yy > .8) | (yy < .28)) & ((xx < .27) | (xx > .73))
+        if k == 'skin': put(w, a * np.median(p, 0) / np.median(a[w], 0))
+        else:                                                                                                      # dark hands for a light face: palm and back are evened out as well
+            w = (H < 50) & (V > .07) & (yy > .82) & ((xx < .25) | (xx > .75)); L = a.mean(-1, keepdims=True); put(w, np.clip(np.median(p, 0) * (L / np.median(L[w])) ** .3, 0, 1 if a.max() <= 1 else 255))
     elif k == 'sand': put((H > 190) & (H < 240) & (Sa > .35), np.stack([.10 + V, .09 + .86 * V, .07 + .62 * V], -1))
     elif k == 'police':
         for x0, x1 in ((.10, .19), (.80, .90)):                                                                    # the badges on the sleeves go, cloth from below takes their place

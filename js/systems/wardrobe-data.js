@@ -165,7 +165,8 @@ export const FITS = {
 /** Passers-by put together by tools/crowd-mix.mjs: whose body, and so whose cloth, each has. Their outfits are their own. */
 export const BODY = {
   Thobe_Male_01: 'Male_Adult_19', Thobe_Male_02: 'Male_Adult_21', Thobe_Male_03: 'Male_Adult_19', Thobe_Male_04: 'Male_Adult_21', Street_Male_01: 'Male_Adult_08', Street_Male_02: 'Male_Adult_04', Street_Male_03: 'Male_Adult_12',
-  Scarf_Female_01: 'Female_Adult_09', Scarf_Female_02: 'Female_Adult_10', Scarf_Female_03: 'Female_Adult_10', Scarf_Female_04: 'Business_Female_01', Street_Female_01: 'Female_Adult_15',
+  Scarf_Female_01: 'Female_Adult_09', Scarf_Female_02: 'Female_Adult_10', Scarf_Female_03: 'Female_Adult_10', Scarf_Female_04: 'Business_Female_01',  Street_Female_01: 'Female_Adult_15',
+  Nomad_Male_01: 'Male_Adult_04', Nomad_Male_02: 'Male_Adult_12', Nomad_Male_03: 'Male_Adult_08', Nomad_Female_01: 'Female_Adult_09', Nomad_Female_02: 'Female_Adult_02', Nomad_Female_03: 'Female_Adult_11',
 };
 Object.assign(FITS, {
   Thobe_Male_01: [      // an older man
@@ -205,6 +206,30 @@ Object.assign(FITS, {
     ['quiet', BLACK, STONE, { silk: 1, bag: ['hand', CAMEL] }], ['loud', 'iris', NAVY, { silk: 1, bag: ['paper', 0, 'l_corvanza'] }], ['loud', WHITE, WINE, { bag: ['hand', WINE, 'm_c'] }], ['office', 0x8b97a6, COAL, { trim: ['badge', NAVY], bag: ['tote', NAVY, 'l_quarrendon'] }],
     ['street', LILAC, NAVY, { bag: ['tote', 0, 'hours'] }], ['street', 'sardine', FOREST, {}], ['street', 0x5f8f7d, BLACK, { bag: ['pack', SAGE] }], ['street', MUSTARD, COCOA, {}], ['staff', WINE, BLACK, { trim: ['apron', IVORY] }]],
 });
+// From abroad with a laptop: soft clothes, washed colours, a backpack rather than a briefcase, graphics rather than labels.
+Object.assign(FITS, {
+  Nomad_Male_01: [
+    ['nomad', 0x8d9a8a, 0x3a3f47, { back: ['hours', .32], bag: ['pack', 0x394536] }], ['nomad', 0x2f4858, 0x8a7a62, { bag: ['pack', 0x1e1f22] }], ['nomad', 0xc9a24a, 0x2c3038, { back: ['wind', .31] }], ['nomad', 0x6b2f2a, 0x4a4f55, { bag: ['tote', 0, 'thread'] }], ['nomad', 0xb8b4aa, 0x50563f, { back: ['slowly', .33], bag: ['pack', 0x8a5a34] }], ['nomad', 0x4a5a78, 0x1f2125, {}], ['nomad', 0x26282c, 0x7b6a55, { back: ['pieces', .31], bag: ['pack', 0xb5623a] }],
+    ['street', 0x7a8fa0, 0x2b2e35, { bag: ['pack', 0x22324a] }], ['street', 0x93704f, 0x3b3a38, {}]],
+  Nomad_Male_02: [
+    ['nomad', 0x6f8296, 0x2a2c30, { bag: ['pack', 0x6b6f5a] }], ['nomad', 0x4c5a44, 0xa39779, { back: ['club', .31] }], ['nomad', 'brushed', 0x33363d, { bag: ['pack', 0x2a2b2e] }], ['nomad', 0xb78a5a, 0x3d4650, { bag: ['tote', 0, 'stitch'] }], ['nomad', 0x23303c, 0x6a6d70, { back: ['seven', .32] }], ['nomad', 0xa4a89f, 0x4b3b30, { bag: ['pack', 0x7a2f2a] }], ['nomad', 0x7d4a3a, 0x24262b, {}],
+    ['street', 0x5a6a5e, 0x2f3238, {}], ['street', 0xc2b59a, 0x46413c, { bag: ['tote', 0, 'hours'] }]],
+  Nomad_Male_03: [
+    ['nomad', 0xe6ded0, 0x6d705a, { bag: ['pack', 0x3c4a58] }], ['nomad', 'sardine', 0x3a4250, { bag: ['tote', 0, 'rings'] }], ['nomad', 0x8fb0b5, 0xb3a48a, {}], ['nomad', 'fennel', 0x54483c, { bag: ['pack', 0x4f5b46] }], ['nomad', 0xd98f6a, 0x2c313a, {}], ['nomad', 'glen', 0x77695a, { bag: ['pack', 0x26272a] }], ['nomad', 0x5c7a8c, 0xc7bda8, { bag: ['tote', 0, 'wind'] }],
+    ['street', 0xa9b89a, 0x353a42, {}], ['street', 0xd6cdbb, 0x4a5563, { bag: ['pack', 0x6e5236] }]],
+  Nomad_Female_01: [
+    ['nomad', 0xd9cbb3, 0x2d3440, { bag: ['tote', 0, 'flax'] }], ['nomad', 0x7f8f78, 0x4a4038, { bag: ['pack', 0xb08a4a] }], ['nomad', 'breton', 0x26324a, {}], ['nomad', 0xb56a4c, 0x3b3d42, { bag: ['tote', 0, 'hours'] }], ['nomad', 0x5b6f88, 0xb9ae98, { bag: ['pack', 0x2d2e33] }], ['nomad', 0xe3c98f, 0x54604e, {}], ['nomad', 0x8a7290, 0x2a2b30, { bag: ['tote', 0, 'slowly'] }],
+    ['street', 0xaeb7bd, 0x3a332e, {}], ['street', 0x94523f, 0x6c6f73, { bag: ['pack', 0x50616b] }]],
+  Nomad_Female_02: [
+    ['nomad', 0xf0ebe0, 0x6b7a5c, { bag: ['tote', 0, 'rings'] }], ['nomad', 'iris', 0xcbbfa6, { bag: ['pack', 0x7c8b72] }], ['nomad', 0x9fc0c6, 0x3a4658, {}], ['nomad', 0xe0a98a, 0x5a4a3c, { bag: ['pack', 0x39424c] }], ['nomad', 'check', 0x2b2e36, { bag: ['tote', 0, 'stitch'] }], ['nomad', 0x6e8a72, 0xd1c5ae, {}], ['nomad', 0xc7b6cf, 0x46505c, { bag: ['pack', 0xa4523c] }],
+    ['street', 0xd8d2a8, 0x3c3f45, {}], ['street', 0x7895ad, 0x8a7c68, { bag: ['tote', 0, 'thread'] }]],
+  Nomad_Female_03: [
+    ['nomad', 0x3f5a50, null, { bag: ['pack', 0xc09a5a] }], ['nomad', 0xc98a5a, null, { bag: ['tote', 0, 'wind'] }], ['nomad', 0x8c9bb0, null, {}], ['nomad', 0xded3c0, null, { bag: ['pack', 0x5a3b34] }], ['nomad', 0x7a3b46, null, { bag: ['tote', 0, 'flax'] }], ['nomad', 0xa7ae8c, null, { bag: ['pack', 0x2c3a46] }], ['nomad', 'namestripe', null, {}],
+    ['street', 0x566474, null, { bag: ['tote', 0, 'hours'] }], ['street', 0xb89e74, null, {}]],
+});
+FITS.Street_Male_02.push(['nomad', 0x5d6f5a, 0xb7a88c, { back: ['hours', .31], bag: ['pack', 0x2b3440] }], ['nomad', 0x9aa3ab, 0x3a2f28, { bag: ['pack', 0xa8743e] }], ['nomad', 0x8a4a3c, 0x2a2d33, { back: ['stitch', .32] }]);
+FITS.Street_Male_03.push(['nomad', 0x7c8a98, 0x54493d, { bag: ['pack', 0x3d4a3a] }], ['nomad', 0x3a3d42, 0xc4b8a0, { back: ['flax', .32] }], ['nomad', 0xa58a5e, 0x2b3038, { bag: ['tote', 0, 'slowly'] }]);
+FITS.Female_Adult_15.push(['nomad', 0xcfd8d2, 0x6a4a3a, { bag: ['tote', 0, 'rings'] }], ['nomad', 0x6a8894, 0xa4957c, { bag: ['pack', 0x2e2f33] }], ['nomad', 0xd7a65e, 0x36404c, {}]);
 for (const n in BODY) CLOTH[n] = CLOTH[BODY[n]];
 /** Staff of the better shops: all in black, or nearly. */
 for (const n in FITS) FITS[n].push(['house', /_(19|21)$|^Thobe/.test(n) ? COAL : BLACK, BLACK, /_(19|21)$|^Thobe/.test(n) ? { scarf: WHITE } : /^Scarf|^Female_Adult_06/.test(n) ? { scarf: 0x55504c } : {}]);
