@@ -13,6 +13,7 @@ export const MODULES = {
   travere: () => import('./world/interior-travere.js'),
   home: () => import('./world/interior-home.js'),
   brands: () => import('./world/brands.js'),
+  street: () => import('./world/street-shops.js'),
   works: () => import('./world/works.js'),
   stadium: () => import('./world/stadium.js'),
   crags: () => import('./world/crags.js'),

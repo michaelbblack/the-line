@@ -119,6 +119,7 @@ to 807, variants 12 to 23) is the first, Dune Plateau (bays 915 to 1129, variant
 - massing characters and material shares in `world/buildings-layout.js`, finishes by bay number in `buildings-material.js` and `public-materials.js`
 - planting in `world/greenery.js`, the mix of named shops in `world/brand-plan.js`
 - its own objects in `world/crags.js`, with where they stand in `crags-plan.js` (pure data, which the other builders read to keep clear)
+- Ordinary shops one can enter (grocer, bakery, lobby): `world/street-looks.js` chooses layout and colours per shop front and holds the GLSL of the painted window, `street-rooms.js` furnishes the real room, `street-shops.js` builds it within 48 m and removes it beyond 64 m. Change a layout in both the GLSL and the room, or the shop will seem to change as one walks up. Another trade: add it to `TRADES`, `ORDER`, `PAINT`, the GLSL (codes are one byte, room for seven trades in all) and the rooms.
 - Dune Plateau: `world/dunes.js` (carved walls, sails, wind towers, pierced screens, gates) and `dunes-plan.js`. Its carved walls are `outcropsOf()` entries
   with `wave: true`, so everything that keeps clear of granite keeps clear of them; its cells carry `soft: true`, which gives them broad shallow relief
 - bays outside a theme must come out exactly as before: the order of designs there is not touched

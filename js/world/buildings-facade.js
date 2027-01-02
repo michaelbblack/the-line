@@ -123,12 +123,12 @@ export function wall(F, W0, H0, c, lod, { aoT = 1, amp = 2.4, hang = 0, deep = t
 const ROOM_OF_SIGN = Array.from({ length: SIGNS }, (_, n) => n === 1 || n === 9 ? ROOM.LIBRARY : n === 4 ? ROOM.CLASS : ROOM.TRADE + n);
 function shopfront(F, W0, H0, c, lod, flat, solid) {
   const r = rng(c.r, 17), m = W.mass, f = W.fine, kind = r(), tall = kind < .24, full = kind > .86, H1 = full ? 12.6 : tall ? 9.8 : 5.6, rec = flat ? .5 : full ? 1.2 : r.pick([1.6, 2.2, 2.8]), pw = .55;
-  const sign = c.r % SIGNS, hall = tall && r() < .25, type = full ? ROOM.HALL : hall ? ROOM.SPORT : ROOM_OF_SIGN[sign];
+  const sign = c.r % SIGNS, hall = tall && r() < .25, type = full ? ROOM.HALL : hall ? ROOM.SPORT : c.fit?.code ?? ROOM_OF_SIGN[sign], deep = c.fit && !full && !hall ? 11 : tall || full ? 12 : 9;
   const w = W0 - 2 * pw, nx = full ? near(w / 6.5) : 1;
-  if (lod > 1) { glass(m, F, pw, W0 - pw, 0, H1, 0, nx, 1, tall || full ? 12 : 9, type, c.sd, .8, .5); m.set(c.pal, c.sd, upright(c)); m.front(F, 0, W0, H1, H0, 0, .9, .7); m.front(F, 0, pw, 0, H1, 0); m.front(F, W0 - pw, W0, 0, H1, 0); return; }      // the same room as from near by
+  if (lod > 1) { glass(m, F, pw, W0 - pw, 0, H1, 0, nx, 1, deep, type, c.sd, .8, .5); m.set(c.pal, c.sd, upright(c)); m.front(F, 0, W0, H1, H0, 0, .9, .7); m.front(F, 0, pw, 0, H1, 0); m.front(F, W0 - pw, W0, 0, H1, 0); return; }      // the same room as from near by
   m.set(c.pal, c.sd); m.front(F, 0, pw, 0, H0, 0); m.front(F, W0 - pw, W0, 0, H0, 0); m.front(F, pw, W0 - pw, H1, H1 + .9, 0); m.front(F, pw, W0 - pw, H0 - .5, H0, 0, 1, .7);
   reveal(m, F, pw, W0 - pw, 0, H1, rec, c, ID.TIMBER, 1);
-  glass(m, F, pw, W0 - pw, 0, H1, -rec, nx, 1, tall || full ? 12 : 9, type, c.sd, .9, .65);
+  glass(m, F, pw, W0 - pw, 0, H1, -rec, nx, 1, deep, type, c.sd, .9, .65);
   if (lod < 2) {
     f.set(ID.DARK); const k = near(w / 1.9); if (!lod) for (let i = 0; i <= k; i++) f.box(F, pw + i * w / k - .035, pw + i * w / k + .035, 0, H1, -rec, -rec + .13, FRONT | SIDES);
     f.box(F, pw, W0 - pw, 2.62, 2.72, -rec, -rec + .15, FRONT | TOP | BOTTOM); 
