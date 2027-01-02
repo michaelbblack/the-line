@@ -12,6 +12,7 @@ import { BAY, BAYS, EDGE, bayAt, kindOf } from '../config.js';
 import { makeAtlas, makeIvy } from './greenery-atlas.js';
 import { SPECIES, tree, tuft, sprigs, vine } from './greenery-plants.js';
 import { torsOf, outcropsOf, rockD } from './crags-plan.js';
+import { windTowersOf } from './dunes-plan.js';
 import { bake, impostorMaterial, impostorQuad, EYE, PLANAR, FADE, JITTER } from './greenery-impostor.js';
 import { skinMaterial, skinBuilder, TILE } from './greenery-skin.js';
 import { createNear } from './greenery-near.js';
@@ -182,6 +183,7 @@ export async function create(ctx) {
     if (n < lo) return null; const k = noise(x * .016 + v * 3 + 60, y * .014 + sg * 9);
     return { amt: smooth(lo, lo + .13, n) * .85, kind: k < .47 && themeOf(v) !== 'crags' ? 'magenta' : k < .66 ? 'red' : 'amber' };
   }
+  const DATE = { cy: 10, ry: 2.5, rx: 2.6, lump: 1 };                          // room a date palm takes at full size
   /** { items, skins }: items { p, x, y, z, yaw, k, sy, col, level, w } where w in 0..1 says how much it matters far away. */
   function site(v, kind) {
     const id = v + kind; let out = sites.get(id); if (out) return out;
@@ -191,14 +193,15 @@ export async function create(ctx) {
     const tint = base => { const k = r.range(1.05, 1.6), h = r.range(-.13, .13); base ||= [1, 1, 1]; return [base[0] * k * (1 + h), base[1] * k, base[2] * k * (1 - 1.2 * h)]; };   // olive to blue-green
     const add = (s, x, y, z, k, level, o = {}) => { items.push({ p: s, x, y, z, yaw: o.yaw ?? r() * 6.283, k, sy: o.sy ?? 1, col: o.col || tint(o.tint), level, w: o.w ?? r(), pin: o.pin }); };
     const clearOfCore = (x, z, radius) => Math.abs(z) + radius < 36 || Math.abs(x) - radius > 11;
-    const crag = themeOf(v) === 'crags', tors = crag ? torsOf(v) : [];          // High Crags: juniper, maple, olive and moss in place of ficus and magenta
+    const crag = themeOf(v) === 'crags', dune = themeOf(v) === 'dunes', SAGE = [1.35, 1.22, 1.08], tors = crag ? torsOf(v) : dune ? windTowersOf(v).map(t => ({ ...t, r: t.r * 2 })) : [];          // High Crags: juniper, maple, olive and moss in place of ficus and magenta
     const levels = mass.massing ? mass.massing(v).levels : [];
     /** lowest thing hanging over a crown at floor level */
     const headroom = (x, z, rad) => { let h = 82; const L = levels.find(l => l.k === 0 && l.side === (z < 0 ? -1 : 1)); if (L) for (const c of L.cells) if (c.x1 > x - rad && c.x0 < x + rad && c.d < Math.abs(z) + rad * .8 && c.y0 > 10) h = Math.min(h, c.y0); return h; };
-    const bushType = (x, y, sg) => { const d = drift(v, x, y, sg); if (d && r.chance(d.amt)) return d.kind === 'magenta' && !crag ? 'bloom' : 'autumn'; return r() < .05 ? 'white' : 'bush'; };
+    const bushType = (x, y, sg) => { const d = drift(v, x, y, sg); if (d && r.chance(d.amt)) return d.kind === 'magenta' && !crag ? 'bloom' : 'autumn'; return r() < (dune ? .14 : .05) ? 'white' : 'bush'; };
 
     /** a planted rectangle: a leafy blanket, shrubs on it, and small stuff for the visitor's feet */
     const carpet = (bed, level, o = {}) => {
+      if (dune) o = { ...o, bare: (o.bare ?? .3) + .24, bush: (o.bush ?? .28) * .5, tuft: (o.tuft ?? 1.1) * .8, grass: .75, tint: SAGE };     // dry ground shows between the plants
       const w = bed.x1 - bed.x0, d = bed.z1 - bed.z0, area = w * d, bare = o.bare ?? .3, tone = o.tint || [1, 1, 1];
       const cover = (x, z) => smooth(bare - .08, bare + .14, fbm(x * .3 + v, z * .3 + level * 3)) * smooth(0, .35, Math.min(x - bed.x0, bed.x1 - x, z - bed.z0, bed.z1 - z) + .12);
       skins.push({ o: [bed.x0, 0, bed.z1], u: [1, 0, 0], v: [0, 0, -1], n: [0, 1, 0], w, h: d, fine: Math.min(1.5, d / 3), max: 2, area, tile: (s, t) => [bed.x0 + s, bed.z1 - t],
@@ -219,25 +222,26 @@ export async function create(ctx) {
         for (const side of [-1, 1]) for (let x0 = -70; x0 < 69; x0 += step) for (let z0 = 2.6; z0 < 32; z0 += step) for (let tries = 0; tries < 3; tries++) {
           const x = x0 + r() * step, z = side * (z0 + r() * step); if (x >= 70 || Math.abs(z) > 31.4) continue;
           const f = field(x, z); if (f.path > -.5 || f.pave > -.8 || f.water > wet || !open(x, z, .6)) continue;
-          let s = choose(Math.abs(z)), k = r.range(.88, 1.1) * (.74 + .5 * noise(x * .06 + v * 5, z * .09 + side * 4)); const S = SPECIES[s];
+          let s = choose(Math.abs(z)), k = r.range(.88, 1.1) * (.74 + .5 * noise(x * .06 + v * 5, z * .09 + side * 4)); const S = SPECIES[s] || DATE;
           const H = (S.cy + S.ry + S.lump * .5) * k, room = headroom(x, z, S.rx * k) - .5; if (H > room) k *= room / H; if (k < .55) { s = 'olive'; k = r.range(.8, 1.1); }
-          if (crag && s === 'tall') k *= .55; const rad = SPECIES[s].rx * k; if (!clearOfCore(x, z, rad + .4) || stood.some(q => Math.hypot(q.x - x, q.z - z) < (q.r + rad) * gap)) continue;
-          stood.push({ x, z, r: rad }); add(s, x, f.y - .1, z, k, 0, { w: .4 * r(), tint: crag ? s === 'tall' ? [.72, .92, .88] : [1.15, 1.2, 1.0] : [1.3, 1.36, 1.1], sy: crag && s === 'tall' ? 1.5 : 1 }); break;
+          if (crag && s === 'tall') k *= .55; const rad = (SPECIES[s] || DATE).rx * k; if (!clearOfCore(x, z, rad + .4) || stood.some(q => Math.hypot(q.x - x, q.z - z) < (q.r + rad) * gap)) continue;
+          stood.push({ x, z, r: rad }); add(s, x, f.y - .1, z, k, 0, { w: .4 * r(), tint: dune ? s === 'palm' ? [1, 1, 1] : SAGE : crag ? s === 'tall' ? [.72, .92, .88] : [1.15, 1.2, 1.0] : [1.3, 1.36, 1.1], sy: crag && s === 'tall' ? 1.5 : 1 }); break;
         }
       };
-      if (crag) { pass(9, () => r.chance(.55) ? 'tall' : r.chance(.5) ? 'maple' : 'broad', .62, -.4); pass(6.4, () => { const u = r(); return u < .46 ? 'tall' : u < .72 ? 'maple' : 'olive'; }, .95, -.4); pass(6, () => r.chance(.2) ? 'maple' : 'olive', .9, -.1); }
+      if (dune) { pass(6.5, () => r.chance(.78) ? 'palm' : 'acacia', .8, -.3); pass(9, () => r.chance(.5) ? 'olive' : 'acacia', 1.15, -.3); pass(7, () => 'mangrove', 1.2, -.1); }        // a palm grove on the sand, olives and thorn trees at its edge
+      else if (crag) { pass(9, () => r.chance(.55) ? 'tall' : r.chance(.5) ? 'maple' : 'broad', .62, -.4); pass(6.4, () => { const u = r(); return u < .46 ? 'tall' : u < .72 ? 'maple' : 'olive'; }, .95, -.4); pass(6, () => r.chance(.2) ? 'maple' : 'olive', .9, -.1); }
       else {
       pass(7, () => r.chance(.6) ? 'big' : 'broad', .6, -.4);
       pass(5, az => { const u = r(); return u < .4 ? 'broad' : u < .66 ? 'ficus' : u < .84 ? 'tall' : 'olive'; }, .62, -.4);
       pass(3.6, az => r.chance(.05) ? 'maple' : r.chance(.6) ? 'olive' : 'mangrove', .66, -.1); }
       const under = (x, z) => { const f = field(x, z); return smooth(.02, .4, -Math.max(f.path, f.pave)) * smooth(-.1, .5, -f.water) * (open(x, z, .1) ? 1 : 0) * (.55 + .45 * smooth(.12, .34, fbm(x * .25 + v * 3, z * .25))); };
       for (const side of [-1, 1]) skins.push({ o: [-70, 0, side > 0 ? 32 : -2], u: [1, 0, 0], v: [0, 0, -1], n: [0, 1, 0], w: 140, h: 30, fine: 1.8, max: 1, area: 4200, tile: (s, t) => [s - 70, (side > 0 ? 32 : -2) - t],
-        at: (s, t) => { const x = s - 70, z = (side > 0 ? 32 : -2) - t, c = under(x, z), b = fbm(x * .42 + 9, z * .42 + v), k = .5 + .6 * b; return { cover: c, out: field(x, z).y + .02 + c * .55 * b * b * 1.6, tint: [k, k, k] }; } });
-      for (let i = 0; i < 2600; i++) {
-        const x = r.range(-70, 70), z = r.range(-31.8, 31.8), f = field(x, z); if (f.path > -.2 || f.pave > -.2 || f.water > -.1 || !open(x, z, 0)) continue;
+        at: (s, t) => { const x = s - 70, z = (side > 0 ? 32 : -2) - t, c = under(x, z), b = fbm(x * .42 + 9, z * .42 + v), k = .5 + .6 * b; if (dune) { const q = c * smooth(.60, .74, fbm(x * .16 + v * 3, z * .16 + 20)); return { cover: q, out: field(x, z).y + .02 + q * .4 * b * b * 1.6, tint: [k * 1.35, k * 1.2, k] }; } return { cover: c, out: field(x, z).y + .02 + c * .55 * b * b * 1.6, tint: [k, k, k] }; } });
+      for (let i = 0; i < (dune ? 900 : 2600); i++) {
+        const x = r.range(-70, 70), z = r.range(-31.8, 31.8), f = field(x, z); if (dune && fbm(x * .16 + v * 3, z * .16 + 20) < r.range(.42, .66)) continue; if (f.path > -.2 || f.pave > -.2 || f.water > -.1 || !open(x, z, 0)) continue;
         const u = r(), e = Math.max(f.path, f.pave);
-        if (u < .16 && e < -.7) add(r() < .1 ? 'white' : r() < .06 ? 'bloom' : 'bush', x, f.y - .1, z, r.range(.6, 1.7) * (e > -1.6 ? .6 : 1), 0, { sy: r.range(.7, 1.4) });
-        else add(u < .4 ? 'grass' : 'sprigs', x, f.y - .04, z, r.range(.7, 1.35), 0, { sy: r.range(.7, 1.2) });
+        if (u < .16 && e < -.7) add(r() < .1 ? 'white' : r() < .06 ? 'bloom' : 'bush', x, f.y - .1, z, r.range(.6, 1.7) * (e > -1.6 ? .6 : 1), 0, { sy: r.range(.7, 1.4), tint: dune ? SAGE : undefined });
+        else add(u < .4 ? 'grass' : 'sprigs', x, f.y - .04, z, r.range(.7, 1.35), 0, { sy: r.range(.7, 1.2), tint: dune ? [1.9, 1.55, .95] : undefined });
       }
       for (let x = -69; x < 69; x += .8) for (const e of [-1, 1]) {
         if (noise(x * .23 + e * 31 + v * 7, 3.5) < .5) continue;
@@ -255,7 +259,8 @@ export async function create(ctx) {
         const n = Math.max(2, Math.round((bed.x1 - bed.x0) / 4.2));
         for (let i = 0; i < n; i++) {
           const x = bed.x0 + (i + r.range(.3, .7)) * (bed.x1 - bed.x0) / n, z = side * r.range(33.2, 34), y = bedY(bed, x, z) - .12, u = r(), toBuilding = (side > 0 ? 0 : Math.PI) + r.range(-.18, .18);
-          if (crag) { if (u < .34) add('tall', x, y, side * 33.5, r.range(.3, .5), k, { w: .4, tint: [.72, .92, .88], sy: r.range(1.35, 1.7) }); else if (u < .6 && clearOfCore(x, 33.5, 3)) add('maple', x, y, side * 33.3, r.range(.55, .72), k, { w: .4 }); else if (u < .88) add('small', x, y, z, r.range(.8, 1.05), k, { w: .5, tint: [.9, 1, .95] }); }
+          if (dune) { if (u < .42) add('palm', x, y, side * 33.5, r.range(.30, .44), k, { w: .35, tint: [1, 1, 1], sy: r.range(.9, 1.12) }); else if (u < .68) add('small', x, y, z, r.range(.85, 1.15), k, { w: .5, tint: SAGE }); }
+          else if (crag) { if (u < .34) add('tall', x, y, side * 33.5, r.range(.3, .5), k, { w: .4, tint: [.72, .92, .88], sy: r.range(1.35, 1.7) }); else if (u < .6 && clearOfCore(x, 33.5, 3)) add('maple', x, y, side * 33.3, r.range(.55, .72), k, { w: .4 }); else if (u < .88) add('small', x, y, z, r.range(.8, 1.05), k, { w: .5, tint: [.9, 1, .95] }); }
           else if (u < (k === 1 ? .28 : .45) && clearOfCore(x, 37.5, 3.7)) add('lean', x, y, side * Math.max(33.6, Math.abs(z)), r.range(.9, 1.1), k, { yaw: toBuilding, w: .4 });
           else if (harbour && u < .7) add('palm', x, y, z, r.range(.36, .42), k, { w: .4, tint: [1, 1, 1] });
           else if (u < .85) add('small', x, y, z, r.range(.8, k === 1 ? .9 : 1.05), k, { w: .5, tint: [.95, 1, 1] });
@@ -322,8 +327,8 @@ export async function create(ctx) {
       const bed = { x0: t.x - t.w / 2, x1: t.x + t.w / 2, z0: t.z - t.d / 2, z1: t.z + t.d / 2, y, level, side: Math.sign(t.z) };
       carpet(bed, level, { bush: .13, tall: 1.2, tuft: .25, bare: .26 });
       for (let i = 0, n = Math.min(5, Math.floor(t.w * t.d / 34 + r())); i < n; i++) {
-        const x = r.range(bed.x0 + .8, bed.x1 - .8), z = r.range(bed.z0 + .8, bed.z1 - .8), s = crag ? r.chance(.3) ? 'maple' : r.chance(.3) ? 'tall' : r.chance(.5) ? 'olive' : 'small' : t.d > 7 && r.chance(.25) ? 'ficus' : r.chance(.07) ? 'maple' : r.chance(.5) ? 'olive' : 'small', rad = SPECIES[s].rx, edge = Math.abs(t.z) - t.d / 2;
-        if (!clearOfCore(x, z, rad) || (edge < 44 && Math.abs(x) - rad < 11) || edge < 13) continue; add(s, x, y - .12, z, r.range(.7, 1.05) * (s === 'tall' ? .5 : 1), level, { w: .25 + .7 * r(), tint: s === 'tall' ? [.72, .92, .88] : undefined, sy: s === 'tall' ? 1.5 : 1 });
+        const x = r.range(bed.x0 + .8, bed.x1 - .8), z = r.range(bed.z0 + .8, bed.z1 - .8), s = dune ? r.chance(.5) ? 'olive' : 'small' : crag ? r.chance(.3) ? 'maple' : r.chance(.3) ? 'tall' : r.chance(.5) ? 'olive' : 'small' : t.d > 7 && r.chance(.25) ? 'ficus' : r.chance(.07) ? 'maple' : r.chance(.5) ? 'olive' : 'small', rad = SPECIES[s].rx, edge = Math.abs(t.z) - t.d / 2;
+        if (!clearOfCore(x, z, rad) || (edge < 44 && Math.abs(x) - rad < 11) || edge < 13) continue; add(s, x, y - .12, z, r.range(.7, 1.05) * (s === 'tall' ? .5 : 1), level, { w: .25 + .7 * r(), tint: s === 'tall' ? [.72, .92, .88] : dune ? SAGE : undefined, sy: s === 'tall' ? 1.5 : 1 });
       }
     }
     for (const l of get(bld.ledges)) {
@@ -331,7 +336,7 @@ export async function create(ctx) {
       for (const [a, b] of Math.abs(z) < 44 ? [[x0, Math.min(x1, -13)], [Math.max(x0, 13), x1]] : [[x0, x1]]) {
         if (b - a < 1.6 || Math.abs(z) < 12) continue; const room = Math.min(17, y - level * 100 - (Math.abs(z) < 44 ? 14 : 2)); if (room < 1.2) continue;
         // whole stretches of wall are clad from ledge to ledge
-        const rich = noise((a + b) * .02 + v * 13 + sg * 7, y * .028); if (rich < .2) continue;
+        const rich = noise((a + b) * .02 + v * 13 + sg * 7, y * .028); if (rich < (dune ? .5 : .2)) continue;
         spill(a, y - .1, z - sg * .12, [1, 0], [0, -sg], b - a, level, rich > .42 ? 11 : 5, room, v + y * .013 + a * .11, rich > .42 ? 1 : .6);
       }
     }
@@ -341,7 +346,7 @@ export async function create(ctx) {
       const u = r(), big = b - a > 1.5 && y < o.y1 - 9; add(big && u < .16 ? 'maple' : big && u < .42 ? 'tall' : u < .62 ? 'bush' : u < .74 ? 'autumn' : 'sprigs', x, o.level * 100 + y + .2, o.side * (a + .6), big && u < .42 ? r.range(.22, .42) : r.range(.6, 1.3), o.level, { w: .2 + .6 * r(), tint: [.85, 1, .85], sy: big && u >= .16 && u < .42 ? 1.5 : 1 });
     }
     // living walls: continuous ivy, 10-30 m across, over the clad cuboids of the massing
-    const garden = crag ? .11 : [3, 7, 11].includes(v % 12) ? -.07 : 0, U_ = mass.USE || {};
+    const garden = crag ? .11 : dune ? .17 : [3, 7, 11].includes(v % 12) ? -.07 : 0, U_ = mass.USE || {};
     /** one ivy face: origin at its foot, u along it, n outward; the clad faces carry cuboids up to 2.4 m proud, so the mat stands well off */
     const ivy = (o, u, n, w, h, level, side, thr, stand) => {
       const xz = s => o[0] + u[0] * s + (o[2] + u[2] * s) * .8;

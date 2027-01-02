@@ -87,7 +87,7 @@ export function facade(F, W0, H0, c, lod, aoT = 1, flat = false) {
     f.set(ID.DARK); for (let i = 0; i < nx; i++) { const u = mu + (i + .5) * dw; f.box(F, u - .07, u + .07, mb, H0 - mt, -rec, -rec + .2, FRONT | SIDES); }
     for (let i = 0; i < ny; i++) if (r.chance(.6)) { const j = r.int(0, nx - 1), u = mu + j * dw; balcony(F, r.chance(.5) ? 0 : 3, u + .3, u + dw - .3, mb + i * dh + .02, r.range(1, 1.8), c, r); }
   } else if (use === USE.HOME) {
-    const type = [0, 1, 0, 2, 3, 3, 0][c.sd % 7], through = c.style === 'H' || c.style === 'T' || c.style === 'L' ? r.chance(.6) : false, p = r.range(1.1, 2.1);
+    const type = [0, 1, 0, 2, 3, 3, 0][c.sd % 7], through = c.style === 'H' || c.style === 'T' || c.style === 'L' || c.style === 'D' ? r.chance(.6) : false, p = r.range(1.1, 2.1);
     for (let i = 0; i < ny; i++) {
       const v = mb + i * dh + slab;
       if (lod) { if (r.chance(.8)) { const a = through ? 0 : r.int(0, nx - 1), b = through ? nx : Math.min(nx, a + r.int(1, 2)), u0 = mu + a * dw + .15, u1 = mu + b * dw - .15, up = type > 1 ? .8 : .1; f.set(c.pal, c.sd); f.box(F, u0, u1, v - .24, v + up, 0, p, FRONT | TOP | (c.r >> i & 1 ? UPOS : UNEG)); f.set(ID.TIMBER, c.sd); f.sideV(F, v - .24, -1, u0, u1, 0, p, .9, .5); } continue; }

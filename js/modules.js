@@ -16,6 +16,7 @@ export const MODULES = {
   works: () => import('./world/works.js'),
   stadium: () => import('./world/stadium.js'),
   crags: () => import('./world/crags.js'),
+  dunes: () => import('./world/dunes.js'),
   exterior: () => import('./world/exterior.js'),
   school: () => import('./world/school.js'),
   marina: () => import('./world/marina.js'),

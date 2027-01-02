@@ -114,11 +114,13 @@ Real timings come from `#speed-test` (js/bench.js), run on that machine. Until t
 
 `THEMES` in `js/layout.js` gives a stretch of bays its own block of variant numbers, so the massing, bridges, galleries, beds, lifts and
 shuttle stops there are new designs without any further code; `themeOf(v)` and `themeAt(i)` tell a builder where it is. High Crags (bays 608
-to 807, variants 12 to 23) is the first. What else makes it different, as the pattern for the next one:
+to 807, variants 12 to 23) is the first, Dune Plateau (bays 915 to 1129, variants 24 to 35) the second. What else makes it different, as the pattern for the next one:
 
 - massing characters and material shares in `world/buildings-layout.js`, finishes by bay number in `buildings-material.js` and `public-materials.js`
 - planting in `world/greenery.js`, the mix of named shops in `world/brand-plan.js`
 - its own objects in `world/crags.js`, with where they stand in `crags-plan.js` (pure data, which the other builders read to keep clear)
+- Dune Plateau: `world/dunes.js` (carved walls, sails, wind towers, pierced screens, gates) and `dunes-plan.js`. Its carved walls are `outcropsOf()` entries
+  with `wave: true`, so everything that keeps clear of granite keeps clear of them; its cells carry `soft: true`, which gives them broad shallow relief
 - bays outside a theme must come out exactly as before: the order of designs there is not touched
 
 Rock counts are kept down on purpose: at medium quality an outcrop is a 1.5 m grid near the visitor. `tools/public-walk.mjs --with=buildings,crags` covers the new designs.

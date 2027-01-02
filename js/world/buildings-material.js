@@ -34,9 +34,19 @@ vec3 bCragPalette(float id, float t, float u){
   if (id < 4.5) return mix(vec3(.30, .285, .27), vec3(.43, .405, .38), t);
   if (id < 5.5) return t < .55 ? mix(vec3(.085, .075, .07), vec3(.15, .13, .12), u) : mix(vec3(.38, .25, .155), vec3(.50, .345, .22), u);
   return vec3(.45); }
+// Dune Plateau (bays 915 to 1129): lime plaster, clay plaster, aged brass, rammed earth, sandstone, palm timber and terracotta
+bool bDune(){ return vBay > 914.5 && vBay < 1129.5; }
+vec3 bDunePalette(float id, float t, float u){
+  if (id < .5) return mix(vec3(.74, .67, .565), vec3(.87, .82, .73), t);
+  if (id < 1.5) return t < .6 ? mix(vec3(.62, .46, .32), vec3(.74, .58, .43), u) : mix(vec3(.55, .345, .225), vec3(.66, .44, .30), u);
+  if (id < 2.5) return mix(vec3(.50, .36, .17), vec3(.66, .50, .27), u);
+  if (id < 3.5) return mix(vec3(.60, .42, .285), vec3(.74, .565, .41), u);
+  if (id < 4.5) return mix(vec3(.66, .54, .40), vec3(.79, .68, .53), t);
+  return t < .5 ? mix(vec3(.34, .225, .135), vec3(.47, .33, .21), u) : mix(vec3(.50, .255, .155), vec3(.62, .345, .215), u); }
 vec3 bPalette(float id, float sd){
   float t = fract(sd * .6180339), u = fract(sd * .7548777);
   if (bCrag()) return bCragPalette(id, t, u) * (.88 + .24 * u);
+  if (bDune()) return bDunePalette(id, t, u) * (.92 + .14 * u);
   vec3 c = vec3(.50, .54, .59);                                              // pale steel
   if (id < .5) c = mix(vec3(.64, .67, .69), vec3(.84, .845, .84), t);
   else if (id < 1.5) c = t < .64 ? mix(vec3(.46, .50, .535), vec3(.62, .65, .67), u) : mix(vec3(.17, .195, .22), vec3(.31, .345, .38), u);  // blued steel, two in five of it dark
@@ -74,14 +84,25 @@ vec3 bSheen(vec3 p, vec3 r, float rough){
   return mix(w, sky * 1.2, esc); }
 void bClad(float id, float sd, vec2 m, float f, vec2 dx, vec2 dy, float up, out vec3 col){
   float lit = 1.; bBump = vec3((vec2(fract(sd * .4142), fract(sd * .7321)) - .5) * .085, 0.); float sd0 = sd;       // every cuboid leans a degree or two its own way
-  if (up > .5 && f < 6.) { vec2 tl; float ci; lit = bCuboids(m, up, sd, f, tl, ci); lit = mix(lit, .8, smoothstep(2.5, 6., f)); bBump.xy = tl; if (ci > .92) id = id < .5 ? 1. : id < 1.5 ? 2. : id < 2.5 ? 0. : id; sd += floor(ci * 60.);
+  bool dune = bDune();
+  if (!dune && up > .5 && f < 6.) { vec2 tl; float ci; lit = bCuboids(m, up, sd, f, tl, ci); lit = mix(lit, .8, smoothstep(2.5, 6., f)); bBump.xy = tl; if (ci > .92) id = id < .5 ? 1. : id < 1.5 ? 2. : id < 2.5 ? 0. : id; sd += floor(ci * 60.);
     if (ci < .13) {                                          // one in eight is glazed: rooms of their own warmth and brightness, a few dark
       vec2 rm = m / vec2(2.4, 3.5), fr = abs(fract(rm) - .5) * vec2(2.4, 3.5); float h = bH(floor(rm / vec2(2., 1.)), sd + 4.), h2 = fract(h * 37.), bar = max(bLine(1.2 - fr.x, .06, f), bLine(1.75 - fr.y, .11, f));
       bPane = mix(vec3(1., .60, .30), vec3(1., .82, .62), h2) * (step(.24, h) * (.25 + .75 * h2)) * (1. - bar) * smoothstep(.08, .5, lit) * (.05 + .62 * lnArt(vWP)) * (.75 + .5 * fract(rm.y)); lit *= mix(.22, .6, bar); } }
   col = bPalette(id, sd) * lit; vec2 g = vec2(0.); float X = mod(vBay * 140., 1400.);
   float streak = lnNoise(vec2(m.x * 1.7 + sd, m.y * .10)) * .6 + lnNoise(vec2(m.x * 6.1, m.y * .3 + sd)) * .4;
   float blot = lnFbm(m * .21 + sd * 3.7 + X);
-  if (id < 2.5 || id > 5.5) {
+  if (dune && (id < 1.5 || (id > 2.5 && id < 3.5))) {
+    // plaster laid on by hand, or earth rammed in courses; rows of small deep openings, as in the old towns of the Najd
+    float n1 = lnNoise(m * vec2(.9, 1.3) + sd), n2 = lnNoise(m * 5.1 + sd), fine = 1. - smoothstep(.05, .25, f);
+    if (id > 2.5) { float y = m.y + .10 * sin(m.x * .7 + sd) + .07 * lnNoise(m * 1.7), c0 = floor(y / .62), h = bH(vec2(c0, 2.), sd), h2 = fract(h * 29.); col *= mix(vec3(1.), h > .72 ? vec3(1.20, 1.18, 1.14) : h > .45 ? vec3(.93, .88, .82) : h > .16 ? vec3(1.04, .97, .90) : vec3(.80, .66, .55), 1. - smoothstep(.5, 2., f));
+      col *= .94 + .10 * h2; col *= 1. - .30 * bSeam(y, .62, .012, f); col *= .86 + .28 * mix(.5, lnNoise(m * vec2(9., 23.) + sd), fine); bBump.y += (h2 - .5) * .10 * fine; }
+    else { float lift = floor(m.y / 1.15 + .12 * n1); col *= .93 + .13 * mix(.5, bH(vec2(lift, 4.), sd), id > .5 ? 1. : .4); col *= .90 + .20 * n1; }
+    col *= .94 + .12 * mix(.5, n2, fine); col *= 1. - .22 * smoothstep(.50, .80, streak); col *= .90 + .20 * blot; bBump.xy += (vec2(n1, n2) - .5) * .13 * fine + (vec2(lnNoise(m * .7 + 5.), lnNoise(m * .7 + 11.)) - .5) * .10; bRough = .90; bMetal = 0.;
+    if (up > .5 && f < 1.2) { vec2 q = vec2(1.15, 3.5), c = floor(m / q), e = (m / q - c - vec2(.5, .46)) * q; float row = bH(vec2(floor(c.x / 5.), c.y), sd + 1.), kind = bH(vec2(floor(c.x / 5.), c.y), sd + 7.);
+      if (row > .52) { vec2 hw = kind < .34 ? vec2(.15, .62) : kind < .67 ? vec2(.21, .21) : vec2(.34 * clamp((.34 - e.y) / .68, 0., 1.), .34); float dd = max(abs(e.x) - hw.x, abs(e.y) - hw.y), in_ = 1. - smoothstep(-.01 - f * .5, .01 + f * .5, dd); in_ *= min(1., .30 / (f + .01)) * (kind > .66 ? step(.02, hw.x) : 1.);
+        float top = smoothstep(-hw.y, hw.y, e.y), lamp = step(.62, fract(row * 53.)); col *= 1. - in_ * (.72 + .2 * top); col *= 1. + .16 * (1. - smoothstep(.0, .10 + f, abs(dd - .07))); bPane = vec3(1., .62, .30) * in_ * lamp * (1. - .7 * top) * (.04 + .55 * lnArt(vWP)); } }
+  } else if (id < 2.5 || id > 5.5) {
     // brushed or weathered sheet in large plates; most plates are engraved with a maze of fine joints
     vec2 pl = id > 1.5 ? vec2(3.2, 5.6) : vec2(2.8, 5.2); vec2 pc = floor(m / pl + sd * .37); vec2 pq = fract(m / pl + sd * .37); pq = min(pq, 1. - pq) * pl;
     float ph = bH(pc, sd), seam = bLine(min(pq.x, pq.y), .011, f), mz = 0.;

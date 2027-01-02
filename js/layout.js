@@ -7,7 +7,7 @@ import { hash, rng } from './core/rng.js';
 export const VARIANTS = 12;             // variants 0..11 are ordinary bays
 /** Stretches of the line with designs of their own: bays from..to are built from variants first..first + count - 1. Everything
  *  that follows from a variant number (buildings, bridges, galleries, beds, lifts, shuttle stops) is new there by itself. */
-export const THEMES = [{ id: 'crags', from: 608, to: 807, first: 12, count: 12 }];
+export const THEMES = [{ id: 'crags', from: 608, to: 807, first: 12, count: 12 }, { id: 'dunes', from: 915, to: 1129, first: 24, count: 12 }];
 export const themeAt = i => THEMES.find(t => i >= t.from && i <= t.to)?.id ?? null;
 export const themeOf = v => THEMES.find(t => v >= t.first && v < t.first + t.count)?.id ?? null;
 

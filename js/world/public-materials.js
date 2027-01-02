@@ -107,6 +107,9 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
       c=mix(c,mix(vec3(.36,.17,.045),vec3(.20,.19,.055),fract(u*5.)),leaf); ro=mix(ro,.8,leaf); }
     if(bay>607.5&&bay<807.5){ float L=dot(c,vec3(.3,.55,.15)), u=fract(r*3.71);                       // High Crags: slate, schist and a little pink granite
       c=L*(u>.86?vec3(1.18,1.0,.94):u>.5?vec3(.86,.93,.98):vec3(.74,.80,.84))*(oak>.5?vec3(.62,.58,.54):vec3(.92)); brass=vec3(.36,.17,.085); }
+    if(bay>914.5&&bay<1129.5){ float L=dot(c,vec3(.3,.55,.15)), u=fract(r*3.71);                      // Dune Plateau: pale sandstone with clay and a little terracotta, sand blown into the edges
+      c=L*(u>.88?vec3(1.34,.86,.60):u>.5?vec3(1.20,1.0,.78):vec3(1.26,1.07,.86))*(oak>.5?vec3(.95,.90,.82):vec3(1.14)); brass=vec3(.52,.36,.16);
+      float drf=smoothstep(.50,.78,n1*.6+n2*.4)*(1.-smoothstep(.0,1.9,min(abs(az-35.3),abs(az-43.6)))); c=mix(c,vec3(.60,.41,.245)*(.9+.2*n2),drf*.8*(1.-oak)); ro=mix(ro,.9,drf); wet*=1.-drf; inlay*=1.-drf; }
     c*=1.-.55*j; ro=mix(ro,.8,j*.7); c*=1.-.28*wet;
     inlay=clamp(inlay,0.,1.); c=mix(c,brass,inlay); mt=inlay*.8; ro=mix(ro,.3,inlay);
     c*=.92; pbGloss=max((1.-smoothstep(.14,.6,ro))*step(35.3,az),oak*.30); pbTilt=(vec2(fract(r*13.),fract(r*37.))-.5)*.016*(1.-.7*oak)+(vec2(n2,n1)-.5)*.02*(1.-wet); pbRough=ro; pbMetal=mt;
@@ -122,7 +125,7 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
 
 // Canyon floor: lawn, forest soil, gravel paths, stone paving and stream bed from signed distances in aEx.
 const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
-  uniforms: texU, vPars: 'attribute vec4 aEx; varying vec4 vEx;', vertex: 'vEx=aEx;', fPars: PATTERN + POOLS + SHOPS + 'varying vec4 vEx; float pbRough, pbGloss; vec2 pbTilt;',
+  uniforms: texU, vPars: 'attribute vec4 aEx; varying vec4 vEx;', vertex: 'vEx=aEx;', fPars: PATTERN + POOLS + SHOPS + 'varying vec4 vEx; float pbRough, pbGloss; vec2 pbTilt, pbWave;',
   color: /* glsl */`
   {
     vec2 p=pbP(vWP); float n=lnFbm(p*.9), n2=lnNoise(p*.21+vec2(lnHash(vec2(floor((vWP.x+uOriginX+70.)/140.),1.))*9.,0.)), n3=lnNoise(p*6.);
@@ -136,8 +139,10 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
     vec3 st=mix(vec3(.41,.335,.26),vec3(.53,.455,.37),fract(r0*5.3))*(.60+.36*r0)*(.6+1.1*texture2D(tStoneB,p/2.5+r0).g); if(r0>.92) st*=vec3(.72,.52,.42);
     float bx=1.-smoothstep(.22,.22+pbW(p.x),abs(fract(p.x/7.+.5)-.5)*7.), ln=1.-smoothstep(.25,.25+pbW(p.y),min(abs(az-32.3),abs(az-38.3)));
     float bay=floor((vWP.x+uOriginX+70.)/140.); if(bay>607.5&&bay<807.5){ st=dot(st,vec3(.3,.55,.15))*(r0>.86?vec3(1.15,.98,.92):vec3(.80,.86,.90)); gr=dot(gr,vec3(.3,.55,.15))*vec3(.80,.80,.79); }
+    bool dune=bay>914.5&&bay<1129.5; pbWave=vec2(0.); if(dune){ st=dot(st,vec3(.3,.55,.15))*(r0>.86?vec3(1.34,.92,.66):vec3(1.26,1.06,.82)); gr=dot(gr,vec3(.3,.55,.15))*vec3(1.25,.96,.66);      // Dune Plateau: raked sand for lawn and soil
+      float wv=p.x*.35+p.y*1.5+2.2*lnNoise(p*.16+4.)+.5*lnNoise(p*.7), rp=sin(wv*5.2), ft=1.-smoothstep(.05,.22,pbW(wv)); vec3 sd=mix(vec3(.62,.44,.285),vec3(.78,.59,.405),n2*.6+n*.4)*(.93+.10*lnNoise(p*9.)); sd*=1.+.13*rp*ft; g=sd; so=mix(sd,sd*.86,n3); pbWave=vec2(.35,1.5)*cos(wv*5.2)*.11*ft; }
     st=mix(st,vec3(.20,.185,.165),.85*max(bx*step(32.,az),ln)); st*=(1.-.5*j)*(.84+.3*n2);
-    vec3 c=mix(g,so,smoothstep(.0,1.1,bed)*.85);
+    vec3 c=mix(g,so,smoothstep(.0,1.1,bed)*.85); pbWave*=(1.-smoothstep(-.3,.0,path))*(1.-smoothstep(-.3,.0,pav))*(1.-smoothstep(-1.1,-.6,wat));
     float w=pbW(vEx.x);
     float edge=smoothstep(-.16-w,-.12,vEx.x)*(1.-smoothstep(.0,.03+w,vEx.x));
     c=mix(c,gr,smoothstep(-.05,.04+w,path));
@@ -151,7 +156,7 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
     pbRough=mix(mix(.95,mix(.6,mix(.36,.18,damp),lane),pv),.25,smoothstep(-.8,-.45,wat));
     diffuseColor.rgb=c;
   }`,
-  rough: 'roughnessFactor=pbRough;',
+  rough: 'roughnessFactor=pbRough;', normal: 'normal=normalize(normal+(viewMatrix*vec4(-pbWave.x,0.,-pbWave.y,0.)).xyz);',
   emissive: LAMPS + 'if(pbGloss>.02) totalEmissiveRadiance+=pbShops(vWP,normalize(vWP-cameraPosition),pbRough,pbTilt)*pbGloss*(.9+.9*lnArt(vWP));',
 });
 

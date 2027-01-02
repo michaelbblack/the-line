@@ -43,11 +43,12 @@ function granite() {
       totalEmissiveRadiance+=diffuseColor.rgb*e*lnInside(vWP); }`,
   });
 }
-const geometryOf = (P, R, I) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aR', new THREE.BufferAttribute(new Float32Array(R), 3)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
+export const geometryOf = (P, R, I) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aR', new THREE.BufferAttribute(new Float32Array(R), 3)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
 
-function outcrop(o, step, P, R, I) {
+/** smooth: an even net for a carved wall, not one broken up as granite is. */
+export function outcrop(o, step, P, R, I, smooth = false) {
   const nx = Math.ceil((o.x1 - o.x0) / step), ny = Math.ceil((o.y1 - o.y0) / step), D = new Float32Array((nx + 1) * (ny + 1)), at = (i, j) => j * (nx + 1) + i, k0 = P.length / 3, Y = o.level * 100;
-  const jig = (i, j, s) => { const h = Math.sin(i * 127.1 + j * 311.7 + o.seed + s * 74.7) * 43758.5; return (h - Math.floor(h) - .5) * .55 * step; };
+  const jig = (i, j, s) => { const h = Math.sin(i * 127.1 + j * 311.7 + o.seed + s * 74.7) * 43758.5; return smooth ? 0 : (h - Math.floor(h) - .5) * .55 * step; };
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
     const edge = !i || !j && o.y0 || i === nx || j === ny, low = !j, x = o.x0 + i * (o.x1 - o.x0) / nx + (edge ? 0 : jig(i, j, 0)), y = o.y0 + j * (o.y1 - o.y0) / ny + (edge || low ? 0 : jig(i, j, 1)), d = edge ? 58 : rockD(o, x, y); D[at(i, j)] = d; P.push(x, Y + y, o.side * d);
   }
@@ -71,18 +72,19 @@ function tor(q, lod, P, R, I) {
 }
 
 // ---- the thresholds: a granite beam over the walk, on one pier, with the name of what lies ahead cut into either face
-const NAMES = [['High Crags', 'الجروف العالية'], ['Wadi Ranges', 'سلاسل الوادي'], ['The Scarp', 'المنحدر']];
-let carved = null;
-function lettering() {
-  if (carved) return carved; const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 768); g.fillStyle = '#fff'; g.textBaseline = 'middle';
+const NAMES = [['High Crags', 'الجروف العالية'], ['Wadi Ranges', 'سلاسل الوادي'], ['The Scarp', 'المنحدر']], carved = new Map();
+/** names: of the stretch itself, of its neighbour to the west and of the one to the east. */
+function lettering(names, colour) {
+  if (carved.has(names)) return carved.get(names); const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 768); g.fillStyle = '#fff'; g.textBaseline = 'middle';
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
-  const draw = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 768); g.fillStyle = '#fff'; NAMES.forEach(([en, ar], i) => { const y = i * 256 + 132; g.direction = 'ltr'; g.textAlign = 'left'; g.font = '300 104px Zain, "Helvetica Neue", Arial, sans-serif'; g.fillText(en, 30, y, 520); g.direction = 'rtl'; g.textAlign = 'right'; g.font = '400 112px Zain, "Noto Naskh Arabic", "Geeza Pro", Arial, sans-serif'; g.fillText(ar, 994, y, 420); }); t.needsUpdate = true; };
+  const draw = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 768); g.fillStyle = '#fff'; names.forEach(([en, ar], i) => { const y = i * 256 + 132; g.direction = 'ltr'; g.textAlign = 'left'; g.font = '300 104px Zain, "Helvetica Neue", Arial, sans-serif'; g.fillText(en, 30, y, 520); g.direction = 'rtl'; g.textAlign = 'right'; g.font = '400 112px Zain, "Noto Naskh Arabic", "Geeza Pro", Arial, sans-serif'; g.fillText(ar, 994, y, 420); }); t.needsUpdate = true; };
   draw(); document.fonts?.ready?.then(draw);
-  return carved = patch(new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: .8 }), 'crags-sign', { uniforms: { tCut: { value: t } }, vPars: 'varying vec2 vCu;', vertex: 'vCu=uv;', fPars: 'varying vec2 vCu; uniform sampler2D tCut;',
-    color: 'diffuseColor.rgb*=.75+.5*lnFbm(vWP.zy*2.3);', emissive: 'totalEmissiveRadiance+=vec3(1.,.72,.42)*texture2D(tCut,vCu).r*(.55+lnArt(vWP)*1.9);' });
+  const m = patch(new THREE.MeshStandardMaterial({ color: colour, roughness: .8 }), 'crags-sign', { uniforms: { tCut: { value: t } }, vPars: 'varying vec2 vCu;', vertex: 'vCu=uv;', fPars: 'varying vec2 vCu; uniform sampler2D tCut;',
+    color: 'diffuseColor.rgb*=.75+.5*lnFbm(vWP.zy*2.3);', emissive: 'totalEmissiveRadiance+=vec3(1.,.72,.42)*texture2D(tCut,vCu).r*(.55+lnArt(vWP)*1.9);' }); carved.set(names, m); return m;
 }
-function threshold(i) {
-  const first = i === T.from, x = first ? -67 : 67, P = [], R = [], I = [], sp = [], su = [], sn = [], si = [], solid = [];
+/** The gate at either end of a stretch t, in the given stone. */
+export function threshold(i, t, stone, names, colour) {
+  const first = i === t.from, x = first ? -67 : 67, P = [], R = [], I = [], sp = [], su = [], sn = [], si = [], solid = [];
   const box = (x0, x1, y0, y1, z0, z1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), p = g.attributes.position, k = P.length / 3; for (let n = 0; n < p.count; n++) { P.push(p.getX(n) + (x0 + x1) / 2, p.getY(n) + (y0 + y1) / 2, p.getZ(n) + (z0 + z1) / 2); R.push(1, 9, 0); } I.push(...[...g.index.array].map(q => q + k)); g.dispose(); };
   for (let level = 1; level < 5; level++) for (const s of [-1, 1]) {
     const y = level * 100, a = s * 35.3, b = s * 44, z0 = Math.min(a, b), z1 = Math.max(a, b); box(x - .8, x + .8, y + 4.3, y + 6.7, z0, z1); const p0 = s * 42.9, pa = Math.min(p0, b), pb = Math.max(p0, b); box(x - .8, x + .8, y, y + 4.3, pa, pb); solid.push({ x0: x - .8, x1: x + .8, y0: y, y1: y + 4.3, z0: pa, z1: pb });
@@ -92,7 +94,7 @@ function threshold(i) {
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sp), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(sn), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(su), 2)); g.setIndex(si);
-  return { meshes: [{ geometry: geometryOf(P, R, I), material: granite(), cast: true, receive: true }, { geometry: g, material: lettering(), cast: false, receive: true }], solid };
+  return { meshes: [{ geometry: geometryOf(P, R, I), material: stone, cast: true, receive: true }, { geometry: g, material: lettering(names, colour), cast: false, receive: true }], solid };
 }
 
 export function create(ctx) {
@@ -105,5 +107,5 @@ export function create(ctx) {
       if (lod < 3) { const p = [], r = [], i = []; for (const q of torsOf(v)) { tor(q, lod, p, r, i); solid.push({ x0: q.x - q.r * .75, x1: q.x + q.r * .75, y0: -2, y1: q.y + q.h, z0: q.z - q.r * .75, z1: q.z + q.r * .75 }); } if (p.length) meshes.push({ geometry: geometryOf(p, r, i), material: granite(), cast: lod < 2, receive: true }); }
       return { meshes, solid };
     },
-    buildBay: (i, lod) => lod < 2 && (i === T.from || i === T.to) ? threshold(i) : null };
+    buildBay: (i, lod) => lod < 2 && (i === T.from || i === T.to) ? threshold(i, T, granite(), NAMES, 0x3b3835) : null };
 }

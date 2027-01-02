@@ -7,7 +7,7 @@ import { ID, ROOM, FRONT, SIDES, BOTTOM } from './buildings-geo.js';
 import { USE } from './buildings-layout.js';
 
 /** Grain of a cell's cuboids, also read by the shader: 1 upright, 2 lying. */
-export const upright = c => c.style === 'V' || c.style === 'C' || (c.style !== 'H' && c.style !== 'T' && c.style !== 'L' && c.r >> 3 & 1) ? 1 : 2;
+export const upright = c => c.style === 'V' || c.style === 'C' || c.style === 'E' || (c.style !== 'H' && c.style !== 'T' && c.style !== 'L' && c.style !== 'D' && c.r >> 3 & 1) ? 1 : 2;
 const clampLen = (x, a, b) => Math.min(b, Math.max(a, x));
 
 function cut(q, wa, wb, ha, hb, r, out) {
@@ -35,13 +35,14 @@ export const detail = { fine: true };
 
 /** Cover the rectangles in panels ([u0, u1, v0, v1] on frame F) with cuboids up to amp proud. */
 export function cuboids(w, F, panels, c, lod, amp, hang = 0, light = 1, coarseOnly = lod > 0) {
+  const soft = c.soft; if (soft) { amp = Math.min(amp, .9); coarseOnly = true; }        // earth walls: broad, shallow buttresses and ledges, no pixels
   const r = rng(c.r, 31), up = upright(c) === 1, coarse = [], list = [];
-  const P = up ? [2.2, 7, 6, 22] : [6, 24, 1.8, 6], tall = [.9, 3.4, 3, 11], wide = [3, 11, .8, 2.8];
+  const P = soft ? up ? [3.4, 12, 9, 30] : [9, 36, 2.6, 9] : up ? [2.2, 7, 6, 22] : [6, 24, 1.8, 6], tall = [.9, 3.4, 3, 11], wide = [3, 11, .8, 2.8];
   for (const p of panels) if (p[1] - p[0] > .3 && p[3] - p[2] > .3) cut(p, ...P, r, coarse);
   coarse.forEach((q, i) => {
     const s = rng(c.r, i, 77), pw = q[1] - q[0], ph = q[3] - q[2]; q.o = Math.round((.2 + (amp - .2) * Math.pow(s(), 1.15)) * 20) / 20;
-    q.pal = s.chance(.8) ? c.pal : s.pick([ID.BLUE, ID.BRONZE, ID.STEEL, ID.BRONZE]); q.sd = c.sd + i * 37 & 255; q.i = i;
-    q.lit = amp > .8 && light === 1 && pw > 2.4 && pw < 17 && ph > 2.7 && ph < 21 && s.chance(.3);
+    q.pal = s.chance(.8) || soft ? c.pal : s.pick([ID.BLUE, ID.BRONZE, ID.STEEL, ID.BRONZE]); q.sd = c.sd + i * 37 & 255; q.i = i;
+    q.lit = amp > .8 && light === 1 && !soft && pw > 2.4 && pw < 17 && ph > 2.7 && ph < 21 && s.chance(.3);
     // the lowest cuboids drop below the edge of the mass, each to its own length
     q.drop = hang > .8 && q[2] < .01 && s.chance(.7) ? Math.min(hang, s.range(.4, 1) * Math.min(hang, up ? 5 : 2)) : 0;
     if (coarseOnly || q.lit || !detail.fine) { list.push(q); return; }

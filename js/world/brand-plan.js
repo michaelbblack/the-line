@@ -18,7 +18,8 @@ export const BRANDS = [
   ['tabuk-table', 'Tabuk Table', 0x1f2a63, 0xf2dfb8, 0xb8482a, [C, H], 'stripes'], ['tamra', 'Tamra', 0xe0186c, 0xffb52e, 0xff7a1a, [C], 'stripes'], ['module-makers', 'Module Makers', 0x0f4989, 0xffffff, 0x6fe0ff, [K, H], 'slab'], ['canopy-vine', 'Canopy & Vine', 0x3f5a30, 0xf3ecda, 0xc98a92, [S], 'stripes'],
   ['salt-to-sip', 'Salt to Sip', 0xf1ebdd, 0x1f4fa8, 0xd02c22, [C], 'stripes'], ['mirrorline', 'Mirrorline Optics', 0x0b0b0d, 0xd2aa5a, 0xd2aa5a, [H, S], 'slab'], ['last-500', 'Last 500', 0x101014, 0xffc21a, 0xff4f5e, [H, S], 'slab'],
 ];
-const TURN = [[0, 7, 3, 6, 13], [1, 2, 11, 4, 14], [8, 12, 5, 10, 9]], CRAGS = [[0, 4, 5, 11, 1], [7, 4, 8, 5, 12], [11, 0, 4, 7, 10]];      // in High Crags: bicycles, weaving, books, plants and coffee
+const TURN = [[0, 7, 3, 6, 13], [1, 2, 11, 4, 14], [8, 12, 5, 10, 9]], CRAGS = [[0, 4, 5, 11, 1], [7, 4, 8, 5, 12], [11, 0, 4, 7, 10]]; // in High Crags: bicycles, weaving, books, plants and coffee
+const DUNES = [[9, 1, 5, 8, 2], [0, 9, 12, 5, 7], [1, 8, 9, 5, 13]], MIX = { crags: CRAGS, dunes: DUNES };                  // on Dune Plateau: dates, bread, weaving, a long table and the apothecary
 /** What the painter put behind a shop window, and where its door is: the first draws of shopfront() in buildings-facade.js. */
 function frontOf(c) {
   const r = rng(c.r, 17), k = r(); if (k > .86 || k < .24 || c.r % 5 < 3) return null;      // blocks stand out over the window of three in five: no room for a sign
@@ -35,7 +36,7 @@ export function brandsOf(i) {
       for (const c of M.levels.find(q => q.k === level && q.side === side)?.cells || []) { if (c.use !== USE.SHOP || c.x1 - c.x0 < 6.4 || c.x1 - c.x0 > 16 || Math.abs(c.x0) > 66 || Math.abs(c.x1) > 66 || c.x0 * c.x1 < 0 || Math.min(Math.abs(c.x0), Math.abs(c.x1)) < 11) continue; const f = frontOf(c); if (!f) continue;
         const n = side < 0, x0 = n ? c.x0 : -c.x1, x1 = n ? c.x1 : -c.x0, door = n ? f.door : -f.door, m = (x0 + x1) / 2; if (mine.some(s => s.x0 < x1 + .5 && s.x1 > x0 - .5)) continue;
                 list.push({ bay: i, level, side, x0, x1, rec: f.rec, room: f.room, door: door < m ? x0 + 2.35 : x1 - 2.35, seed: c.r % 99991 }); } }
-    const t = (themeAt(i) === 'crags' ? CRAGS : TURN)[(i + level) % 3]; let got = 0;
+    const t = (MIX[themeAt(i)] || TURN)[(i + level) % 3]; let got = 0;
     for (let k = 0; k < 5 && got < 3; k++) { const n = t[(k + (i / 3 | 0) + level) % 5], b = BRANDS[n]; if (near.some(s => s.level === level && FIRMS[s.brand].logo === n)) continue; let best = null;
       for (const c of list) { const q = b[5].indexOf(c.room); if (c.n !== undefined || q < 0 || list.some(o => o.n !== undefined && o.side === c.side && Math.abs(o.x0 + o.x1 - c.x0 - c.x1) < 30)) continue; const v = q * 10 - Math.min(c.x1 - c.x0, 11) * .5; if (!best || v < best[0]) best = [v, c]; } if (best) { best[1].n = n; out.push(best[1]); got++; } }
   }
