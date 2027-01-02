@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { patch } from '../core/shared.js';
 import { glb } from '../core/assets.js';
-import { KEFFIYEH, CLASSES, loadWardrobe, wearUniforms, fabric, WEAR_VP, WEAR_V, WEAR_FP, GREY } from './wardrobe.js';
+import { KEFFIYEH, HEADSCARF, CLASSES, loadWardrobe, wearUniforms, fabric, WEAR_VP, WEAR_V, WEAR_FP, GREY } from './wardrobe.js';
 
 // [file, sex, share of the crowd, length of step (1 = as captured)]; what they wear is in wardrobe-data.js
 const CAST = [
@@ -14,6 +14,8 @@ const CAST = [
   ['Female_Adult_11', 'f', 1.1], ['Male_Adult_02', 'm', 1.3], ['Male_Adult_08', 'm', 1.4], ['Male_Adult_12', 'm', .9], ['Male_Adult_15', 'm', 1], ['Male_Adult_19', 'm', 1],
   ['Business_Male_02', 'm', .9], ['Business_Male_05', 'm', .9], ['Male_Adult_03', 'm', .9], ['Male_Adult_04', 'm', 1.1], ['Male_Adult_21', 'm', 1.1],
   ['Business_Female_01', 'f', .8], ['Business_Female_03', 'f', .6, .8], ['Female_Adult_09', 'f', .9], ['Female_Adult_15', 'f', .9],
+  ['Thobe_Male_01', 'm', .9], ['Thobe_Male_02', 'm', 1], ['Thobe_Male_03', 'm', .9], ['Thobe_Male_04', 'm', 1], ['Street_Male_01', 'm', .8], ['Street_Male_02', 'm', .8], ['Street_Male_03', 'm', .6],
+  ['Scarf_Female_01', 'f', 1.1], ['Scarf_Female_02', 'f', .9, .62], ['Scarf_Female_03', 'f', .9, .62], ['Scarf_Female_04', 'f', .9], ['Street_Female_01', 'f', .7],      // faces of their own on the bodies above (BODY in wardrobe-data.js)
   // at their work only (TRADES in wardrobe-data.js): never among the passers-by, so their share is none
   ['Medical_Female_02', 'f', 0], ['Medical_Male_01', 'm', 0], ['Medical_Male_03', 'm', 0], ['Chef_Female_01', 'f', 0, .8], ['Police_01', 'm', 0], ['Police_02', 'm', 0], ['Guard_Male_01', 'm', 0], ['Guard_Female_01', 'f', 0], ['Construction_Male_03', 'm', 0], ['Construction_Male_08', 'm', 0], ['Construction_Male_07', 'm', 0],
 ];
@@ -107,12 +109,12 @@ function geometryOf(d) {
   if (d.fab) A('aFab', d.fab, 4); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); return g;
 }
 
-/** Vertex clustering: cells of side `cell`, never merging across bones, textures or distant uv. */
-function decimate(d, cell, group, tex = 10) {
+/** Vertex clustering: cells of side `cell`, on the head and what it wears of side `face`, never merging across bones, textures or distant uv. */
+function decimate(d, cell, group, tex = 10, face = cell) {
   const map = new Map(), remap = new Uint32Array(d.pos.length / 3), rep = [], sum = [];
   for (let i = 0; i < remap.length; i++) {
-    let b = 0; for (let j = 1; j < 4; j++) if (d.wgt[i * 4 + j] > d.wgt[i * 4 + b]) b = j;
-    const key = `${Math.floor(d.pos[i * 3] / cell)},${Math.floor(d.pos[i * 3 + 1] / cell)},${Math.floor(d.pos[i * 3 + 2] / cell)},${group[d.bone[i * 4 + b]]},${d.quad[i]},${Math.floor(d.uv[i * 2] * tex)},${Math.floor(d.uv[i * 2 + 1] * tex)}`;
+    const c = d.quad[i] ? face : cell; let b = 0; for (let j = 1; j < 4; j++) if (d.wgt[i * 4 + j] > d.wgt[i * 4 + b]) b = j;
+    const key = `${Math.floor(d.pos[i * 3] / c)},${Math.floor(d.pos[i * 3 + 1] / c)},${Math.floor(d.pos[i * 3 + 2] / c)},${group[d.bone[i * 4 + b]]},${d.quad[i]},${Math.floor(d.uv[i * 2] * tex)},${Math.floor(d.uv[i * 2 + 1] * tex)}`;
     let k = map.get(key);
     if (k === undefined) { k = rep.length; map.set(key, k); rep.push(i); sum.push([0, 0, 0, 0]); }
     remap[i] = k; const s = sum[k]; s[0] += d.pos[i * 3]; s[1] += d.pos[i * 3 + 1]; s[2] += d.pos[i * 3 + 2]; s[3]++;
@@ -135,7 +137,9 @@ function dress(name, d, meshes, bones, inverses, unit) {
   const arm = s => at(`Bip01 ${s} Hand`).sub(at(`Bip01 ${s} UpperArm`)).normalize().toArray(), { fab, island } = fabric({ ...d, pos, nor }, bones.map(b => b.name), arm); d.fab = new Float32Array(pos.length / 3 * 4); for (let i = 0; i < pos.length / 3; i++) d.fab.set([fab[i * 2], fab[i * 2 + 1], pos[i * 3], pos[i * 3 + 1]], i * 4);
   const sum = new Map(), n = d.cloth.length; for (let i = 0; i < n; i++) if (d.quad[i]) { const k = island(i), s = sum.get(k) || [0, 0, 0]; s[0] += d.uv[i * 2] * 2 % 1; s[1] += d.uv[i * 2 + 1] * 2 % 1; s[2]++; sum.set(k, s); }
   for (let i = 0; i < n; i++) { const q = d.quad[i]; if (!q) continue; const s = sum.get(island(i)), u = s[0] / s[2], v = s[1] / s[2];
-    if (name === 'Female_Adult_06') d.cloth[i] = q > 1 || !(Math.hypot(u - .5, v - .35) < .12 || (u < .36 && v > .62)) ? 4 : 0;
+    const worn = meshes[q].material.name || ''; if (/^Scarf/.test(name)) d.cloth[i] = worn === 'x_hat' ? 4 : 0;
+    else if (KEFFIYEH.test(name) && /^Thobe/.test(name)) d.cloth[i] = /keffiyeh/.test(worn) && v > .24 ? 5 : 0;
+    else if (HEADSCARF.test(name)) d.cloth[i] = q > 1 || !(Math.hypot(u - .5, v - .35) < .12 || (u < .36 && v > .62)) ? 4 : 0;
     else if (KEFFIYEH.test(name)) d.cloth[i] = q > 1 && v > .24 ? 5 : 0; }
   const neck = at('Bip01 Neck').y; let low = 9; for (let i = 0; i < n; i++) if (d.cloth[i] === 1 && Math.abs(pos[i * 3]) < .3 && !/Foot|Toe/.test(bones[d.bone[i * 4]].name)) low = Math.min(low, pos[i * 3 + 1]);
   return { marks: [neck, neck - .27, Math.abs(at('Bip01 L Hand').x), low], grip: { i: has('Bip01 R Hand'), p: raw('Bip01 R Hand').addScaledVector(raw('Bip01 R Hand').sub(raw('Bip01 R Forearm')).normalize(), .085 / unit).toArray() }, back: { i: has('Bip01 Spine2'), p: raw('Bip01 Spine2').toArray() } };
@@ -216,7 +220,7 @@ function footLevel(d, data, row0, frames = WALK_FRAMES) {
 
 /* ---------- sprite atlas ---------- */
 
-export const SPRITE = { cols: 32, rows: 44, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
+export const SPRITE = { cols: 32, rows: 62, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
 
 function sprites(renderer, chars, bonesTex) {
   const { cols, rows, poses, angles, w, h, cw, ch } = SPRITE;
@@ -265,7 +269,7 @@ export async function loadCast(ctx) {
     for (const m of meshes) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
     // fingers move with the hand and face bones with the head at this distance
     const group = bones.map((b, i) => { let n = b; while (/Finger|Nub|Eye|Jaw|Lip|Mouth|Cheek|Nose|brow|Masseter|Caninus|Tongue|Toe/.test(n.name) && n.parent?.isBone) n = n.parent; return bones.indexOf(n) < 0 ? i : bones.indexOf(n); });
-    const mid = decimate(data2, .034, group), low = decimate(data2, .085, group, 5);
+    const mid = decimate(data2, .034, group, 10, .017), low = decimate(data2, .085, group, 5);
     return { hands, name, sex, share, tints: fits('all'), wear: Object.fromEntries(CLASSES.map(k => [k, fits(k)])), wearing: wearUniforms(wear, ci, name, body.marks), grip: body.grip, back: body.back, pose: data, row, map, stride: STRIDE[sex] * step, idle: IDLE_TIME[sex], foot: footLevel(data2, data, row), seat: footLevel(data2, data, row + CLIP.sit, 1), near: geometryOf(data2), mid: geometryOf(mid), low: geometryOf(low), caster: geometryOf(low), tris: [data2, mid, low].map(d => d.idx.length / 3) };
   });
   const bonesTex = new THREE.DataTexture(data, TEXW, ROWS * CAST.length, THREE.RGBAFormat, THREE.FloatType);

@@ -3,13 +3,15 @@
 // on it in real metres, along the limb (aFab); graphics are laid flat on the chest or the back of the figure at rest.
 import * as THREE from 'three';
 import { asset } from '../core/assets.js';
-import { TILES, CLOTH, FITS, TRADES } from './wardrobe-data.js';
+import { TILES, CLOTH, FITS, TRADES, BODY } from './wardrobe-data.js';
 
 const N = 512, ROW = 6, W = 7, tile = Object.fromEntries(TILES.map(([n], i) => [n, i])), TRIM = { badge: 1, edge: 2, bands: 3, apron: 4, placket: 5 };
 /** Metres a tile covers, across and down. */
 const SIZE = { pinstripe: [.20, .20], iris: [.62, .62], orbit: [.62, .62], fennel: [.27, .27], sardine: [.29, .29], brocade: [.25, .19], tape: [.62, .62], ribbon: [.62, .62], namestripe: [.24, .24], brushed: [.25, .25], m_os: [.17, .17], m_c: [.19, .19], m_fv: [.18, .18], check: [.11, .11], breton: [.20, .20], glen: [.14, .14] };
 /** The figures in thobe and keffiyeh. */
-export const KEFFIYEH = /^Male_Adult_(19|21)$/;
+export const KEFFIYEH = /^(Male_Adult_(19|21)|Thobe_Male_\d+)$/;
+/** The women in a headscarf that changes colour with the outfit. */
+export const HEADSCARF = /^(Female_Adult_06|Scarf_Female_\d+)$/;
 /** quiet to staff: who passes by (wear-mix.js). house: those who serve in a shop. The rest: trades with a uniform of their own. */
 export const CLASSES = ['quiet', 'loud', 'office', 'street', 'staff', 'house', ...new Set(Object.values(TRADES))];
 const BARE = [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]], lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
@@ -37,7 +39,7 @@ async function load(names) {
   });
   const fits = new THREE.DataTexture(new Float32Array(rows), W, outfits.length, THREE.RGBAFormat, THREE.FloatType); fits.needsUpdate = true;
   const none = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); none.needsUpdate = true;
-  const region = names.map(name => { const k = Object.keys(CLOTH).indexOf(name); if (k < 0) return none; const t = new THREE.DataTexture(new Uint8Array(pixels(regions, k % 3 * N, Math.floor(k / 3) * N, N, N)), N, N, THREE.RGBAFormat); Object.assign(t, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, needsUpdate: true }); return t; });
+  const region = names.map(name => { const k = Object.keys(CLOTH).indexOf(BODY[name] || name); if (k < 0) return none; const t = new THREE.DataTexture(new Uint8Array(pixels(regions, k % 3 * N, Math.floor(k / 3) * N, N, N)), N, N, THREE.RGBAFormat); Object.assign(t, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, needsUpdate: true }); return t; });
   return { cloth, fits, region, of, outfits };
 }
 
