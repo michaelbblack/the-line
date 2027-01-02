@@ -16,7 +16,7 @@ async function sew(meshes, { colors = true, bones = null } = {}) {
   for (let k = 0; k < meshes.length; k++) {
     const { position: p, normal: q, uv: t, color: c, skinIndex: s, skinWeight: w } = meshes[k].geometry.attributes, N = p.count, ix = meshes[k].geometry.index, tint = meshes[k].userData.tint || white; from.push(o);
     for (let i = 0; i < N; i++) {
-      const a = o + i; pos[a * 3] = p.getX(i); pos[a * 3 + 1] = p.getY(i); pos[a * 3 + 2] = p.getZ(i); nor[a * 3] = q.getX(i); nor[a * 3 + 1] = q.getY(i); nor[a * 3 + 2] = q.getZ(i); uv[a * 2] = t.getX(i); uv[a * 2 + 1] = t.getY(i); part[a] = k;
+      const a = o + i; pos[a * 3] = p.getX(i); pos[a * 3 + 1] = p.getY(i); pos[a * 3 + 2] = p.getZ(i); nor[a * 3] = q.getX(i); nor[a * 3 + 1] = q.getY(i); nor[a * 3 + 2] = q.getZ(i); uv[a * 2] = t.getX(i); uv[a * 2 + 1] = t.getY(i); part[a] = meshes[k].userData.part ?? k;
       if (col) { col[a * 3] = tint[0] * (c ? c.getX(i) : 1); col[a * 3 + 1] = tint[1] * (c ? c.getY(i) : 1); col[a * 3 + 2] = tint[2] * (c ? c.getZ(i) : 1); }
       for (let j = 0; j < 4; j++) { bi[a * 4 + j] = s.getComponent(i, j); bw[a * 4 + j] = w.getComponent(i, j); }
     }
@@ -34,8 +34,10 @@ async function sew(meshes, { colors = true, bones = null } = {}) {
 const SHOW = 'uniform float uShow; varying float vPart;', GRAIN = 'fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))';
 // As for the crowd (people-rig.js), a little of the street's own glow after dark,
 // and by day what the lamps and the pale paving throw back into a face under a white cloth, which the light of the canyon leaves out
-const GLOW = '{ vec3 wn = inverseTransformDirection(normal, viewMatrix); float art = lnArt(vWP), front = .55 + .45 * dot(wn, normalize(cameraPosition - vWP)); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .85) * (.13 * uNight * lnInside(vWP) * (.8 + .3 * wn.y) + .19 * art * (1. - .4 * uNight) * front); }';
-const own = (mat, key, uniforms, o) => patch(mat, key, { uniforms, vPars: 'attribute float part; varying float vPart;', vertex: 'vPart = part;', fPars: SHOW + (o.pars || ''), color: (o.color || '') + (o.far ? `if (uShow > ${GRAIN}) discard;` : o.hair ? 'diffuseColor.a *= uShow;' : `if (uShow <= ${GRAIN}) discard;`), rough: o.rough, emissive: o.mouth ? GLOW.replace('diffuseColor.rgb *', 'diffuseColor.rgb * (vPart > .5 && vPart < 1.5 ? .25 : 1.) *') : GLOW });
+const GLOW = '{ vec3 wn = inverseTransformDirection(normal, viewMatrix); float art = lnArt(vWP), front = .55 + .45 * dot(wn, normalize(cameraPosition - vWP)); totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(.90, .97, 1.08), vec3(1., .93, .85), uNight) * (.13 * uNight * lnInside(vWP) * (.8 + .3 * wn.y) + .23 * art * (1. - .4 * uNight) * front); }';
+// The eye has one small light in it at all hours, high on the side of whoever looks: without it he seems absent.
+const EYE = 'if (vPart > 1.5) { vec3 ve = normalize(vViewPosition); totalEmissiveRadiance += vec3(.50, .52, .54) * smoothstep(.955, .985, dot(reflect(-ve, normal), normalize(vec3(-.30, .42, .86)))); }';
+const own = (mat, key, uniforms, o) => patch(mat, key, { uniforms, vPars: 'attribute float part; varying float vPart;', vertex: 'vPart = part;', fPars: SHOW + (o.pars || ''), color: (o.color || '') + (o.far ? `if (uShow > ${GRAIN}) discard;` : o.hair ? 'diffuseColor.a *= uShow;' : `if (uShow <= ${GRAIN}) discard;`), rough: o.rough, emissive: o.mouth ? GLOW.replace('diffuseColor.rgb *', 'diffuseColor.rgb * (vPart > .5 && vPart < 1.5 ? vec3(2., 1.62, 1.18) : vec3(1.)) *') + EYE : GLOW });
 /** More replacements after patch()'s own. */
 const also = (mat, f) => { const was = mat.onBeforeCompile; mat.onBeforeCompile = sh => { was(sh); f(sh); }; return mat; };
 
@@ -61,26 +63,29 @@ export async function farFigure(file) {
   return api;
 }
 
-/** The figure for close quarters. */
+/** A weave without relief, for a figure that has no head cloth or cords. */
+const flat = () => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; };
+/** The figure for close quarters. host_head and host_body must be there; the other parts may be absent. */
 export async function nearFigure(file) {
   const { scene } = await glb(file), P = partsOf(scene), all = Object.values(P), mats = Object.fromEntries(Object.entries(P).map(([k, m]) => [k, m.material])), uShow = { value: 1 };
-  const skeleton = P.host_head.skeleton, tex = (t) => ({ value: t }), rep = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }; for (const m of Object.values(mats)) for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) m[k].anisotropy = 4;
-  const face = own(new THREE.MeshStandardMaterial({ map: mats.host_head.map, normalMap: mats.host_head.normalMap, normalScale: mats.host_head.normalScale, roughness: 1, vertexColors: true }), 'host-face', { uShow, tSheen: tex(mats.host_head.roughnessMap), tMouth: tex(mats.host_mouth.map), tEye: tex(mats.host_eyes.map) }, { mouth: true,
+  const skeleton = P.host_head.skeleton, tex = (t) => ({ value: t }), rep = t => { if (!t) return flat(); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }; for (const m of Object.values(mats)) for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) m[k].anisotropy = 4;
+  const face = own(new THREE.MeshStandardMaterial({ map: mats.host_head.map, normalMap: mats.host_head.normalMap, normalScale: mats.host_head.normalScale, roughness: 1, vertexColors: true }), 'host-face', { uShow, tSheen: tex(mats.host_head.roughnessMap), tMouth: tex(mats.host_mouth?.map || null), tEye: tex(mats.host_eyes?.map || null) }, { mouth: true,
     pars: 'uniform sampler2D tSheen, tMouth, tEye;',
     color: '{ vec3 mo = texture2D(tMouth, vMapUv).rgb, ey = texture2D(tEye, vMapUv).rgb; if (vPart > .5) diffuseColor.rgb = (vPart > 1.5 ? ey : mo) * vColor; }',
     rough: '{ float s = texture2D(tSheen, vMapUv).g; roughnessFactor = vPart < .5 ? s : vPart < 1.5 ? .5 : .07; }' });
   also(face, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (vPart > .5) normal = nonPerturbedNormal;')
-    .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n if (vPart > .5) material.specularColor = vec3(vPart > 1.5 ? .09 : .015);'); });      // a wet eye throws back twice what skin does; the mouth is a dark hollow, not a mirror of the street
-  const hair = own(mats.host_hair.clone(), 'host-hair', { uShow }, { hair: true }); hair.vertexColors = true; hair.transparent = true; hair.depthWrite = false; hair.side = THREE.DoubleSide;
-  const cord = mats.host_agal, weave = mats.host_ghutra; P.host_agal.userData.tint = cord.color.toArray();
+    .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n if (vPart > .5) material.specularColor = vec3(vPart > 1.5 ? .045 : .02);'); });      // more on the eye and the street lies over the iris as a grey veil; the mouth is a dark hollow, not a mirror of the street
+  const hair = P.host_hair && own(mats.host_hair.clone(), 'host-hair', { uShow }, { hair: true }); if (hair) { hair.vertexColors = true; hair.transparent = true; hair.depthWrite = false; hair.side = THREE.DoubleSide; }
+  const none = new THREE.MeshStandardMaterial(), cord = mats.host_agal || none, weave = mats.host_ghutra || none; if (P.host_agal) P.host_agal.userData.tint = cord.color.toArray();
+  ['host_head', 'host_mouth', 'host_eyes'].forEach((k, i) => { if (P[k]) P[k].userData.part = i; }); ['host_body', 'host_ghutra', 'host_agal'].forEach((k, i) => { if (P[k]) P[k].userData.part = i; }); const some = (...k) => k.map(q => P[q]).filter(Boolean);
   // the inside of the thobe shows in the gap beside the collar; the sheet is black there
   const cloth = own(new THREE.MeshStandardMaterial({ map: mats.host_body.map, normalMap: rep(weave.normalMap), roughness: .8, vertexColors: true, side: THREE.DoubleSide }), 'host-cloth', { uShow, tCord: tex(rep(cord.normalMap)), uBump: { value: new THREE.Vector4(weave.normalScale.x, weave.normalScale.y, cord.normalScale.x, cord.normalScale.y) } }, {
     pars: 'uniform sampler2D tCord; uniform vec4 uBump;', color: 'if (vPart > .5) diffuseColor.rgb = vColor; else if (!gl_FrontFacing) diffuseColor.rgb = vec3(.6, .59, .57);', rough: 'roughnessFactor = vPart < .5 ? .8 : vPart < 1.5 ? .86 : .62;' });
   also(cloth, sh => { const was = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', chunk = THREE.ShaderChunk.normal_fragment_maps; if (!chunk.includes(was)) throw new Error('three changed normal_fragment_maps');
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', chunk.replace(was, 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0, coN = texture2D( tCord, vNormalMapUv ).xyz * 2.0 - 1.0; if (vPart > 1.5) mapN = vec3(coN.xy * uBump.zw, coN.z); else if (vPart > .5) mapN.xy *= uBump.xy; else mapN = vec3(0., 0., 1.);').replace('mapN.xy *= normalScale;', '')); });
-  const head = skinned(await sew([P.host_head, P.host_mouth, P.host_eyes]), face, skeleton, scene), beard = skinned(await sew([P.host_hair]), hair, skeleton, scene), dress = skinned(await sew([P.host_body, P.host_ghutra, P.host_agal]), cloth, skeleton, scene);
-  for (const m of [head, beard]) m.updateMorphTargets(); beard.morphTargetInfluences = head.morphTargetInfluences; beard.renderOrder = 2; strip(scene, all);
-  return { root: scene, bones: boneMap(skeleton), meshes: [head, beard, dress], more: [mats.host_head.roughnessMap, mats.host_mouth.map, mats.host_eyes.map, cord.normalMap], names: head.geometry.userData.names, weights: head.morphTargetInfluences, show(k) { uShow.value = k; scene.visible = k > .001; } };
+  const head = skinned(await sew(some('host_head', 'host_mouth', 'host_eyes')), face, skeleton, scene), beard = hair && skinned(await sew([P.host_hair]), hair, skeleton, scene), dress = skinned(await sew(some('host_body', 'host_ghutra', 'host_agal')), cloth, skeleton, scene);
+  head.updateMorphTargets(); if (beard) { beard.updateMorphTargets(); beard.morphTargetInfluences = head.morphTargetInfluences; beard.renderOrder = 2; } strip(scene, all);
+  return { root: scene, bones: boneMap(skeleton), meshes: [head, beard, dress].filter(Boolean), more: [mats.host_head.roughnessMap, mats.host_mouth?.map, mats.host_eyes?.map, cord.normalMap].filter(Boolean), names: head.geometry.userData.names, weights: head.morphTargetInfluences, show(k) { uShow.value = k; scene.visible = k > .001; } };
 }
 
 /** Lowest point of the figure as it stands, in metres, so that the soles meet the floor. */

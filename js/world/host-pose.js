@@ -50,15 +50,16 @@ export function createLife({ home, r, eye = 1.65, sights = [] }) {
     blink -= dt; if (blink < 0) { lid += dt / .19; if (lid >= 1) { lid = 0; blink = r.chance(.14) ? .09 : o.speaking ? r.range(1.3, 4) : r.range(2, 6.2); } } const shut = lid ? (lid < .35 ? lid / .35 : 1 - (lid - .35) / .65) : 0, low = clamp(-(S.eyeUp) * .9, 0, .3);
     // the face: an expression comes slowly and goes more slowly, the mouth is quick
     if (faceT > 0 && (faceT -= dt) <= 0) face = FACES.plain; if ((twitch -= dt) < 0) { twitch = r.range(2, 6); S.brow = r.chance(.5) ? r.range(.05, .22) : 0; }
-    for (const k in shape) shape[k] = 0; for (const k in face) shape[k] = face[k] * (o.speaking && (k === 'smile' || k === 'smirk' || k === 'lipsClosed') ? .6 : 1); shape.browOuterUp = (shape.browOuterUp || 0) + (o.speaking ? S.brow || 0 : 0); if (o.mouth) for (const k in o.mouth) shape[k] = max(shape[k] || 0, o.mouth[k]);
+    for (const k in shape) shape[k] = 0; for (const k in face) shape[k] = face[k] * (o.speaking && (k === 'smile' || k === 'smirk' || k === 'lipsClosed') ? .78 : 1); shape.browOuterUp = (shape.browOuterUp || 0) + (o.speaking ? S.brow || 0 : 0); if (o.mouth) for (const k in o.mouth) shape[k] = max(shape[k] || 0, o.mouth[k]);
     const w = S.weights; for (const k in shape) { const q = w[k] || 0; w[k] = q + (shape[k] - q) * ease(dt, k.startsWith('viseme') || k === 'jawOpen' ? 20 : shape[k] > q ? 5 : 2.6); }
-    w.blinkLeft = w.blinkRight = max(shut, low);
+    w.blinkLeft = w.blinkRight = max(shut, low); w.wide = (w.wide || 0) + (clamp(S.eyeUp * 3.5 + S.up * .9, 0, .9) - (w.wide || 0)) * ease(dt, 9); w.squint = (w.squint || 0) * (1 - w.wide * .6);      // the lids go up with the gaze as well as down
   };
   return S;
 }
 
 const Q = () => new THREE.Quaternion(), V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), qa = Q(), qb = Q(), qc = Q(), qi = Q(), qd = Q(), f = V(), n = V(), a = V(), b = V(), c = V(), dir = V(), side = V();
-const TOUCHED = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LEye', 'REye', 'R UpperArm', 'R Forearm', 'R Hand'];
+const TOUCHED = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LEye', 'REye', 'R UpperArm', 'R Forearm', 'R Hand', ...[1, 2, 3, 4].flatMap(k => ['R Finger' + k, 'R Finger' + k + '1'])];
+const FINGERS = [1, 2, 3, 4].map(k => ['R Finger' + k, 'R Finger' + k + '1', 'R Finger' + k + '2', (k - 2.5) * .05]), palm = new THREE.Vector3(), line = new THREE.Vector3();
 
 /** Turn a bone by a rotation given in the world, whatever its own axes are. */
 function turn(bone, q) { bone.parent.getWorldQuaternion(qb); qc.copy(qb).invert().multiply(q).multiply(qb); bone.quaternion.premultiply(qc); }
@@ -78,9 +79,13 @@ export function applyLife(fig, S, x, y, z) {
   dir.copy(n).applyAxisAngle(UP, hy); turn(B.Head, qa.setFromAxisAngle(UP, hy * .62)); turn(B.Head, qa.setFromAxisAngle(dir, hp * .65)); side.copy(f).applyAxisAngle(UP, hy); turn(B.Head, qa.setFromAxisAngle(side, S.tilt));
   for (const [k, s] of [['LEye', -1], ['REye', 1]]) { turn(B[k], qa.setFromAxisAngle(dir, S.eyeUp)); turn(B[k], qa.setFromAxisAngle(UP, S.eyeYaw + s * S.near)); }
   // the right hand: shown open beside the words, or the whole arm towards a place
-  const P = S.point, H = S.hand * (1 - P); if (P > .002 || H > .002) {
+  const P = S.point, H = clamp(S.hand * 2.2, 0, 1) * (1 - P); if (P > .002 || H > .002) {
     const A = B['R UpperArm'], E = B['R Forearm'], W = B['R Hand'], F = B['R Finger2'];
-    if (H > .002) { dir.copy(f).multiplyScalar(.30 + .05 * S.beat).addScaledVector(UP, -.93).addScaledVector(n, .22); swing(A, E, dir, H); dir.copy(f).multiplyScalar(.86).addScaledVector(UP, .18 + .16 * S.beat).addScaledVector(n, .12 + .1 * S.beat); swing(E, W, dir, H); dir.y -= .12; swing(W, F, dir, H * .7); }
+    if (H > .002) { dir.copy(f).multiplyScalar(.30 + .05 * S.beat).addScaledVector(UP, -.93).addScaledVector(n, .22); swing(A, E, dir, H); dir.copy(f).multiplyScalar(.86).addScaledVector(UP, .10 + .30 * S.hand + .12 * S.beat).addScaledVector(n, .22 + .1 * S.beat); swing(E, W, dir, H); dir.y += .05; swing(W, F, dir, H);
+      // the palm turns up and a little to the visitor, a third of it in the forearm; the fingers open
+      const thumbwards = () => B['R Finger1'].getWorldPosition(a).sub(B['R Finger4'].getWorldPosition(b)); line.copy(dir).normalize();
+      for (const [bone, part] of [[E, .35], [W, 1]]) { palm.crossVectors(thumbwards(), line).normalize(); c.copy(UP).addScaledVector(f, .35).addScaledVector(n, -.25).addScaledVector(line, -c.dot(line)).normalize(); const k = atan2(side.crossVectors(palm, c).dot(line), palm.dot(c)); turn(bone, qa.setFromAxisAngle(line, k * part * H)); }
+      palm.crossVectors(thumbwards(), line).normalize(); for (const [k0, k1, k2, fan] of FINGERS) { dir.copy(line).addScaledVector(palm, .10).addScaledVector(n, -fan); swing(B[k0], B[k1], dir, H * .9); dir.addScaledVector(palm, .16); swing(B[k1], B[k2], dir, H * .85); } }
     if (P > .002) { const w = P * P * (3 - 2 * P); dir.set(sin(S.pointYaw), -.1, cos(S.pointYaw)); swing(A, E, dir, w); dir.y = .02; swing(E, W, dir, w * .94); dir.y = -.02; swing(W, F, dir, w * .9); }
   }
   if (fig.weights) { const { names, weights } = fig; for (const k in names) weights[names[k]] = clamp(S.weights[k] || 0, 0, 1); }

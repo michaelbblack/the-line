@@ -684,8 +684,6 @@ export async function create(ctx) {
 
   return {
     update, addArea, keepOut, posts, guests,
-    /** the soft shadow under somebody else's feet, for use inside a `guests` function; it joins the crowd's and opens no batch of its own */
-    contact(X, y, z) { if (!blobs.count || blobs.count >= 300) return; const m = blobs.instanceMatrix.array, o = blobs.count++ * 16; m.fill(0, o, o + 16); m[o] = m[o + 5] = m[o + 10] = m[o + 15] = 1; m[o + 12] = X - ctx.originX; m[o + 13] = y + .025; m[o + 14] = z; },
     /** the rigged characters and their baked poses, for other modules that move people */
     chars, bones: chars[0].bones,
     /** everyone near the visitor, for tests; read only */

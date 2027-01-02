@@ -8,14 +8,17 @@
 //   more     questions that come up because of this        answers: these questions only, instead of those still open
 //   keep     [name, value] remembered by this browser for the next visit
 // ask: id -> { en, ar, to, if? }   what the visitor can say, and the line it leads to. Each is offered until it has been used.
+// start: the first line. still: the first line for somebody who was here a few minutes ago. again: after longer than that, by what
+//   was kept under `key`; `ask` is the question that does not count as one of the visitor's own.
 // open: the questions offered from the start. turn: a question of his own, once `turnAfter` things have been asked.
 // The Arabic avoids forms that suppose the visitor to be a man or a woman.
 export const YOUSEF = {
   hail: { first: { ar: 'السلام عليكم، وأهلًا وسهلًا.', en: 'Peace be upon you, and welcome.', tongue: 'ar', face: 'warm', do: 'nod' }, again: { ar: 'أهلًا وسهلًا من جديد.', en: 'Welcome, once again.', tongue: 'ar', face: 'warm', do: 'nod' }, left: { ar: 'مع السلامة.', en: 'Go safely.', tongue: 'ar', face: 'polite', do: 'nod' } },
-  start: 'hello', again: { key: 'live', yes: 'backYes', no: 'backNo', later: 'backLater' }, turn: 'turn', turnAfter: 3, max: 4,
+  start: 'hello', again: { key: 'live', yes: 'backYes', no: 'backNo', later: 'backLater', ask: 'change' }, still: 'still', turn: 'turn', turnAfter: 3, max: 4,
   open: ['who', 'shut', 'petition', 'district'], last: 'bye',
   lines: {
     hello: { say: [{ ar: 'الباب مغلق، أما أنا فلا. كيف أستطيع المساعدة؟', en: 'The door is shut; I am not. How can I help?', face: 'polite', hand: .5 }] },
+    still: { say: [{ ar: 'نعم؟ الباب ما زال مغلقًا. هل من شيء آخر؟', en: 'Yes? The door is still shut. Is there anything else?', face: 'dry', hand: .4 }] },
     backYes: { say: [{ ar: 'سألتُ في المرة الماضية عن السكن هنا، وكان الجواب نعم. هل من بيت حتى الآن؟', en: 'Last time I asked about living here, and the answer was yes. Any house yet?', face: 'warm', do: 'nod' }], more: ['change'] },
     backNo: { say: [{ ar: 'كان الجواب في المرة الماضية أن السكن هنا غير وارد. وألاحظ أننا نلتقي من جديد.', en: 'Last time the answer was that you would not live here. I note that we meet again.', face: 'dry', do: 'nod' }], more: ['change'] },
     backLater: { say: [{ ar: 'كان الجواب في المرة الماضية: لاحقًا. وها قد صرنا لاحقًا.', en: 'Last time you told me to ask you later. It is now later.', face: 'dry' }], more: ['change'] },

@@ -40,17 +40,17 @@ class Hairs:
     def brows(s, M):
         x, y = M[..., 0], M[..., 1]; o = np.zeros(x.shape)
         for side, (bx, by) in s.brow.items():
-            a = x * side; a0, a1 = bx[0] - .075, bx[-1] + .09; t = (a - a0) / (a1 - a0); mid = np.interp(a, bx, by) + .0 * t; up, dn = np.interp(t, [0, .25, .7, 1], [.036, .050, .036, .010]), np.interp(t, [0, .25, .7, 1], [.046, .040, .026, .010]); d = np.where(y > mid, (y - mid) / up, (mid - y) / dn); w = sm(1.25, .5, d) * sm(0, .16, t) * sm(1, .80, t) * (M[..., 2] > -.4); o = np.maximum(o, np.where(a > 0, w, 0))
+            a = x * side; a0, a1 = bx[0] - .075, bx[-1] + .045; t = (a - a0) / (a1 - a0); mid = np.interp(a, bx, by) + .018 * (1 - t) ** 2; up, dn = np.interp(t, [0, .25, .7, 1], [.030, .042, .032, .010]), np.interp(t, [0, .25, .7, 1], [.026, .028, .022, .010]); d = np.where(y > mid, (y - mid) / up, (mid - y) / dn); w = sm(1.25, .5, d) * sm(-.04, .30, t) * sm(1, .80, t) * (M[..., 2] > -.4); o = np.maximum(o, np.where(a > 0, w, 0))
         return o
 
     def beard(s, M):
         x, y, z = np.abs(M[..., 0]), M[..., 1] - s.my, M[..., 2]; arc = x + np.maximum(0, -z - .28) * .9      # x, going on round the side of the head
         top = np.interp(arc, [0, .24, .33, .42, .54, .66, .78, .95, 1.3], [-.17, -.11, .03, .05, .12, .25, .50, .95, 1.1])
-        b = sm(.045, -.075, y - top) * sm(-.66 + .30 * sm(-.30, -.60, z), -.53 + .33 * sm(-.30, -.60, z), y) * np.where(y < -.40, sm(-.75, -.45, z + .55 * 0), 1); b *= np.where(x < .25, sm(-.125, -.20, y) * (1 - .55 * np.exp(-((x - .13) / .05) ** 2 - ((y + .20) / .05) ** 2)), 1); b *= 1 - .35 * sm(.25, .9, y)
+        b = sm(.045, -.075, y - top) * sm(-.66 + .30 * sm(-.30, -.60, z), -.53 + .33 * sm(-.30, -.60, z), y) * np.where(y < -.40, sm(-.75, -.45, z + .55 * 0), 1); free = sm(.33, .17, x); b *= 1 - free * (1 - sm(-.10, -.23, y) * (1 - .30 * np.exp(-((x - .13) / .05) ** 2 - ((y + .20) / .05) ** 2))); b = np.maximum(b, .42 * sm(.07, .02, x) * sm(-.10, -.14, y) * (y > -.5)); b *= 1 - .35 * sm(.25, .9, y)
         return b * sm(1.35, 1.1, arc) * np.where(M[..., 1] > -.78, sm(.80, .74, x), 1)
 
     def tash(s, M):
-        x, y, z = np.abs(M[..., 0]), M[..., 1] - s.my, M[..., 2]; line = .060 - .16 * sm(.14, .36, x); return sm(-.012, .03, y - line) * sm(.17 - .03 * sm(.05, .3, x), .09, y - line) * sm(.43, .34, x) * (z > -.45) * (1 - .45 * np.exp(-(x / .018) ** 2))
+        x, y, z = np.abs(M[..., 0]), M[..., 1] - s.my, M[..., 2]; line = .062 - .10 * sm(.16, .36, x); return sm(-.012, .03, y - line) * sm(.17 - .03 * sm(.05, .3, x), .09, y - line) * sm(.43, .34, x) * (z > -.45) * (1 - .45 * np.exp(-(x / .018) ** 2))
 
     def way(s, M, kind):
         x, y = M[..., 0], M[..., 1] - s.my; g = np.sign(x); a = np.abs(x); o = np.zeros_like(M)
@@ -105,7 +105,7 @@ def skin(rng, data, n, UV, Us, T, M, Nn, ao, hairs, scale, debug=None):
     oc = np.maximum(np.nan_to_num(oc, nan=1.)[..., 0], .55 * sm(.74, .80, a))[..., None]; C = C * np.power(np.clip(oc * 1.12, 0, 1), [.38, .55, .62]); deep = sm(-.55, -.9, z) * .0
     C = np.where(on[..., None], C, TONE * .8).astype(np.float32)
     # the lining of the mouth has a strip of its own at the right edge: light at the lips, dark within
-    strip = np.s_[:, int(n * .965):]; g = np.linspace(0, 1, n)[:, None, None]; C[strip] = np.array([.42, .17, .15]) * (1 - g) ** 1.5 + np.array([.11, .035, .03]); h = np.where(on, h, 0); h[strip] = 0
+    strip = np.s_[:, int(n * .965):]; g = np.linspace(0, 1, n)[:, None, None]; C[strip] = np.array([.50, .22, .19]) * (1 - sm(.12, .9, g)) + np.array([.14, .045, .04]); h = np.where(on, h, 0); h[strip] = 0
     gx, gy = np.gradient(h, axis=1), np.gradient(h, axis=0); px, py = np.maximum(px * scale, 4e-5), np.maximum(py * scale, 4e-5); N = unit(np.stack([-gx / px, gy / py, np.ones_like(h)], -1)); N[~on] = [0, 0, 1]
     shiny = np.clip(.9 * np.exp(-(a / .12) ** 2 - ((y + .35) / .3) ** 2) + .7 * np.exp(-(a / .35) ** 2 - ((y - .42) / .16) ** 2), 0, 1); R = .56 - .13 * shiny + .05 * net + .05 * fog(rng, n, 30) * .4; R = R * (1 - red) + .42 * red; R = R * (1 - mask) + .78 * mask; R[strip] = .92
     return np.clip(C, 0, 1), N, np.clip(R, .2, 1), P0, on

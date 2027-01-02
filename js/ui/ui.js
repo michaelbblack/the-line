@@ -41,7 +41,7 @@ export function createUI(ctx) {
     h('div', { class: 'items' }, ITEMS.map(([t, code, k]) => h('button', { type: 'button', 'data-c': code, onclick: () => { setMenu(false); command(code); } }, t, h('kbd', {}, k)))));
   // ---- talking to somebody: the pointer is freed for the answers, and taken back afterwards
   let talkLock = false, talkHeld = false, lean = 0;
-  const talk = createTalk(ctx, foot, { usingPad: () => input.usingPad(), opened() { talkLock = input.locked(); talkHeld = false; body.classList.add('talking'); input.unlock(); }, closed() { body.classList.remove('talking'); if (talkLock && entered && !sheet && !dialog && !input.isTouch()) input.lock(); talkLock = false; } });
+  const talk = createTalk(ctx, foot, { usingPad: () => input.usingPad(), opened() { talkLock = input.locked(); talkHeld = false; body.classList.add('talking'); input.unlock(); }, closed() { body.classList.remove('talking'); if (talkLock && entered && !sheet && !dialog && !dock.lastChild && !input.isTouch()) input.lock(); talkLock = false; } });
   root.append(h('div', { id: 'shade', 'aria-hidden': 'true' }), compass, loc, foot, toastEl, bar, dock, holder, veil, photoHint);
   const setMenu = v => { menu = v; if (v) toastEl.classList.remove('on'); bar.classList.toggle('open', v); bar.querySelector('.menu').setAttribute('aria-expanded', v); };
 
@@ -60,7 +60,7 @@ export function createUI(ctx) {
   function command(c, e) {
     if (dialog) return dialog.key(c);
     if (!entered) { if (sheet) { if (c === 'Escape') { closeSheet(); return true; } return false; } if (isReady && c === 'Enter' && !e?.target?.closest?.('button,a')) { enter(); return true; } return false; }
-    if (!sheet && talk.key(c)) return true;
+    if (!sheet && talk.key(c, e)) return true;
     if (body.classList.contains('photo') && (c === 'Escape' || c === 'KeyP')) { photo(false); return true; }
     if (sheet === 'atlas' && c !== 'Escape' && panels.atlas.key(c)) return true;
     switch (c) {
@@ -266,7 +266,7 @@ export function createUI(ctx) {
     ready() { isReady = true; settle(); fov(); $('load').hidden = true; $('enter').hidden = false; built.style.transform = 'scaleX(1)'; body.classList.add('seen', 'ready'); if (ctx.shot) enter(); },
     toast, choose, trip, update, travel, talk, openPlace: id => travel({ place: id }), get entered() { return entered; },
     /** nothing lies over the view, so somebody in it may speak to the visitor */
-    get free() { return entered && !sheet && !dialog && !leaving && !body.classList.contains('photo'); },
+    get free() { return entered && !sheet && !dialog && !leaving && !talk.open && !body.classList.contains('photo'); },
   };
 }
 

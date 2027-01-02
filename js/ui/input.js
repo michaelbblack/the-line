@@ -76,8 +76,8 @@ export function createInput(ctx, root, host) {
   // ---- keyboard
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const inPanel = e.target.closest?.('.paper, #bar, #title');
-    if (host.talking?.() && /^Arrow(Up|Down)$/.test(e.code)) { e.preventDefault(); host.command(e.code, e); return; }      // up and down choose an answer; W A S D still walk
+    const inPanel = e.target.closest?.('.paper, #bar, #title, #talk');
+    if (host.talking?.() && /^Arrow(Up|Down)$/.test(e.code) && !e.target.closest?.('.paper')) { e.preventDefault(); host.command(e.code, e); return; }      // up and down choose an answer; W A S D still walk
     if (MOVE.has(e.code) && !host.blocked() && host.entered()) {
       if (inPanel && /Arrow|Space/.test(e.code)) return;       // sliders and buttons keep these
       e.preventDefault(); keys.add(e.code); sync(); return;
@@ -133,7 +133,7 @@ export function createInput(ctx, root, host) {
     const flying = p.mode === 'drone'; if (hit(10)) runLatch = !runLatch; if (!sx && !sy) runLatch = false;
     pad.f = -sy; pad.s = sx; pad.u = flying ? b(7) - b(6) : 0; pad.run = runLatch || (!flying && b(7) > .5); sync();
     look(ease(dz(g.axes[2])) * dt * 1300, ease(dz(g.axes[3])) * dt * 900);
-    if (host.talking?.()) { if (hit(0)) go('KeyE'); if (hit(1)) go('Escape'); if (hit(12)) go('ArrowUp'); if (hit(13)) go('ArrowDown'); if (hit(9)) go('KeyM'); for (const n of [2, 3, 4, 5, 8, 11, 14, 15]) hit(n); return; }
+    if (host.talking?.()) { if (hit(0)) go('KeyE'); if (hit(1)) go('Escape'); if (hit(12)) go('ArrowUp'); if (hit(13)) go('ArrowDown'); if (hit(2)) go('KeyV'); if (hit(9)) go('KeyM'); for (const n of [3, 4, 5, 8, 11, 14, 15]) hit(n); return; }
     if (hit(0)) go('KeyE'); if (hit(1)) go('Escape'); if (hit(3)) go('KeyF'); if (hit(2)) go('KeyG'); if (hit(9)) go('KeyM'); if (hit(8)) go('KeyO');
     if (hit(4)) go('BracketLeft'); if (hit(5)) go('BracketRight'); if (hit(12)) go('KeyK'); if (hit(14)) go('Digit1'); if (hit(15)) go('Digit2');
     // the press that opens the time panel must not also move the focus inside it: wait for the d-pad to be let go

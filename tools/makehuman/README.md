@@ -8,8 +8,11 @@ Needs Python 3, numpy and Pillow; takes about a minute and always gives the same
 
 | file | triangles | for |
 |---|---|---|
-| `assets/people/Yousef.glb` | 86 k, of it head 33 k | nearer than about 4 m, one at a time |
-| `assets/people/Yousef_far.glb` | 7.5 k, three sheets of 512 | everywhere else; same parts and sheets as the crowd's figures |
+| `assets/people/Yousef.glb` | 91 k, of it head 33 k | nearer than about 7 m, one at a time |
+| `assets/people/Yousef_far.glb` | 8.3 k, three sheets of 512 | everywhere else; same parts and sheets as the crowd's figures |
+
+The library's thobe is open over the shoulders, where its own cloth hides it; `yoke` in `build.py` closes it and carries the collar round the neck.
+The light in his eyes is not painted: host-figure.js adds it.
 
 The far man is thinned from the near one and painted from the same sheets, so he stays himself when they change places.
 

@@ -146,17 +146,20 @@ state emblem or real person appears; the golden line on green is made up.
 ## People one can talk to
 Yousef, a protocol officer (invented), stands before the east half of the Governor's House: bay 573 north, level 2, x 46.75,
 z -39.7; view `seat-officer`. A second person is data only: an entry in `HOSTS` (js/world/host-plan.js: place, files, where he
-looks, where he points, voice), a table in js/world/host-talk.js (its head explains the fields) and two figure files with the
-bones and the face shapes of `assets/people/Yousef.glb` and `Yousef_far.glb`. No file may serve two entries: its scene is taken apart.
+looks, where he points, `eye` height in metres, `sex` of the voice, `guard` strips where nobody strolls), a table in js/world/host-talk.js (its head explains the fields) and two figure files with the
+bones and the face shapes of `assets/people/Yousef.glb` and `Yousef_far.glb`; of the meshes only `host_head` and `host_body` must be there. No file may serve two entries: its scene is taken apart.
 - Distances: loaded and drawn within 120 m (released beyond 170), near figure fetched at 45, shown from 7 (back at 7.8), eyes
   and head follow within about 6, greeting at 4.4, talk offered at 2.9, ended at 4.8.
 - Cost: 1 draw call far, 3 and a shadow near, 4 during the .4 s in which the two change places (one dither pattern, each pixel
   belongs to one of them). Nothing beyond 120 m. The far mesh casts the shadow of the near one.
+  One more call within 40 m: the dark patch under his feet (`shadeUnder` in host.js).
+- A file that does not arrive is asked for again after 3, 6, 12 ... 40 seconds while the visitor is near.
 - The words run on a clock of their own; the mouth follows the text. Speech uses `speechSynthesis` only with voices that are on the machine
   (`localService`), is off until the switch in the panel is set (`settings.voice`) and follows the volume; without such a voice there is no switch.
-- Remembered in `localStorage` as `line-host-<id>`: has been met, is known by name, the answer to his question.
+- Remembered in `localStorage` as `line-host-<id>`: has been met, is known by name, the answer to his question, when the last talk ended
+  (within 20 minutes he says `still`, after that what belongs to the answer).
 - The crowd: `people.posts` lets walkers pass a standing person on the open side (wider during a talk), `keepOut` keeps new ones away.
-- Keys during a talk: 1 to 9, arrows and Enter or E, Esc; gamepad: D-pad, A, B. Any sheet, photo mode or journey ends it.
+- Keys during a talk: 1 to 9, arrows and Enter or E, Esc; V for the voice; gamepad: D-pad, A, B, X for the voice. Tab reaches every button. One person talks at a time. Any sheet, photo mode or journey ends it.
 - The lines must stay true to the city: if the houses or rooms of The Seat change, read host-talk.js again.
 
 ## Midway Park: the central park (bays 582 to 607, level 4)
