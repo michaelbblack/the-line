@@ -120,10 +120,12 @@ export const M = {
       tn.xy+=(vec2(h1,h2)-.5)*.012; col*=.93+.14*macro; }` }),
   // soffits, decking, benches
   timber: surface('timber', { color: 0xad8560, roughness: .58 }, { map: T.timber, period: 2.5, amt: .8, bump: .9, code: /* glsl */`
-    { float pl=floor(uv.y/.1471), h=lnHash(vec2(pl,floor(along/3.5+lnHash(vec2(pl,9.))))); col*=(.84+.32*h)*mix(vec3(1.),vec3(1.06,.97,.86),macro); rg+=(h-.5)*.14; }` }),
+    { float pl=floor(uv.y/.1471), h=lnHash(vec2(pl,floor(along/3.5+lnHash(vec2(pl,9.))))); col*=(.84+.32*h)*mix(vec3(1.),vec3(1.06,.97,.86),macro); rg+=(h-.5)*.14;
+      int way=lnRegion(W.x); if(way>0) col=dot(col,vec3(.3,.55,.15))*(way==1?vec3(1.34,1.12,.86):way==2?vec3(1.16,1.10,.86):way==3?vec3(.74,.68,.62):vec3(.46,.38,.30)); }` }),      // silvered, sea-grey, zinc-stained and smoked boards between km 10 and 79
   // weathered copper-brown panels
   bronze: surface('bronze', { color: 0x90694a, roughness: .4, metalness: .85 }, { map: T.metal, period: 1.4, amt: .9, bump: .5, code: /* glsl */`
-    { float p=lnFbm(vec2(along*.55,(vert>.5?W.y:W.z)*.32)); float o=smoothstep(.38,.68,p); col=mix(col,vec3(.115,.062,.036),o*.62); col=mix(col,vec3(.16,.21,.18),smoothstep(.66,.8,p)*.25);
+    { int way=lnRegion(W.x); if(way>0) col*=(way==1?vec3(.40,.345,.275):way==2?vec3(.175,.235,.200):way==3?vec3(.50,.465,.41):vec3(.040,.048,.046))/vec3(.279,.141,.069);      // the girders of each region between km 10 and 79, as in public-materials.js
+      float p=lnFbm(vec2(along*.55,(vert>.5?W.y:W.z)*.32)); float o=smoothstep(.38,.68,p); col=mix(col,way>0?col*vec3(.52,.50,.48):vec3(.115,.062,.036),o*.62); col=mix(col,vec3(.16,.21,.18),smoothstep(.66,.8,p)*.25);
       rg+=.22*o; mt-=.35*o; }` + PANEL(1.4, 2.8, .012, .09, .02) }),
   metalDark: surface('metalDark', { color: 0x3a3b3d, roughness: .42, metalness: .8 }, { map: T.metal, period: 1, amt: 1, bump: .5, code: 'col*=.9+.2*macro; rg+=.1*(macro-.5);' }),
   metalLight: surface('metalLight', { color: 0xb4b9be, roughness: .32, metalness: .95 }, { map: T.metal, period: 1, amt: 1.1, bump: .4, code: 'col*=.94+.12*macro; rg+=.1*(macro-.5);' }),

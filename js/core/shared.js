@@ -82,6 +82,13 @@ float lnDusk(){ return 1.+.75*smoothstep(.34,.14,uSunDir.y)*(1.-uNight); }
 // is a render-space point inside the building envelope?
 // 1 in Midway Park (bays 582 to 607, above 390 m): open sky, nothing but glass walls around
 float lnPark(vec3 p){ float X=p.x+uOriginX; return step(81412.,X)*step(X,85048.)*step(390.,p.y); }
+// The four regions between km 10 and 79 (THEMES in layout.js): 1 frames, 2 tide, 3 folds, 4 glass, 0 anywhere else
+int lnRegion(float X){ return X<10010.||X>79170.?0:X<26530.?1:X<43050.?2:X<64050.?3:4; }
+// Their air: a tint of the haze (rgb) and how thick the mist lies over the floor (w). Eased over two bays at each end, 1 elsewhere.
+vec4 lnRegionAir(float X){
+  if(X<10010.||X>79170.) return vec4(1.);
+  vec4 c=mix(vec4(1.04,1.,.93,.8),vec4(1.07,1.01,.85,.45),smoothstep(26250.,26810.,X)); c=mix(c,vec4(.97,1.,1.05,.6),smoothstep(42770.,43330.,X)); c=mix(c,vec4(.84,1.,.98,1.55),smoothstep(63770.,64330.,X));
+  return mix(vec4(1.),c,smoothstep(10010.,10290.,X)*(1.-smoothstep(78890.,79170.,X))); }
 float lnInside(vec3 p){
   float X=p.x+uOriginX;
   return smoothstep(100.5,97.,abs(p.z))*smoothstep(520.,497.,p.y)*smoothstep(-72.,-40.,X)*smoothstep(170040.,170020.,X)*step(-12.,p.y); }
@@ -220,12 +227,12 @@ vec3 lnAirIn(vec3 col, vec3 ro, vec3 V, float dist){
   float mist=max(abs(dy)<.5?exp(-max(m.y,0.)/16.)-exp(-max(m.y,0.)/2.5):(lnMistF(b.y)-lnMistF(a.y))/dy,0.);
   if(mist*L>.4){ vec2 q=vec2(b.x+uOriginX,b.z)+uTime*vec2(.5,.12); float n=.62*lnNoise(q/73.)+.38*lnNoise(q.yx/29.+5.); mist*=.12+1.9*smoothstep(.30,.74,n); }
   mist*=L*mix(.0088,.0060,uNight)*mix(.32,1.,smoothstep(1100.,1300.,b.x+uOriginX));      // thinner over the harbour, which has no forest
-  float far=1.-exp(-L/440.); far*=far;        // keeps rising for two kilometres, so each block stands paler than the one before it
+  vec4 rgA=lnRegionAir(b.x+uOriginX); mist*=rgA.w; float far=1.-exp(-L/440.); far*=far;        // keeps rising for two kilometres, so each block stands paler than the one before it
   vec3 glow=lnGlow(my), airC=glow*(.80+far*(4.4*ax*mix(1.,.5,smoothstep(330.,470.,my))*(1.-.65*smoothstep(.2,.9,mu)*smoothstep(.7,.3,uSunDir.y))+1.2*pow(mu,3.))*mix(.35,1.,day))*mix(vec3(.90,1.,1.16),vec3(1.07,1.,.89),far)
     +lnArt(vec3(b.x,my,0.))*mix(vec3(.080,.064,.048),vec3(.0085,.0095,.0120),uNight);
-  airC+=(1.-uVol)*uSunColor*(.006+.05*pow(mu,8.))*exp(-max(uBounce.w-my,0.)/60.);
+  airC*=rgA.rgb; airC+=(1.-uVol)*uSunColor*(.006+.05*pow(mu,8.))*exp(-max(uBounce.w-my,0.)/60.);
   airC=mix(airC,uDustCol*(.10+.9*exp(-(500.-my)/160.)),uDust*.8);
-  vec3 mistC=(lnGlow(120.)*(1.5+1.2*mu)+uSkyAmb*.07*vec3(1.05,1.05,.86))*(.75+3.2*day*(1.-exp(-L/110.)))+lnArt(vec3(b.x,8.,0.))*vec3(.062,.058,.050)*(1.-.72*uNight);
+  vec3 mistC=(lnGlow(120.)*(1.5+1.2*mu)+uSkyAmb*.07*vec3(1.05,1.05,.86))*(.75+3.2*day*(1.-exp(-L/110.)))+lnArt(vec3(b.x,8.,0.))*vec3(.062,.058,.050)*(1.-.72*uNight); mistC*=rgA.rgb;
   return mix((air*airC+mist*mistC)/max(air+mist,1e-5),col,exp(-air-mist)); }
 // Desert air: thin, blue-grey away from the sun, gold towards a low one
 vec3 lnAirOut(vec3 col, vec3 ro, vec3 V, float dist){

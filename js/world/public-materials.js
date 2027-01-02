@@ -8,7 +8,18 @@ import { M, T, surface } from '../materials.js';
 
 const S = o => new THREE.MeshStandardMaterial(o);
 
+// The stones underfoot in the four regions between km 10 and 79: three tones that take the lightness of the city's paving,
+// then the timber, the inlaid metal (a colour, not a tint) and the gravel. Linear; rows as lnRegion() counts them.
+const TONES = [
+  [1.30, 1.10, .86], [1.14, 1.04, .90], [1.22, 1.13, .99], [1.50, 1.32, 1.10], [.25, .24, .23], [1.45, 1.14, .70],        // pale concrete flags, silvered cedar, a golden gravel
+  [1.10, .84, .66], [.86, 1.0, .90], [1.12, 1.14, .96], [1.04, 1.16, 1.0], [.15, .30, .25], [1.24, 1.13, .88],        // sea-grey and cream stone, a little rust, verdigris
+  [.98, .66, .56], [1.02, .99, .97], [1.26, 1.21, 1.15], [.66, .62, .59], [.62, .60, .56], [1.30, 1.20, 1.06],        // pale warm slabs, an oxblood one here and there, silver
+  [.56, .68, .58], [.40, .53, .54], [.50, .62, .61], [.40, .36, .32], [.07, .09, .085], [.50, .46, .36]];            // dark slate, smoked boards, black steel
+const regionTones = { uPbRg: { value: TONES.map(c => new THREE.Vector3(...c)) } };
 const PATTERN = /* glsl */`
+uniform vec3 uPbRg[24];
+int pbRg(){ return lnRegion(vWP.x+uOriginX); }
+vec3 pbTone(int rg, vec3 c, float u){ int i=(rg-1)*6; return dot(c,vec3(.3,.55,.15))*(u>.90?uPbRg[i]:u>.45?uPbRg[i+1]:uPbRg[i+2]); }
 uniform sampler2D tStone, tStoneB, tGravel, tGrass, tSoil, tWood;
 float pbW(float a){ return max(fwidth(a),1e-4); }
 // 1 on joints: distance to the nearest cell border, faded out when the cell is under a few pixels
@@ -39,7 +50,7 @@ vec3 pbShops(vec3 p, vec3 v, float ro, vec2 tilt){
   float F=.04+.96*pow(1.-clamp(-v.y,0.,1.),5.); return vec3(1.,.66,.36)*win*on*F*exp(-t/45.); }
 `;
 const LAMPS = 'totalEmissiveRadiance+=diffuseColor.rgb*lnArt(vWP)*vec3(1.,.78,.55)*pbPools(vWP);';
-const texU = { tStone: { value: tex('textures/travertine_cream_albedo.webp', { srgb: true }) }, tStoneB: { value: tex('textures/travertine_banded_albedo.webp', { srgb: true }) },
+const texU = { ...regionTones, tStone: { value: tex('textures/travertine_cream_albedo.webp', { srgb: true }) }, tStoneB: { value: tex('textures/travertine_banded_albedo.webp', { srgb: true }) },
   tGravel: { value: tex('textures/gravel_light_albedo.webp', { srgb: true }) }, tGrass: { value: tex('textures/grass_albedo.webp', { srgb: true }) },
   tSoil: { value: tex('textures/desert_sand_albedo.webp', { srgb: true }) }, tWood: { value: tex('textures/timber_deck_albedo.webp', { srgb: true }) } };
 
@@ -110,6 +121,10 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
     if(bay>914.5&&bay<1129.5){ float L=dot(c,vec3(.3,.55,.15)), u=fract(r*3.71);                      // Dune Plateau: pale sandstone with clay and a little terracotta, sand blown into the edges
       c=L*(u>.88?vec3(1.34,.86,.60):u>.5?vec3(1.20,1.0,.78):vec3(1.26,1.07,.86))*(oak>.5?vec3(.95,.90,.82):vec3(1.14)); brass=vec3(.52,.36,.16);
       float drf=smoothstep(.50,.78,n1*.6+n2*.4)*(1.-smoothstep(.0,1.9,min(abs(az-35.3),abs(az-43.6)))); c=mix(c,vec3(.60,.41,.245)*(.9+.2*n2),drf*.8*(1.-oak)); ro=mix(ro,.9,drf); wet*=1.-drf; inlay*=1.-drf; }
+    int rg=pbRg(); if(rg>0){ float n3=lnNoise(vec2(p.x+bay*17.,p.y)*5.3);
+      c=oak>.5?dot(c,vec3(.3,.55,.15))*uPbRg[(rg-1)*6+3]:pbTone(rg,c,fract(r*3.71)); brass=uPbRg[(rg-1)*6+4];
+      if(rg==4&&lv<4.5){ float ms=smoothstep(.46,.66,n1*.6+n3*.4)*(.35+.65*(1.-smoothstep(.0,2.6,abs(az-33.4))))*(1.-oak); c=mix(c,vec3(.050,.082,.026)*(.7+.7*n3),ms*.75); ro=mix(ro,.95,ms); wet=max(wet,smoothstep(.44,.56,n1)*(1.-ms)); ro=mix(ro,min(ro,.16),wet*(1.-oak)); } }      // moss by the planters, wet stone
+    if(rg>0){ if(az>25.&&az<27.25) ro=.82; if(lv>3.5&&lv<4.5){ c*=oak>.5?(rg==4?.34:rg==1?.34:rg==2?.40:.50):rg==4?.50:.60; ro=max(ro,.60); wet*=.3; } }      // nearest the slot of sky the sun falls on paving of a darker cut; no mirror beside the railing
     c*=1.-.55*j; ro=mix(ro,.8,j*.7); c*=1.-.28*wet;
     inlay=clamp(inlay,0.,1.); c=mix(c,brass,inlay); mt=inlay*.8; ro=mix(ro,.3,inlay);
     c*=.92; pbGloss=max((1.-smoothstep(.14,.6,ro))*step(35.3,az),oak*.30); pbTilt=(vec2(fract(r*13.),fract(r*37.))-.5)*.016*(1.-.7*oak)+(vec2(n2,n1)-.5)*.02*(1.-wet); pbRough=ro; pbMetal=mt;
@@ -118,6 +133,7 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
   rough: 'roughnessFactor=pbRough; metalnessFactor=pbMetal;',
   normal: 'normal=normalize(normal+(viewMatrix*vec4(pbTilt.x,0.,pbTilt.y,0.)).xyz);',
   emissive: LAMPS + /* glsl */`
+  if(vWP.y>350.&&vWP.y<450.&&lnRegion(vWP.x+uOriginX)>0) totalEmissiveRadiance+=diffuseColor.rgb*uSkyAmb*.8*lnSkyVis(vWP)*(1.-.9*uNight);      // the dark boards keep their grain in the shade
   if(vWP.y<450.&&abs(vWP.z)>60.) totalEmissiveRadiance+=pbWindow(vWP,normalize(vWP-cameraPosition),pbRough,pbTilt);
   else if(pbGloss>.02&&vWP.y>-1.&&vWP.y<450.){ vec3 v=normalize(vWP-cameraPosition); totalEmissiveRadiance+=pbShops(vWP,v,pbRough,pbTilt)*pbGloss*(1.1+1.6*lnArt(vWP)); }
   { float az=abs(vWP.z), x=abs(fract(vWP.x/3.5)-.5)*3.5; if(vWP.y<450.&&vWP.y>50.) totalEmissiveRadiance+=vec3(1.,.66,.34)*lnArt(vWP)*2.2*(1.-smoothstep(.045,.05+fwidth(az),abs(az-35.55)))*(1.-smoothstep(.58,.62,x))*min(1.,.09/max(fwidth(az),1e-4)); }`,
@@ -141,6 +157,14 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
     float bay=floor((vWP.x+uOriginX+70.)/140.); if(bay>607.5&&bay<807.5){ st=dot(st,vec3(.3,.55,.15))*(r0>.86?vec3(1.15,.98,.92):vec3(.80,.86,.90)); gr=dot(gr,vec3(.3,.55,.15))*vec3(.80,.80,.79); }
     bool dune=bay>914.5&&bay<1129.5; pbWave=vec2(0.); if(dune){ st=dot(st,vec3(.3,.55,.15))*(r0>.86?vec3(1.34,.92,.66):vec3(1.26,1.06,.82)); gr=dot(gr,vec3(.3,.55,.15))*vec3(1.25,.96,.66);      // Dune Plateau: raked sand for lawn and soil
       float wv=p.x*.35+p.y*1.5+2.2*lnNoise(p*.16+4.)+.5*lnNoise(p*.7), rp=sin(wv*5.2), ft=1.-smoothstep(.05,.22,pbW(wv)); vec3 sd=mix(vec3(.62,.44,.285),vec3(.78,.59,.405),n2*.6+n*.4)*(.93+.10*lnNoise(p*9.)); sd*=1.+.13*rp*ft; g=sd; so=mix(sd,sd*.86,n3); pbWave=vec2(.35,1.5)*cos(wv*5.2)*.11*ft; }
+    int rg=pbRg(); if(rg>0){ st=pbTone(rg,st,fract(r0*7.3)); gr=dot(gr,vec3(.3,.55,.15))*uPbRg[(rg-1)*6+5];
+      if(rg==1){ g=mix(g*vec3(1.5,1.5,1.1),g*vec3(3.4,2.5,1.0),smoothstep(.25,.7,n2)); vec2 fc=floor(p*4.5), fo=fract(p*4.5)-.5; float fh=pbHash(fc), ne=1.-smoothstep(.04,.16,pbW(p.x)+pbW(p.y)), fl=step(.80-.30*n2,fh);      // meadow with yellow flowers
+        g=mix(g,mix(vec3(.72,.46,.045),vec3(.74,.70,.52),step(.5,fract(fh*31.))),fl*mix(.13,1.-smoothstep(.16,.24,length(fo-(vec2(fract(fh*17.),fract(fh*71.))-.5)*.5)),ne)); so=mix(so,g,.85); }
+      else if(rg==2){ vec3 sd=mix(vec3(.66,.61,.48),vec3(.86,.81,.66),n2*.5+n*.5)*(.86+.2*n3); g=mix(dot(g,vec3(.3,.55,.15))*vec3(.92,1.10,.66),sd,smoothstep(.40,.60,lnFbm(p*.22+40.))); so=mix(sd*.94,g,smoothstep(.60,.72,lnFbm(p*.35+12.))*.7);      // sand and sedge
+        vec2 pc=p*2.4, pi=floor(pc), pf=fract(pc)-.5; float ph=pbHash(pi), pd=length((pf-(vec2(fract(ph*17.),fract(ph*71.))-.5)*.35)*vec2(1.,1.+.5*ph)), pe=smoothstep(.05,.3,pbW(pc.x)+pbW(pc.y)), cb=mix(1.-smoothstep(.36,.46,pd),.72,pe);
+        vec3 stn=mix(vec3(.060,.066,.058),mix(vec3(.15,.165,.14),vec3(.30,.27,.20),ph*ph),cb)*(.7+.5*n3); float wr=smoothstep(-3.4,-1.5,vEx.z+(n2-.5)*2.6); g=mix(g,stn,wr); so=mix(so,stn,wr); }      // wet stones down to the water
+      else if(rg==3){ float mow=step(.5,fract(p.x/2.8)); g=g*vec3(2.1,2.15,1.5)*(.90+.20*mow); so=mix(so*vec3(1.2,1.05,.95),g,.82); }                       // a mown lawn
+      else { g=mix(g*vec3(.42,.58,.40),vec3(.050,.095,.022)*(.6+.9*n3),.6); so=mix(so*.62,g,smoothstep(.38,.6,lnFbm(p*.5+31.))); } }                            // moss and wet earth
     st=mix(st,vec3(.20,.185,.165),.85*max(bx*step(32.,az),ln)); st*=(1.-.5*j)*(.84+.3*n2);
     vec3 c=mix(g,so,smoothstep(.0,1.1,bed)*.85); pbWave*=(1.-smoothstep(-.3,.0,path))*(1.-smoothstep(-.3,.0,pav))*(1.-smoothstep(-1.1,-.6,wat));
     float w=pbW(vEx.x);
@@ -157,7 +181,7 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
     diffuseColor.rgb=c;
   }`,
   rough: 'roughnessFactor=pbRough;', normal: 'normal=normalize(normal+(viewMatrix*vec4(-pbWave.x,0.,-pbWave.y,0.)).xyz);',
-  emissive: LAMPS + 'if(pbGloss>.02) totalEmissiveRadiance+=pbShops(vWP,normalize(vWP-cameraPosition),pbRough,pbTilt)*pbGloss*(.9+.9*lnArt(vWP));',
+  emissive: LAMPS + 'if(lnRegion(vWP.x+uOriginX)==2) totalEmissiveRadiance+=diffuseColor.rgb*(uSkyAmb*.9*lnSkyVis(vWP)+lnArt(vWP)*.10)*(1.-.8*uNight); if(pbGloss>.02) totalEmissiveRadiance+=pbShops(vWP,normalize(vWP-cameraPosition),pbRough,pbTilt)*pbGloss*(.9+.9*lnArt(vWP));',
 });
 
 // Boulders and rough steps: triplanar stone, moss on the upper faces near water level.
@@ -167,6 +191,7 @@ const rock = patch(S({ color: 0xffffff, roughness: .9 }), 'pb-rock', {
     vec3 t=texture2D(tStoneB,q.zy).rgb*n.x+texture2D(tGravel,q.xz).rgb*n.y+texture2D(tStoneB,q.xy).rgb*n.z;
     float f=lnFbm(vWP.xz*1.7+vWP.y*2.3), low=(1.-smoothstep(20.,60.,vWP.y));
     vec3 c=mix(vec3(.40,.36,.31),vec3(.25,.23,.205),f)*(.4+.95*t); float moss=smoothstep(.45,.75,n.y)*smoothstep(.42,.62,lnFbm(vWP.xz*1.1+7.))*low;
+    int rg=lnRegion(vWP.x+uOriginX); if(rg>0) { c=dot(c,vec3(.3,.55,.15))*(rg==1?vec3(1.25,1.12,.95):rg==2?vec3(.92,1.0,.84):rg==3?vec3(1.16,1.10,1.02):vec3(.42,.48,.45)); moss=rg==4?min(1.,moss*1.8+.2*smoothstep(.3,.6,f)*low):moss; }
     c=mix(c,vec3(.12,.16,.06),moss*.5); c*=mix(1.,smoothstep(-.7,.15,vWP.y+f*.25)*.6+.4,low); diffuseColor.rgb=c; }`,
 });
 
@@ -180,10 +205,11 @@ const soffit = patch(S({ color: 0xffffff, roughness: .5, metalness: .6 }), 'pb-s
     float n=lnFbm(vec2(X,p.y)*vec2(.12,.31)+lv), streak=lnNoise(vec2(p.x*.6,p.y*7.));
     vec3 c=mix(vec3(.40,.245,.155),vec3(.20,.128,.088),smoothstep(.35,.7,n))*(.80+.40*r)*(.88+.24*streak);
     if(X>85050.&&X<113050.) c=mix(vec3(.17,.165,.16),vec3(.34,.19,.115),smoothstep(.5,.72,n))*(.8+.4*r);
+    int rg=pbRg(); if(rg==1) c=mix(vec3(.46,.405,.325),vec3(.34,.30,.245),smoothstep(.35,.7,n))*(.86+.28*r)*(.84+.3*streak); else if(rg==2) c=mix(vec3(.30,.215,.10),vec3(.165,.225,.185),smoothstep(.30,.72,n+.2*streak))*(.8+.4*r); else if(rg==3) c=mix(vec3(.42,.385,.335),vec3(.30,.225,.145),smoothstep(.40,.62,n))*(.72+.5*r); else if(rg==4) c=vec3(.060,.064,.058)*(.7+.7*r)*(.8+.4*streak);
     c=mix(c,vec3(.10,.115,.10),smoothstep(.66,.85,n)*.5); pbMetal=.62; pbRough=.34+.22*n+.08*r;
-    float j=pbJoint(p,cell,.022);
+    float j=pbJoint(p,cell,.022); if(rg==1) { pbMetal=0.; pbRough=.82; }
     if(zone>.66){ float s=abs(fract(p.x/.2)-.5)*.2, a=fwidth(p.x), g=smoothstep(.07,.07+max(a,.004),s)*(1.-smoothstep(.05,.25,a));
-      c=texture2D(tWood,p.yx/vec2(2.5,5.)).rgb*vec3(3.4,2.5,1.75)*(.85+.3*pbHash(vec2(floor(p.x/.2),floor(p.y/3.5))))*(1.-.8*g)*mix(1.,.72,smoothstep(.05,.25,a)); pbMetal=0.; pbRough=.62; }
+      c=texture2D(tWood,p.yx/vec2(2.5,5.)).rgb*vec3(3.4,2.5,1.75)*(.85+.3*pbHash(vec2(floor(p.x/.2),floor(p.y/3.5))))*(1.-.8*g)*mix(1.,.72,smoothstep(.05,.25,a)); if(rg>0) c=dot(c,vec3(.3,.55,.15))*(rg==1?vec3(1.28,1.13,.92):rg==2?vec3(1.2,1.12,.84):rg==3?vec3(.62,.58,.53):vec3(.42,.35,.28)); pbMetal=0.; pbRough=.62; }
     c=mix(c,vec3(.02,.016,.013),j*.85); diffuseColor.rgb=c; }`,
   rough: 'roughnessFactor=pbRough; metalnessFactor=pbMetal;',
   emissive: /* glsl */`
@@ -207,7 +233,8 @@ const leaf = patch(S({ color: 0xffffff, roughness: .75, vertexColors: true, side
   fPars: 'varying vec4 vEx; uniform sampler2D tVine,tShrub;',
   color: /* glsl */`{ vec4 t=vEx.z>.5?texture2D(tShrub,vEx.xy):texture2D(tVine,vEx.xy*vec2(1.,1.)); vec2 e=fwidth(vEx.xy)*512.; float mip=max(0.,.5*log2(max(dot(e,e)*.5,1.)));
     diffuseColor.a=t.a*(1.+mip*mix(.17,.06,vEx.z))-.20*vEx.z*smoothstep(.35,.8,lnNoise(vEx.xy*9.+vWP.xz*.3)); float L=dot(t.rgb,vec3(.3,.6,.1)), k=mix(L/.22,1.,clamp(mip*.12,0.,.45)); k*=.62+.76*lnNoise(vEx.xy*vec2(11.,9.)+floor(vWP.xz*.5));
-    float n=lnNoise(vWP.xz*.9+vWP.y*.7+uOriginX); diffuseColor.rgb*=k*k*.55+k*.45; diffuseColor.rgb*=mix(.42,1.,vEx.w)*(.72+.56*n); }`,
+    float n=lnNoise(vWP.xz*.9+vWP.y*.7+uOriginX); diffuseColor.rgb*=k*k*.55+k*.45; diffuseColor.rgb*=mix(.42,1.,vEx.w)*(.72+.56*n);
+    int rg=lnRegion(vWP.x+uOriginX); if(rg>0){ vec3 c=diffuseColor.rgb; float q=dot(c,vec3(.3,.6,.1)); diffuseColor.rgb=mix(c*(rg==4?vec3(.62,.86,.66):vec3(1.)),q*(rg==1?vec3(2.0,.86,.24):rg==2?vec3(1.6,1.2,.35):rg==3?vec3(2.3,.5,.36):vec3(.62,1.05,.50)),smoothstep(.02,.14,(c.r-c.g)/(c.r+c.g+1e-3))); } }`,
   normal: 'normal=normalize(vNormal);',
   emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.1,1.15,.6)*(uSunColor*.012*lnSkyVis(vWP)+lnArt(vWP)*.02);' });
 
@@ -216,7 +243,8 @@ const leaf = patch(S({ color: 0xffffff, roughness: .75, vertexColors: true, side
 { const src = GLSL.match(/vec3 lnEnvR\([\s\S]*?\n(?=vec3 lnCanyonEnv)/)?.[0];
   if (src) { const soft = src.replace('lnEnvR', 'pbEnvR').replace(/lnHash\(floor\(c\)/g, 'lnNoise((c)').replace('step(.35,h2)', 'smoothstep(.2,.55,h2)').replace('step(.80,h2)', '.6*smoothstep(.45,.95,h2)').replace('hy/4.)', 'hy/16.)');
     for (const m of [pave, ground]) { const f = m.onBeforeCompile; m.onBeforeCompile = sh => { f(sh);
-      sh.fragmentShader = sh.fragmentShader.replace('uniform sampler2D tStone,', soft + '\nuniform sampler2D tStone,').replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('lnEnvR(', 'pbEnvR(')); }; } } }
+      sh.fragmentShader = sh.fragmentShader.replace('uniform sampler2D tStone,', soft + '\nuniform sampler2D tStone,').replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('lnEnvR(', 'pbEnvR('))
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n if(vWP.y>350.&&vWP.y<450.&&lnRegion(vWP.x+uOriginX)>0){ material.specularColor*=.2; material.specularF90=.2; }'); }; } } }      // under the slot of sky the shine of the walk beside the railing is kept down
 
 // Falling water. aEx = (metres across, metres fallen, width, seed); two or three layers slide over each other.
 const fall = patch(S({ color: 0xffffff, roughness: .55, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 'pb-fall', {
@@ -231,7 +259,8 @@ const fall = patch(S({ color: 0xffffff, roughness: .55, transparent: true, depth
     float thin=smoothstep(0.,90.,d);
     float strand=lnNoise(vec2(x*4.6+s*1.7,fallen*.42-t*.9)), fine=lnNoise(vec2(x*13.+s,fallen*.9-t*2.6));      // threads that hold together as they drop
     float dens=mix(1.,.80,thin)*smoothstep(.12+.10*thin,.56+.10*thin,a*.34+b*.12+c*.14+strand*.28+fine*.12);
-    pbFoam=smoothstep(.34,.80,strand*.45+fine*.30+b*.25); diffuseColor.rgb=mix(vec3(.24,.33,.37),vec3(.74,.78,.79),pbFoam);
+    int rg=lnRegion(vWP.x+uOriginX); pbFoam=smoothstep(.34,.80,strand*.45+fine*.30+b*.25); if(rg>0){ float core=smoothstep(.10,.55,e/max(vEx.z*.5,.1)+(a-.5)*.9)*(1.-.45*thin); pbFoam=mix(pbFoam,.72+.28*b,core*.85); dens=mix(dens,.80+.25*strand,core*.8); }      // a white core, broken at the sides
+    diffuseColor.rgb=mix(vec3(.24,.33,.37),vec3(.74,.78,.79),pbFoam);
     diffuseColor.a=clamp(dens*body*1.1,0.,.86)*smoothstep(0.,.3,d+.2);
   }`,
   // daylight carried through the sheet; after dark only the lamps at the lip and round the basin reach it
@@ -250,7 +279,7 @@ const mist = patch(S({ color: 0xffffff, roughness: 1, transparent: true, depthWr
   fPars: 'varying vec4 vEx;',
   color: /* glsl */`{ float ph=fract(uTime*.05+vEx.w), d=length(vEx.xy); float n=lnFbm(vEx.xy*1.6+vEx.w*50.+uTime*.06);
     float near=smoothstep(1.5,7.,distance(cameraPosition,vWP));
-    diffuseColor.a=(1.-smoothstep(.0,1.,d))*(1.-smoothstep(.3,1.,d))*smoothstep(.18,.85,n)*sin(ph*3.14159)*.17*near; diffuseColor.rgb=vec3(.80,.86,.90); }`,
+    diffuseColor.a=(1.-smoothstep(.0,1.,d))*(1.-smoothstep(.3,1.,d))*smoothstep(.18,.85,n)*sin(ph*3.14159)*.17*near; if(lnRegion(vWP.x+uOriginX)>0) diffuseColor.a*=.55*smoothstep(.30,.75,n); diffuseColor.rgb=vec3(.80,.86,.90); }`,
   normal: 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',
   emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*(uSkyAmb*.12*lnSkyVis(vWP)+lnArt(vWP)*vec3(.17,.135,.10)*exp(-mod(vWP.y+.5,100.)/14.));' });
 
@@ -263,19 +292,28 @@ const foam = patch(S({ color: 0xffffff, roughness: .6, transparent: true, depthW
 
 // Everything beyond a few hundred metres shares one vertex-coloured material.
 const far = patch(S({ color: 0xffffff, roughness: .7, vertexColors: true, side: THREE.DoubleSide }), 'pb-far', {
+  color: /* glsl */`{ int rg=lnRegion(vWP.x+uOriginX); vec3 c=diffuseColor.rgb; if(rg>0&&c.r>c.g*1.06) { float L=dot(c,vec3(.3,.55,.15)); diffuseColor.rgb=mix(c,rg==1?L*vec3(1.5,1.32,1.06):rg==2?L*vec3(.98,1.12,.88):rg==3?L*vec3(1.4,1.3,1.16):L*vec3(.46,.52,.48),.85); } }`,
   emissive: 'totalEmissiveRadiance+=mix(diffuseColor.rgb,vec3(1.,.76,.5),.6)*vColor.a*(.1+lnArt(vWP)*3.);' });
 
+// Girders, railings, kerbs and benches in the metals, stones and timbers of the four regions; kinds as in JOIN below
+const KIT = /* glsl */`vec3 pbKit(int rg, int kind, vec3 c){
+    if(kind==1) return rg==1?vec3(.40,.345,.275):rg==2?vec3(.175,.235,.200):rg==3?vec3(.50,.465,.41):vec3(.040,.048,.046);
+    if(kind==2) return rg==4?c*.55:c; if(kind==3||kind==4) return rg==1?c*vec3(.80,.76,.70):rg==2?c*vec3(.62,.80,.68):rg==3?c*vec3(1.02,1.,.97):c*vec3(.26,.32,.32);
+    if(kind>4&&kind<8){ float L=dot(c,vec3(.3,.55,.15)); return L*(rg==1?vec3(1.16,1.05,.90):rg==2?vec3(.86,.90,.72):rg==3?vec3(1.06,1.,.93):vec3(.34,.39,.33)); }
+    if(kind==9) return dot(c,vec3(.3,.55,.15))*(rg==1?vec3(1.34,1.12,.86):rg==2?vec3(1.16,1.10,.86):rg==3?vec3(.74,.68,.62):vec3(.46,.38,.30)); return c; }
+`;
 // The ten plain surfaces of the decks and furniture in one material, so a bay draws them in two calls instead of ten.
 // The vertex colour holds the base colour of materials.js and, in its alpha, which surface it is (JOIN below).
 const trim = surface('pb-trim', { color: 0xffffff, roughness: .8, metalness: 0, vertexColors: true }, { tilt: true,
   uniforms: { tMe: T.metal.a, tMeN: T.metal.n, tCo: T.concrete.a, tCoN: T.concrete.n, tTi: T.timber.a, tTiN: T.timber.n, tGr: T.gravel.a },
-  pars: `uniform sampler2D tMe,tMeN,tCo,tCoN,tTi,tTiN,tGr;
+  pars: KIT + `uniform sampler2D tMe,tMeN,tCo,tCoN,tTi,tTiN,tGr;
     vec3 pbBump(sampler2D t, vec2 uv, vec2 gx, vec2 gy, float P, float k){ vec3 n=lnTex(t,uv,gx,gy,P)*2.-1.; n.xy*=k; return normalize(n); }
     float pbPanel(vec2 uv, vec2 gx, vec2 gy, vec2 cell, float w, float tone, inout vec3 col){ float j=lnGrid(uv,gx,gy,cell,w); col*=(1.+tone*(lnHash(floor(uv/cell))-.5)*2.)*(1.-.62*j); return j; }`,
-  code: `int kind=int(vColor.a*12.75+.5); float dt=1.-.75*far, nb=1.-far;
+  code: `int kind=int(vColor.a*12.75+.5); float dt=1.-.75*far, nb=1.-far; int way=lnRegion(W.x);
+    if(way>0) col=pbKit(way,kind,col);
     if(kind<5){                                              // bronze, dark metal, light metal, steel
       float P0=kind==1||kind==4?1.4:1.; vec3 r=lnTex(tMe,uv,gx,gy,P0)/vec3(.2888,.2992,.3154); col*=mix(vec3(1.),r,dt*(kind==1?.9:kind==4?.8:1.)); if(far<.99) tn=pbBump(tMeN,uv,gx,gy,P0,.45*nb);
-      if(kind==1){ rg=.4; mt=.85; float p=lnFbm(vec2(along*.55,(vert>.5?W.y:W.z)*.32)), o=smoothstep(.38,.68,p); col=mix(col,vec3(.115,.062,.036),o*.62); col=mix(col,vec3(.16,.21,.18),smoothstep(.66,.8,p)*.25); rg+=.22*o; mt-=.35*o;
+      if(kind==1){ rg=.4; mt=.85; float p=lnFbm(vec2(along*.55,(vert>.5?W.y:W.z)*.32)), o=smoothstep(.38,.68,p); col=mix(col,way>0?col*vec3(.52,.50,.48):vec3(.115,.062,.036),o*.62); col=mix(col,vec3(.16,.21,.18),smoothstep(.66,.8,p)*.25); rg+=.22*o; mt-=.35*o;
         float j=pbPanel(uv,gx,gy,vec2(1.4,2.8),.012,.09,col); rg=mix(rg,.9,j); mt*=1.-.6*j; }
       else if(kind==2){ rg=.42+.1*(macro-.5); mt=.8; col*=.9+.2*macro; }
       else if(kind==3){ rg=.32+.1*(macro-.5); mt=.95; col*=.94+.12*macro; }
@@ -286,10 +324,12 @@ const trim = surface('pb-trim', { color: 0xffffff, roughness: .8, metalness: 0, 
       float run=lnNoise(vec2(along*2.3,W.y*.045))*lnNoise(vec2(along*.37+3.,W.y*.02)); run=smoothstep(.18,.62,run)*vert; col*=1.-(kind==5?.18:kind==6?.09:.24)*(run*.8+(macro-.5)*.9);
       float j=pbPanel(uv,gx,gy,kind==5?vec2(2.8,5.):kind==6?vec2(3.5,4.):vec2(3.5,2.5),.016,.04,col); rg=mix(kind==5?.8:kind==6?.52:.86,.9,j)+.06*(macro-.5); mt=0.;
       if(kind==7&&far<.98){ vec2 q=abs(fract(uv/vec2(3.5,2.5))-.5)*vec2(3.5,2.5)-vec2(1.05,.72); col*=1.-.5*(1.-smoothstep(.012,.022+foot,length(q)))*nb*vert; }
-    } else if(kind==8){ col*=mix(vec3(1.),lnTex(tGr,uv,gx,gy,2.)/vec3(.3018,.2933,.2663),dt)*(.75+.5*macro); rg=1.; mt=0.; }
+    } else if(kind==8){ if(way>0) col*=way==4?vec3(.30,.33,.30):way==2?vec3(1.5,1.6,1.7):vec3(.62); col*=mix(vec3(1.),lnTex(tGr,uv,gx,gy,2.)/vec3(.3018,.2933,.2663),dt)*(.75+.5*macro); rg=1.; mt=0.; }
     else if(kind==9){ col*=mix(vec3(1.),lnTex(tTi,uv,gx,gy,2.5)/vec3(.096,.0626,.0378),.8*dt); if(far<.99) tn=pbBump(tTiN,uv,gx,gy,2.5,.9*nb); mt=0.;
       float pl=floor(uv.y/.1471), h=lnHash(vec2(pl,floor(along/3.5+lnHash(vec2(pl,9.))))); col*=(.84+.32*h)*mix(vec3(1.),vec3(1.06,.97,.86),macro); rg=.58+(h-.5)*.14; }
-    else { rg=1.; mt=0.; }`,
+    else { rg=1.; mt=0.; }
+    if(way>0&&vert<.5&&kind<5){ rg=max(rg,.80); mt*=.2; col*=vWP.y>396.&&vWP.y<404.?.20:.55; }
+    if(way>0&&vert<.5&&kind>4&&kind<8&&vWP.y>396.&&vWP.y<404.){ rg=.92; col*=.40; }`,      // no mirror of the sky on the flat tops beside the railings
   emissive: 'if(kind==10) totalEmissiveRadiance=vec3(1.,.70,.40)*(.12+lnArt(vWP)*3.6);' });
 { const pack = (hex, kind) => { const f = c => { c /= 255; return Math.round(255 * (c < .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)); }; return (f(hex >> 16) | f(hex >> 8 & 255) << 8 | f(hex & 255) << 16 | kind * 20 << 24) >>> 0; };
   // 'trim' casts shadows, 'plain' does not

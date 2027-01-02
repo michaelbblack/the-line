@@ -111,10 +111,12 @@ export function materials() {
       else if(P>4.5&&P<5.5){ float k=floor(vLP.z*8.); t=(.78+.4*lnHash(vec2(k,3.)))*(.88+.24*lnNoise(vec2(vLP.x*2.+k*7.,vLP.z*60.))); t*=mix(1.,.3,ktLine(vLP.z*8.,.05)); }
       else if(P>7.5){ float c=floor(vLP.x/2.5), h=lnHash(vec2(c,floor(vLP.y/100.)+sign(vLP.z)*3.)), hy=fract(vLP.y*2.3+h);   // cassettes with staggered, incised joints
         t=(.80+.34*h)*(.90+.2*lnNoise(vec2(vLP.x*.8,vLP.z*9.+vLP.y*7.)))*mix(1.,.86+.28*lnNoise(vLP.xz*vec2(.35,1.7)+h),.8);
-        t*=mix(1.,.45,max(ktLine(vLP.x/2.5,.004),ktLine(vLP.x/2.5+.31+.4*h,.003)*step(.45,h))); }
+        t*=mix(1.,.45,max(ktLine(vLP.x/2.5,.004),ktLine(vLP.x/2.5+.31+.4*h,.003)*step(.45,h)));
+        int way=lnRegion(vWP.x+uOriginX); if(way>0) diffuseColor.rgb=dot(diffuseColor.rgb,vec3(.3,.55,.15))*(way==1?vec3(1.62,1.45,1.20):way==2?vec3(.86,1.16,.98):way==3?vec3(1.75,1.62,1.42):vec3(.46,.52,.50)); }
       else if(P>5.5&&P<6.5) t=mix(1.,1.7,ktLine(vLP.x*18.,.18));
       diffuseColor.rgb*=t; }`,
-    rough: 'roughnessFactor=vM.x; metalnessFactor=vM.y;', emissive: 'totalEmissiveRadiance=diffuse.r*vColor.rgb*vM.z;', final: UNDER };
+    rough: 'roughnessFactor=vM.x; metalnessFactor=vM.y;', emissive: `totalEmissiveRadiance=diffuse.r*vColor.rgb*vM.z;
+      { int way=lnRegion(vWP.x+uOriginX); float h=mod(vWP.y,100.); if(way>0&&vM.z>0.&&h>9.&&h<84.1&&abs(vWP.z)>44.2) totalEmissiveRadiance*=way==1?vec3(.45,.32,.18):way==2?vec3(.16,.40,.34):way==3?vec3(.36,.18,.08):vec3(.10,.09,.06); }`, final: UNDER };      // the stair lights behind the shafts: quiet there, and in the colour of the region
   const kit = patch(new THREE.MeshStandardMaterial({ vertexColors: true }), 'lifts-kit', kitPars);
   const base = kit.onBeforeCompile;        // linings inside a vehicle must not mirror the canyon
   kit.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n if(vM.w>6.5&&vM.w<7.5){ material.specularColor*=0.; material.specularF90=0.; }'); };
@@ -125,7 +127,8 @@ export function materials() {
     uniforms: { tCA: { value: alb }, tCN: { value: nor } },
     fPars: `uniform sampler2D tCA,tCN; vec3 cN; vec2 cUV; float cGroove;
       float cEdge(float x,float w){ float f=fwidth(x),e=abs(fract(x-.5)-.5); return (1.-smoothstep(w,w+f*1.4,e))*clamp(1.-f*2.,0.,1.); }`,
-    color: `{ cN=inverseTransformDirection(normalize(vNormal),viewMatrix); vec3 a=abs(cN);
+    color: `{ int way=lnRegion(vWP.x+uOriginX); if(way>0) diffuseColor.rgb*=way==1?vec3(1.06,1.07,1.10):way==2?vec3(.72,.86,.76):way==3?vec3(.74,.70,.68):vec3(.42,.44,.43); }      // the shafts of the four regions between km 10 and 79
+      { cN=inverseTransformDirection(normalize(vNormal),viewMatrix); vec3 a=abs(cN);
       cUV=a.y>.7?vWP.xz:a.x>a.z?vWP.zy:vWP.xy;
       vec3 tx=mix(texture2D(tCA,cUV*.4).rgb,texture2D(tCA,cUV*.1+.37).rgb,.5)*1.28;
       float wall=step(a.y,.7), b=floor(cUV.x*5.), lift=floor((cUV.y+.02)/4.);

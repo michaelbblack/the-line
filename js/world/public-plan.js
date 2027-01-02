@@ -1,7 +1,7 @@
 // Public realm: pure layout data derived from plan(v). No three.js here, so any
 // module (greenery, people, audio) and the node walk test can import it.
 // All coordinates are bay-local metres; y is absolute (level k is at 100k).
-import { plan } from '../layout.js';
+import { plan, regionOf } from '../layout.js';
 import { rng } from '../core/rng.js';
 import { shutAt } from './seat-plan.js';
 
@@ -33,7 +33,7 @@ export const ROOF_EDGE_Z = 95.35, ROOF_EDGE_SEATS = [-59.7, -56.3, -39, -18.7, -
 const streamCoef = memo(v => { const r = rng(v, 901); return [r.range(-1.6, 1.6), r.range(-1, 1), r.range(.2, .8)]; });
 export function streamAt(v, x) {
   const [a, b, c] = streamCoef(v), t = 2 * Math.PI * x / 140;
-  return { z: .55 * Math.sin(t) + win(x) * (a * Math.sin(2 * t + 1) + b * Math.sin(3 * t)) * .8, hw: 1.7 + win(x) * c * Math.sin(4 * t + a) };
+  return { z: .55 * Math.sin(t) + win(x) * (a * Math.sin(2 * t + 1) + b * Math.sin(3 * t)) * .8, hw: 1.7 + win(x) * (c * Math.sin(4 * t + a) + (regionOf(v) === 'tide' ? 1.3 : 0)) };      // wider in the Tidewater
 }
 /** Winding garden path between the two planted strips of the floor, |z| of its centre. Half width 1.3. */
 const pathCoef = memo(v => { const r = rng(v, 902); return { '1': [r.range(-2.4, 2.4), r.range(-1.6, 1.6)], '-1': [r.range(-2.4, 2.4), r.range(-1.6, 1.6)] }; });
@@ -89,7 +89,7 @@ export function floorField(v, x, z) {
   for (const f of floorFeatures(v)) pave = Math.max(pave, f.type === 'play' ? -9 : f.r - Math.hypot(x - f.x, z - f.z));
   let bed = -9, mound = 0;
   for (const b of floorBeds(v)) { if (b.side !== s || x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
-    const e = Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z); bed = e; const amp = b.z1 - b.z0 > 8 ? 1.5 : .7;
+    const e = Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z); bed = e; const amp = (b.z1 - b.z0 > 8 ? 1.5 : .7) * (regionOf(v) === 'tide' ? .35 : 1);      // flat shores there, so that one sees the water
     mound = amp * smooth(0, 3.4, e) * (.35 + .9 * noise(x * .13 + v * 9, z * .17 + 40)); break; }
   let y = mound;
   if (bed < 0) y += .42 * win(x) * smooth(.3, 2.2, -Math.max(path, pave)) * smooth(15.5, 18, az) * smooth(25.5, 23, az) * noise(x * .2 + 7, z * .25 + v);

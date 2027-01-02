@@ -3,7 +3,7 @@
 // to another unit, or to none. Besides: stretches of paving taken up, and blocks higher on the walls wrapped for repair.
 // Pure data, no three.js. Laid out in the north frame like strip-plan.js (x along, front facing +z; south is turned half round).
 import { kindOf, BAYS } from '../config.js';
-import { variantOf, heroOf } from '../layout.js';
+import { variantOf, heroOf, landmarkTakes } from '../layout.js';
 import { hash, rng } from '../core/rng.js';
 import { LUXURY } from '../districts.js';
 import { massing, USE } from './buildings-layout.js';
@@ -26,7 +26,7 @@ export function worksOf(i) {
   if (i < 12 || i >= BAYS - 1 || kindOf(i) !== 'std' || heroOf(i) || LUXURY.bayList.includes(i)) return out;
   const v = variantOf(i), strips = stripsOf(i), M = massing(v);
   for (let level = 0; level < 5; level++) for (const side of [-1, 1]) {
-    if (strips.some(s => s.level === level && s.side === side)) continue;
+    if (strips.some(s => s.level === level && s.side === side) || landmarkTakes(i, level, side)) continue;
     const t = WEEK + hash(i, level, side, 41) % 5, turn = Math.floor(t / 5), h = hash(i, level, side, turn), r = rng(h, 42), seed = h % 99991, brand = (i * 5 + level * 7 + (side > 0 ? 11 : 0) + turn * 2) % BRANDS;
     if (r() < .24) {
       const L = M.levels.find(q => q.k === level && q.side === side), shops = (L?.cells || []).filter(c => c.use === USE.SHOP && c.x1 - c.x0 > 6 && c.x1 - c.x0 < 16 && Math.min(Math.abs(c.x0), Math.abs(c.x1)) > 12 && c.x0 * c.x1 > 0 && Math.max(Math.abs(c.x0), Math.abs(c.x1)) < 66);

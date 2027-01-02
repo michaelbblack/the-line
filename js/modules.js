@@ -16,6 +16,7 @@ export const MODULES = {
   street: () => import('./world/street-shops.js'),
   works: () => import('./world/works.js'),
   stadium: () => import('./world/stadium.js'),
+  regionGates: () => import('./world/region-gates.js'),
   crags: () => import('./world/crags.js'),
   dunes: () => import('./world/dunes.js'),
   seat: () => import('./world/seat.js'),

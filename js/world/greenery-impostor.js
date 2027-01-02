@@ -160,11 +160,11 @@ const HOLLOW = /* glsl */`gl_FragColor.rgb *= 1. - lnTone.x * exp(-vViewPosition
  * `species` lists, by species number, { hollow, far, lit }: the share of light the hollow-darkening pass takes from the
  * real plant (0 where that pass is off) and the shares of the sun that reach the far and the sunny side of its crown.
  */
-export function impostorMaterial(tex, final, coverage, tone = '', species = []) {
+export function impostorMaterial(tex, final, coverage, tone = '', species = [], pars = '') {
   const uniforms = { tImp: { value: tex.map }, tImpN: { value: tex.normalMap } }, each = Array.from({ length: TONES }, (_, i) => new THREE.Vector3(species[i]?.hollow || 0, species[i]?.far ?? .12, species[i]?.lit ?? .62));
   const m = patch(new THREE.MeshStandardMaterial({ alphaTest: .45, side: THREE.DoubleSide, roughness: .9, alphaToCoverage: coverage }), 'green-imp', {
     uniforms: { ...uniforms, uGreenEye: EYE, uImpTone: { value: each } }, vPars: VPARS, vertex: PLACE,
-    fPars: `uniform vec3 uImpTone[${TONES}]; uniform sampler2D tImp, tImpN; varying vec4 vImp; varying vec3 vRot; varying float vFade; float vLeaf; vec2 impUv, impDx, impDy; vec4 impN;` + CELL,   // vLeaf: what the leaf shading asks for, here read from the picture
+    fPars: `uniform vec3 uImpTone[${TONES}]; uniform sampler2D tImp, tImpN; varying vec4 vImp; varying vec3 vRot; varying float vFade; float vLeaf; vec2 impUv, impDx, impDy; vec4 impN;` + CELL + pars,   // vLeaf: what the leaf shading asks for, here read from the picture
     color: /* glsl */`{ float j = lnIGN(gl_FragCoord.xy); if (vFade <= j) discard; vec2 s = ${UVS} * (vRot.z > 99. ? 1.2 : .6);
       impUv = impCell(lnIGN(gl_FragCoord.yx + 17.)) * ${UVS}; impDx = dFdx(vImp.xy) * s; impDy = dFdy(vImp.xy) * s;
       diffuseColor *= textureGrad(tImp, impUv, impDx, impDy); impN = textureGrad(tImpN, impUv, impDx, impDy); vLeaf = smoothstep(.25, .75, impN.a); }` + tone,

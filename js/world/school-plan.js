@@ -5,7 +5,7 @@
 // free, otherwise on the roof, in the paved gap between the lawns behind a core. Everything is a
 // function of the module number, so the same class is in the same place whoever looks.
 import { BAY, BAYS, HARBOUR_BAYS, MODULE, X_WEST } from '../config.js';
-import { planOf, heroOf, cutOf } from '../layout.js';
+import { planOf, heroOf, cutOf, landmarkTakes } from '../layout.js';
 import { hash, rng } from '../core/rng.js';
 
 /** Half width (across) and half depth (towards the teacher) of the lawn, metres. */
@@ -15,6 +15,7 @@ export const rim = t => { const c = Math.abs(Math.cos(t)) / LAWN.a, s = Math.abs
 
 const PLAZA_Z = 14.75;      // the lawn's back kerb is then 1.1 m short of the nearest cafe chair, and its front 4 m from the pool's benches
 const ok = i => i >= HARBOUR_BAYS && i < BAYS - 1 && !heroOf(i) && !cutOf(i);
+const taken = (i, level) => landmarkTakes(i, level, -1) || landmarkTakes(i, level, 1);      // a bridge and the roof belong to both sides
 const sites = new Map();
 /**
  * The school of module m (1-based, as config.moduleAt counts them), or null:
@@ -29,7 +30,7 @@ export function schoolOf(m) {
   bays.sort((a, b) => hash(m, a, 7) - hash(m, b, 7));
   let site = null;
   if (hash(m, 3) % 100 < 62) for (const i of bays) {
-    const plazas = planOf(i).bridges.filter(b => b.kind === 'plaza' && b.level < 5); if (!plazas.length) continue;
+    const plazas = planOf(i).bridges.filter(b => b.kind === 'plaza' && b.level < 5 && !taken(i, b.level)); if (!plazas.length) continue;
     const b = plazas[hash(m, i, 5) % plazas.length], s = hash(m, i, 9) & 1 ? 1 : -1, e = hash(m, i, 11) & 1 ? 1 : -1;
     // between the two walking lines round the pool, clear of the inlaid ring and the cafe at the bridge head
     site = { bay: i, level: b.level, y: b.level * 100, x: b.x, z: s * PLAZA_Z, rot: s > 0 ? Math.PI : 0, kind: 'plaza',
@@ -37,7 +38,7 @@ export function schoolOf(m) {
     break;
   }
   if (!site && bays.length) {
-    const i = bays[0], s = hash(m, i, 9) & 1 ? 1 : -1;
+    const i = bays.find(q => !taken(q, 5)) ?? bays[0], s = hash(m, i, 9) & 1 ? 1 : -1;
     site = { bay: i, level: 5, y: 500, x: 0, z: s * 78, rot: s > 0 ? 0 : Math.PI, kind: 'roof', look: { x: 5.7, z: s * 95.22, rot: s > 0 ? 0 : Math.PI } };
   }
   if (site) site.seed = hash(m, 21);

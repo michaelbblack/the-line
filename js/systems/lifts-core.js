@@ -3,6 +3,7 @@
 import { M } from '../materials.js';
 import { LANE_DY, LANE_Z, EDGE } from '../config.js';
 import { Geo, F, lit, materials } from './lifts-kit.js';
+import { front } from './lifts-fronts.js';
 
 export const SHAFTS = [-5.85, -2.75, 2.75, 5.85];     // shaft centres, bay-local x
 export const CALL = 1;                                // the shaft kept free for passengers who call a cabin
@@ -21,7 +22,7 @@ export function buildCore(v, lod, kind, density = 1) {
   const put = (g, material, cast, order, band) => { if (!g.empty) meshes.push({ geometry: g.build(), material, cast, order, ...band }); };
   C.fin = [.74, .70, .63, .85, 0, 0, 0];
   for (const s of [-1, 1]) {
-    for (const g of [C, K, G]) g.side = s;
+    for (const g of [C, K, G]) g.side = s; front(v, s, lod, C, K);
     if (lod === 2) { farCore(C, K); continue; }
     tower(C, K, G); for (let k = 1; k <= 5; k++) lane(k, K); if (lod) for (let k = 0; k <= 5; k++) farLobby(k, K);
     const Z = (a, b) => s > 0 ? { z0: a, z1: b } : { z0: -b, z1: -a };

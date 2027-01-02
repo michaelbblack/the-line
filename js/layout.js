@@ -5,13 +5,36 @@ import { BAYS, kindOf } from './config.js';
 import { hash, rng } from './core/rng.js';
 
 export const VARIANTS = 12;             // variants 0..11 are ordinary bays
+/** Places to be built by hand inside a region, each in bays with designs of their own (variants from `first`). levels and side
+ *  (-1 north, 1 south, 0 both) say which grounds and which wall the place will take. Until its builder exists a bay is an
+ *  ordinary one of its region. clear: true, set together with the builder, keeps strips, works, nomads and shops with a room
+ *  of their own off those grounds, as they keep off the districts drawn by hand. None lies in a station or shuttle-stop bay. */
+export const LANDMARKS = [
+  { id: 'swim', in: 'frames', bays: [112, 113, 114], first: 126, levels: [4], side: -1 },
+  { id: 'shelves', in: 'frames', bays: [184, 185, 186], first: 129, levels: [1, 2, 3], side: 0 },
+  { id: 'overhang', in: 'tide', bays: [226, 227, 228], first: 132, levels: [3], side: -1 },
+  { id: 'stair', in: 'tide', bays: [274, 275], first: 135, levels: [0, 1, 2, 3, 4, 5], side: 1 },
+  { id: 'drift', in: 'folds', bays: [358, 359, 360], first: 137, levels: [2], side: 0 },
+  { id: 'still', in: 'folds', bays: [442], first: 140, levels: [1], side: 1 },
+  { id: 'crossing', in: 'glass', bays: [520, 521, 522], first: 141, levels: [1, 2, 3, 4], side: 0 },
+];
+export const landmarkAt = i => LANDMARKS.find(l => l.bays.includes(i)) ?? null;
+/** Is this ground of bay i taken by a landmark that is built? */
+export const landmarkTakes = (i, level, side) => { const l = landmarkAt(i); return !!l?.clear && l.levels.includes(level) && (!l.side || l.side === side); };
+
 /** Stretches of the line with designs of their own: bays from..to are built from variants first..first + count - 1. Everything
- *  that follows from a variant number (buildings, bridges, galleries, beds, lifts, shuttle stops) is new there by itself. */
-export const THEMES = [{ id: 'crags', from: 608, to: 807, first: 12, count: 12 }, { id: 'dunes', from: 915, to: 1129, first: 24, count: 12 },
+ *  that follows from a variant number (buildings, bridges, galleries, beds, lifts, shuttle stops) is new there by itself.
+ *  The first entry that holds a bay or a variant wins, so landmarks stand before the region they lie in (`in`). */
+export const THEMES = [...LANDMARKS.map(l => ({ id: l.id, in: l.in, from: l.bays[0], to: l.bays[l.bays.length - 1], first: l.first, count: l.bays.length, each: true })),
+  { id: 'frames', from: 72, to: 189, first: 78, count: 12, beat: [3, 5, 4] }, { id: 'tide', from: 190, to: 307, first: 90, count: 12, beat: [3, 5, 4] },
+  { id: 'folds', from: 308, to: 457, first: 102, count: 12, beat: [3, 5, 4] }, { id: 'glass', from: 458, to: 565, first: 114, count: 12, beat: [3, 5, 4] },
+  { id: 'crags', from: 608, to: 807, first: 12, count: 12 }, { id: 'dunes', from: 915, to: 1129, first: 24, count: 12 },
   { id: 'seat', from: 566, to: 581, first: 36, count: 16, each: true },
-  { id: 'midway', from: 582, to: 607, first: 52, count: 26, each: true }];      // each: one design for every bay, in order
+  { id: 'midway', from: 582, to: 607, first: 52, count: 26, each: true }];      // each: one design for every bay, in order; beat: how many of the designs are loud, normal and calm
 export const themeAt = i => THEMES.find(t => i >= t.from && i <= t.to)?.id ?? null;
 export const themeOf = v => THEMES.find(t => v >= t.first && v < t.first + t.count)?.id ?? null;
+/** The region a design belongs to: a landmark counts as its region. Ask this, not themeOf, for finishes, planting, shops or clothes. */
+export const regionOf = v => { const t = THEMES.find(t => v >= t.first && v < t.first + t.count); return t?.in ?? t?.id ?? null; };
 
 const seq = [];
 for (let i = 0; i < BAYS; i++) {        // no variant repeats within four bays
@@ -19,12 +42,19 @@ for (let i = 0; i < BAYS; i++) {        // no variant repeats within four bays
   while (seq.slice(-4).includes(v)) v = (v + 1) % VARIANTS;
   seq.push(v);
 }
-for (const t of THEMES) for (let i = t.from; i <= t.to; i++) {
+// A loud design stands at every shuttle stop (i % 6 = 3), normal ones on either side of it, calm ones between. The first bay of a region is a loud one:
+// one is to see at the joint that something else begins.
+const BEAT = [2, 2, 1, 0, 1, 2];
+for (const t of [...THEMES].reverse()) for (let i = t.from, last = [[], [], []]; i <= t.to; i++) {
+  if (t.beat) {                         // within a group none comes back before all but two of the others (one, where there are only three) have stood
+    const g = i === t.from ? 0 : BEAT[i % 6], n = t.beat[g], first = t.first + t.beat.slice(0, g).reduce((a, b) => a + b, 0), rest = last[g].slice(-Math.max(1, n - 2)); let v = hash(i, 78) % n;
+    while (rest.includes(v) || seq.slice(i - 4, i).includes(first + v)) v = (v + 1) % n; last[g].push(v); seq[i] = first + v; continue;
+  }
   if (t.each) { seq[i] = t.first + i - t.from; continue; } let v = hash(i, 78) % t.count; while (seq.slice(i - 4, i).includes(t.first + v)) v = (v + 1) % t.count; seq[i] = t.first + v;
 }
 export const variantOf = i => seq[i];
-/** The designs in use around bay i, as [first, count]. */
-export const designsAt = i => { const t = THEMES.find(q => i >= q.from && i <= q.to); return t ? [t.first, t.count] : [0, VARIANTS]; };
+/** The designs in use around bay i, as [first, count]. At a landmark: those of its region, which the next bays need. */
+export const designsAt = i => { const t = THEMES.find(q => !q.in && i >= q.from && i <= q.to); return t ? [t.first, t.count] : [0, VARIANTS]; };
 
 const cache = new Map();
 /**

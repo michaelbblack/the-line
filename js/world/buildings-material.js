@@ -7,6 +7,7 @@ import { patch, U } from '../core/shared.js';
 import { tex } from '../core/assets.js';
 import { STREET_GLSL } from './street-looks.js';
 import { mediaPars, mediaUniforms } from './buildings-media.js';
+import { regionPars, regionUniforms } from './region-looks.js';
 
 const vPars = /* glsl */`
 attribute vec4 aTan, aMat, aRoom;
@@ -83,13 +84,16 @@ vec3 bSheen(vec3 p, vec3 r, float rough){
   w += lnArt(vec3(p.x, clamp(hy, 0., 500.), 60.)) * vec3(1., .72, .46) * (.07 + .10 * (1.-smoothstep(4.,16.,abs(mod(hy, 100.) - 4.))));
   w *= mix(.45, 1., smoothstep(-.7, .15, r.y)); if (outw) w = mix(w, sky * .6, smoothstep(56., 72., az + 4.));
   return mix(w, sky * 1.2, esc); }
+${regionPars}
 void bClad(float id, float sd, vec2 m, float f, vec2 dx, vec2 dy, float up, out vec3 col){
   float lit = 1.; bBump = vec3((vec2(fract(sd * .4142), fract(sd * .7321)) - .5) * .085, 0.); float sd0 = sd;       // every cuboid leans a degree or two its own way
-  bool dune = bDune();
-  if (!dune && up > .5 && f < 6.) { vec2 tl; float ci; lit = bCuboids(m, up, sd, f, tl, ci); lit = mix(lit, .8, smoothstep(2.5, 6., f)); bBump.xy = tl; if (ci > .92) id = id < .5 ? 1. : id < 1.5 ? 2. : id < 2.5 ? 0. : id; sd += floor(ci * 60.);
+  bool dune = bDune(); int rg = bRg(); bGh = 0.;
+  if (rg == 3 && up > 8.5) { bFold(m, sd, f, dx, dy, col); return; }
+  if (!dune && up > .5 && f < 6. && rg < 1) { vec2 tl; float ci; lit = bCuboids(m, up, sd, f, tl, ci); lit = mix(lit, .8, smoothstep(2.5, 6., f)); bBump.xy = tl; if (ci > .92) id = id < .5 ? 1. : id < 1.5 ? 2. : id < 2.5 ? 0. : id; sd += floor(ci * 60.);
     if (ci < .13) {                                          // one in eight is glazed: rooms of their own warmth and brightness, a few dark
       vec2 rm = m / vec2(2.4, 3.5), fr = abs(fract(rm) - .5) * vec2(2.4, 3.5); float h = bH(floor(rm / vec2(2., 1.)), sd + 4.), h2 = fract(h * 37.), bar = max(bLine(1.2 - fr.x, .06, f), bLine(1.75 - fr.y, .11, f));
       bPane = mix(vec3(1., .60, .30), vec3(1., .82, .62), h2) * (step(.24, h) * (.25 + .75 * h2)) * (1. - bar) * smoothstep(.08, .5, lit) * (.05 + .62 * lnArt(vWP)) * (.75 + .5 * fract(rm.y)); lit *= mix(.22, .6, bar); } }
+  if (rg > 0 && id < 5.5) { bRegion(rg, id, sd, m, f, dx, dy, lit, col); return; }
   col = bPalette(id, sd) * lit; vec2 g = vec2(0.); float X = mod(vBay * 140., 1400.);
   float streak = lnNoise(vec2(m.x * 1.7 + sd, m.y * .10)) * .6 + lnNoise(vec2(m.x * 6.1, m.y * .3 + sd)) * .4;
   float blot = lnFbm(m * .21 + sd * 3.7 + X);
@@ -276,13 +280,15 @@ void bWindow(vec3 V, vec3 N, vec3 T, float sd, float paint, float ao, float f1, 
   vec2 c = floor(uv); float h = bH(c, sd + 2.);
   vec3 r = vec3(dot(V, T), dot(V, B), max(-dot(V, N), .02));
   float art = lnArt(vWP), vis = lnSkyVis(vWP) * mix(.45, 1., ao), day = dot(uSkyAmb * .62 + uSunColor * .03, vec3(.3, .5, .2)) * vis;
-  vec3 rm = bRoom(uv, r, dim, kind, sd, f, day, art, h);
+  int rg = bRg(); bool wood = rg == 4 && kind > .5 && kind < 1.5 && mod(vWP.y, 100.) > 14.1 && vRoom.w < 60.;      // the glass halls of the Wadi Ranges are winter gardens
+  vec3 rm; if (wood) { vec2 w2 = bAlong(m); rm = bGarden(w2, vec3(dot(V, abs(N.x) > .5 ? vec3(0., 0., vWP.z < 0. ? -1. : 1.) : vec3(1., 0., 0.)), V.y, r.z), f); } else rm = bRoom(uv, r, dim, kind, sd, f, day, art, h);
   // frames: jambs, a transom, and mullions whose rhythm depends on the use
   vec2 a = min(q, 1. - q) * dim.xy; float fw = kind > 3.5 ? .05 : .04;
-  float bays = kind > .5 && kind < 1.5 ? 3. : kind > 3.5 && kind < 4.5 ? 4. : kind > 4.5 ? max(1., floor(dim.x / 2.6)) : 2.;
+  float bays = kind > .5 && kind < 1.5 ? 3. : kind > 3.5 && kind < 4.5 ? 4. : kind > 4.5 ? max(1., floor(dim.x / 2.6)) : 2.; if (wood) bays = 1.;
   float fr = max(bLine(a.x, fw * 1.6, f), bLine(a.y, fw * 1.6, f)); fr = max(fr, bLine(abs(fract(q.x * bays + .5) - .5) * dim.x / bays, fw * .7, f));
-  float tr = kind > 2.5 && kind < 3.5 ? .5 : kind < .5 ? .0 : dim.y > 4.5 ? .62 : .24; if (tr > 0.) fr = max(fr, bLine(abs(q.y - tr) * dim.y, fw * .7, f));
-  col = vec3(.075, .088, .095); bRough = .045 + .02 * h; bMetal = 1.; bGlass = 1.; bBump.xy = (vec2(h, fract(h * 9.1)) - .5) * .012;
+  float tr = kind > 2.5 && kind < 3.5 ? .5 : kind < .5 ? .0 : dim.y > 4.5 ? .62 : .24; if (wood) tr = 0.; if (tr > 0.) fr = max(fr, bLine(abs(q.y - tr) * dim.y, fw * .7, f));
+  col = vec3(.075, .088, .095); if (wood) col = vec3(.115) * (1. - .68 * uNight);      // by day it mirrors the wall opposite, after dark one looks in
+  bRough = .045 + .02 * h; bMetal = 1.; bGlass = 1.; bBump.xy = (vec2(h, fract(h * 9.1)) - .5) * .012;
   bEmit = rm * vec3(.86, .92, .90) * (1. - .75 * pow(1. - clamp(r.z, 0., 1.), 4.));
   if (paint > .5) {
     // facade drawn on one flat face: slab edges, piers and shadowed reveals
@@ -291,7 +297,7 @@ void bWindow(vec3 V, vec3 N, vec3 T, float sd, float paint, float ao, float f1, 
     // about three in five stay blank, whole patches at a time
     float blank = step(.42, lnNoise(c * vec2(.55, .62) + sd * 3.1 + mod(vBay, 97.)) * .8 + .2 * bH(c + 31., sd)); float s = max(max(band, pier), blank); s = mix(s, sl + .05 + pr * 1.5, smoothstep(.35, 1.2, ff));
     vec3 cc; float gR = bRough; vec3 bb = bBump; bClad(paint - 1., sd, m, f, dx * dim.xy, dy * dim.xy, blank * step(4.6, dim.y) * (1. + step(.5, fract(sd * .618))), cc); bBump = mix(bb, bBump, step(.5, s));
-    float shade = 1. - .55 * smoothstep(.65, .95, q.y) * (1. - s); bEmit = bEmit * (1. - s) * shade + bPane * s; bGlass = 1. - s;
+    float shade = 1. - .55 * smoothstep(.65, .95, q.y) * (1. - s); bEmit = bEmit * (1. - s) * shade + bPane * s; bGlass = max(1. - s, s * bGh);
     col = mix(col * shade, cc, s); bRough = mix(gR, bRough, s); bMetal = mix(1., bMetal, s); fr *= 1. - s;
   }
   col = mix(col, vec3(.055, .052, .05), fr); bEmit *= 1. - fr; bRough = mix(bRough, .42, fr); }
@@ -302,23 +308,23 @@ const color = /* glsl */`
   bRough = .7; bMetal = 0.; bEmit = vec3(0.); bBump = vec3(0.); bGlass = 0.; vec3 col = vec3(.5);
   vec2 dx = dFdx(vST), dy = dFdy(vST); vec3 V = normalize(vWP - cameraPosition), N = normalize(vWN), T = normalize(vWT);
   vec2 sc = id > 9.5 && id < 10.5 ? vRoom.xy * .1 : vec2(1.); float f = sqrt(max(dot(dx * sc, dx * sc), dot(dy * sc, dy * sc))) * .8;
-  bPane = vec3(0.); if (id < 5.5) { bClad(id, sd, vST, f, dx, dy, pa, col); bEmit = bPane; }
+  bPane = vec3(0.); int rg = bRg(); if (id < 5.5) { bClad(id, sd, vST, f, dx, dy, pa, col); bEmit = bPane; bGlass = bGh; }
   else if (id < 6.5) { col = vec3(.052, .050, .050); bRough = .42; bMetal = .6; }
   else if (id < 7.5) {
     // timber: boards on small undersides, coffers on wide ceilings
     if (pa > .5) { bRough = .55; bCeiling(vST, sd, f, dx, dy, col, bEmit); } else {
     float b = floor(vST.x / .20), ph = lnHash(vec2(b, sd));
-    col = mix(vec3(.38, .265, .17), vec3(.54, .40, .27), ph * (1.-smoothstep(.1,.3,f)) + .5 * smoothstep(.1, .3, f)); col *= .55 + .9 * textureGrad(tTimber, vST.yx * vec2(.22, .6) + ph, dx.yx * .4, dy.yx * .4).g; col *= 1. - .75 * bSeam(vST.x, .20, .02, f); bRough = .55; bEmit = col * vec3(1., .74, .50) * lnArt(vWP) * .07; } }
+    col = mix(vec3(.38, .265, .17), vec3(.54, .40, .27), ph * (1.-smoothstep(.1,.3,f)) + .5 * smoothstep(.1, .3, f)); col *= .55 + .9 * textureGrad(tTimber, vST.yx * vec2(.22, .6) + ph, dx.yx * .4, dy.yx * .4).g; col *= 1. - .75 * bSeam(vST.x, .20, .02, f); bRough = .55; bEmit = col * vec3(1., .74, .50) * lnArt(vWP) * .07; } if (rg > 0) { col = bRgWood(rg, col); bEmit *= rg == 4 ? .7 : 1.; } }
   else if (id < 8.5) { vec3 g = textureGrad(tGrass, vST * .31, dx * .31, dy * .31).rgb; col = g * (.55 + .7 * lnFbm(vST * .33 + sd)) * vec3(.82, .95, .6); bRough = .95;
     vec2 q = (fract(vST / 5.2 + sd * .17) - .5) * 5.2; bEmit = col * vec3(1., .68, .38) * lnArt(vWP) * (.10 + 2.4 * exp(-dot(q, q) * .9)); }   // low lamps among the planting
   else if (id < 9.5) { vec2 c = floor(vST / vec2(1.2, .6)); col = vec3(.44, .40, .34) * (.82 + .3 * lnHash(c + sd)); col *= 1. - .4 * max(bSeam(vST.x, 1.2, .01, f), bSeam(vST.y, .6, .01, f)); bRough = .62; }
   else if (id < 10.5) bWindow(V, N, T, sd, pa, ao, f, dx, dy, col);
-  else if (id < 11.5) { float n = vST.x / 1.9 + sd * .37, on = step(lnHash(vec2(floor(n), sd)), .55) * bLine(abs(fract(n) - .5) * 1.9, .42, f); on = mix(on, .24, smoothstep(.5, 1.6, f)); col = vec3(.09, .075, .06); bEmit = vec3(1., .66, .36) * on * (.12 + lnArt(vWP) * 2.6); }   // short fittings, unevenly spaced
+  else if (id < 11.5) { float n = vST.x / 1.9 + sd * .37, on = step(lnHash(vec2(floor(n), sd)), .55) * bLine(abs(fract(n) - .5) * 1.9, .42, f); on = mix(on, .24, smoothstep(.5, 1.6, f)); if (pa > .5) on = (.62 + .38 * step(.5, lnHash(vec2(floor(vST.x / 6.), sd)))) * .8; col = vec3(.09, .075, .06); bEmit = vec3(1., .66, .36) * on * (.12 + lnArt(vWP) * 2.6); }   // short fittings, unevenly spaced
   else if (id < 12.5) { float n = lnNoise(vST * 5.3 + sd), k = lnNoise(vST * 17. + sd); col = mix(vec3(.030, .055, .014), vec3(.16, .24, .06), n * k * 1.8); col = mix(col, vec3(.42, .05, .16), step(.80, n) * step(fract(sd * .413), .22)); bRough = .9; bBump = vec3((vec2(n, k) - .5) * 1.2, 0.); }
   else if (id < 13.5) {
     // very distant bays: the relief itself becomes a pattern
     vec2 c = floor(vST / vec2(9., 10.5) + vec2(0., .5 * step(.5, lnHash(floor(vST.xx / 9.) + sd)))); float h = bH(c, sd), h2 = fract(h * 13.7);
-    col = bPalette(floor(h * 5.99), floor(h2 * 255.)) * (.55 + .5 * h2); { vec2 tl; float ci; col *= .4 + .9 * bCuboids(vST * .7, 1., sd, f, tl, ci); } bMetal = .3; bRough = .5;
+    col = (rg > 0 ? bRgPal(rg, bRgFar(rg, h), h2) : bPalette(floor(h * 5.99), floor(h2 * 255.))) * (.55 + .5 * h2); { vec2 tl; float ci; col *= .4 + .9 * bCuboids(vST * .7, 1., sd, f, tl, ci); } bMetal = .3; bRough = .5;
     float win = step(.66, h2); vec2 q = fract(vST / vec2(4.5, 3.5)); float on = step(lnHash(floor(vST / vec2(4.5, 3.5)) + sd), .45);
     float g = win * mix(step(.25, q.y), .75, smoothstep(.4, 1.5, f)); col = mix(col, vec3(.09, .10, .11), g * .8); bEmit = g * mix(on, .45, smoothstep(.8, 3., f)) * vec3(1., .7, .42) * (.04 + .62 * lnArt(vWP)); }
   else { col = vec3(.70, .67, .61) * (.92 + .1 * lnNoise(vST * .8)); bRough = .7; }
@@ -341,7 +347,7 @@ export function facadeMaterial() {
   if (mat) return mat;
   const T = (n, o) => ({ value: tex('textures/' + n + '.webp', { aniso: 4, ...o }) }), S = { srgb: true };
   mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6, metalness: 1 }), 'buildings', {
-    uniforms: { tTimber: T('timber_deck_albedo', S), tConcrete: T('concrete_light_albedo', S), tStone: T('travertine_banded_albedo', S), tMetal: T('metal_brushed_albedo', S), tGrass: T('grass_albedo', S), ...mediaUniforms() },
+    uniforms: { tTimber: T('timber_deck_albedo', S), tConcrete: T('concrete_light_albedo', S), tStone: T('travertine_banded_albedo', S), tMetal: T('metal_brushed_albedo', S), tGrass: T('grass_albedo', S), ...mediaUniforms(), ...regionUniforms() },
     vPars, vertex, fPars, color, rough, normal, emissive: 'totalEmissiveRadiance = bEmit;',
   });
   const base = mat.onBeforeCompile; mat.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>

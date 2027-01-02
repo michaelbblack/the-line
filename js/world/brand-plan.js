@@ -2,7 +2,7 @@
 // ordinary shops they have taken. A brand only takes a shop whose painted room suits it, and never stands twice within three bays on
 // one level. Pure data, no three.js; the north frame, as in strip-plan.js.
 import { kindOf, BAYS } from '../config.js';
-import { variantOf, heroOf, themeAt } from '../layout.js';
+import { variantOf, heroOf, regionOf, landmarkTakes } from '../layout.js';
 import { rng } from '../core/rng.js';
 import { LUXURY } from '../districts.js';
 import { massing, USE } from './buildings-layout.js';
@@ -32,11 +32,11 @@ export function brandsOf(i) {
   let out = cache.get(i); if (out) return out; cache.set(i, out = []); if (i < 2 || i >= BAYS - 1 || kindOf(i) !== 'std' || heroOf(i) || LUXURY.bayList.includes(i)) return out;
   const M = massing(variantOf(i)), strips = stripsOf(i), near = [i - 1, i, i + 1].flatMap(j => j > 0 ? worksOf(j) : []);
   for (let level = 0; level < 5; level++) {
-    const list = []; for (const side of [-1, 1]) { if (strips.some(s => s.level === level && s.side === side)) continue; const mine = near.filter(s => s.bay === i && s.level === level && s.side === side);
+    const list = []; for (const side of [-1, 1]) { if (strips.some(s => s.level === level && s.side === side) || landmarkTakes(i, level, side)) continue; const mine = near.filter(s => s.bay === i && s.level === level && s.side === side);
       for (const c of M.levels.find(q => q.k === level && q.side === side)?.cells || []) { if (c.use !== USE.SHOP || c.state || c.x1 - c.x0 < 6.4 || c.x1 - c.x0 > 16 || Math.abs(c.x0) > 66 || Math.abs(c.x1) > 66 || c.x0 * c.x1 < 0 || Math.min(Math.abs(c.x0), Math.abs(c.x1)) < 11) continue; const f = frontOf(c); if (!f) continue;
         const n = side < 0, x0 = n ? c.x0 : -c.x1, x1 = n ? c.x1 : -c.x0, door = n ? f.door : -f.door, m = (x0 + x1) / 2; if (mine.some(s => s.x0 < x1 + .5 && s.x1 > x0 - .5)) continue;
                 list.push({ bay: i, level, side, x0, x1, rec: f.rec, room: f.room, door: door < m ? x0 + 2.35 : x1 - 2.35, seed: c.r % 99991 }); } }
-    const t = (MIX[themeAt(i)] || TURN)[(i + level) % 3]; let got = 0;
+    const t = (MIX[regionOf(variantOf(i))] || TURN)[(i + level) % 3]; let got = 0;
     for (let k = 0; k < 5 && got < 3; k++) { const n = t[(k + (i / 3 | 0) + level) % 5], b = BRANDS[n]; if (near.some(s => s.level === level && FIRMS[s.brand].logo === n)) continue; let best = null;
       for (const c of list) { const q = b[5].indexOf(c.room); if (c.n !== undefined || q < 0 || list.some(o => o.n !== undefined && o.side === c.side && Math.abs(o.x0 + o.x1 - c.x0 - c.x1) < 30)) continue; const v = q * 10 - Math.min(c.x1 - c.x0, 11) * .5; if (!best || v < best[0]) best = [v, c]; } if (best) { best[1].n = n; out.push(best[1]); got++; } }
   }

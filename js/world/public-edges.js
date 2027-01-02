@@ -1,13 +1,13 @@
 // Public realm: everything heavy about the decks and bridges. Stepped fascias with
 // planting troughs, folded copper soffits, the three kinds of bridge, and the trailing
 // growth that spills over their edges.
-import { plan } from '../layout.js';
+import { plan, regionOf } from '../layout.js';
 import { EDGE, GLASS_IN } from '../config.js';
 import { rng } from '../core/rng.js';
 import * as P from './public-plan.js';
 import * as F from './public-furniture.js';
 
-const L = -70, R = 70, INNER = 25.86;
+const L = -70, R = 70, INNER = 25.86, LEAFY = ['frames', 'tide', 'folds', 'glass'];
 
 /* -------------------------------------------------------------- foliage */
 // leaf colours: ivy, olive, sage, sunlit, amber, red, magenta
@@ -27,11 +27,12 @@ export function leafCard(K, x, y, z, nx, ny, nz, w, h, roll, col) {
  * axis 'x' or 'z' is the running direction from a to b, c the coordinate of the outer face, dir the outward sign.
  */
 export function spill(K, axis, a, b, c, dir, y, lod, seed, o = {}) {
-  const { lo = 1.2, hi = 6, mound = 1, gate = .3 } = o, at = (s, d, h) => axis === 'x' ? [s, h, c + dir * d] : [c + dir * d, h, s];
+  const { lo = 1.2, hi = 6, mound = 1, gate = .3, leafy = false } = o, at = (s, d, h) => axis === 'x' ? [s, h, c + dir * d] : [c + dir * d, h, s];
   if (lod > 1) { const w = (p, d0, d1, h0, h1) => axis === 'x' ? K.box('leaf', a, b, h0, h1, c + dir * d0, c + dir * d1, 'xXy') : K.box('leaf', c + dir * d0, c + dir * d1, h0, h1, a, b, 'zZy'); return w(0, -.8, .35, y - lo - (hi - lo) * .3, y + .5 * mound); }
   const patch = s => P.noise(s * .11 + seed * 7.3, seed * 3.1), tone = (s, i) => { const u = W01(s, i, seed), n = P.noise(s * .09 + seed * 5.7 + 40, seed + 9); return n > .73 ? ACCENT[Math.floor(seed * 3 + n * 40 + (u > .8 ? 1 : 0)) & 3] : IVY[Math.min(3, Math.floor(u * u * 4.2))]; };
-  const st = lod ? 1.9 : .36, big = lod ? 1.75 : .44, green = (s, i) => { const u = W01(s, i, seed); return IVY[Math.min(3, Math.floor(u * u * 4.2))]; };
-  if (mound) for (let s = a + st * .3, i = 0; s < b; s += st, i++) { const u = W01(s, 1, seed), t = W01(s, 2, seed), q = (.85 + .75 * u) * big * mound; const [x, h, z] = at(s + (t - .5) * .5, -.12 + .36 * t, y + .12 + .3 * q * u), e = .25 + 1.1 * W01(s, 3, seed); leafCard(K, x, h, z, axis === 'x' ? (t - .5) * .8 : dir, e, axis === 'x' ? dir : (t - .5) * .8, q * 1.25, q, u * 6.28, green(s, 0)); }
+  const st = lod ? leafy ? .75 : 1.9 : leafy ? .22 : .36, big = lod ? leafy ? .8 : 1.75 : leafy ? .36 : .44, green = (s, i) => { const u = W01(s, i, seed); return IVY[Math.min(3, Math.floor(u * u * 4.2))]; };
+  if (mound) for (let s = a + st * .3, i = 0; s < b; s += st, i++) { const u = W01(s, 1, seed), t = W01(s, 2, seed), q = (leafy ? .45 + 1.15 * u : .85 + .75 * u) * big * mound; if (leafy && t > .45 + .7 * patch(s)) continue; const [x, h, z] = at(s + (t - .5) * .5, -.12 + .36 * t, y + .12 + .3 * q * u), e = .25 + 1.1 * W01(s, 3, seed); leafCard(K, x, h, z, axis === 'x' ? (t - .5) * .8 : dir, e, axis === 'x' ? dir : (t - .5) * .8, q * 1.25, q, u * 6.28, green(s, 0)); }
+  if (leafy) return;                      // between km 10 and 79 greenery.js plants the troughs and hangs the curtains
   const sc = lod ? 2.2 : 1.15, wc = lod ? 3 : 2;
   for (let s = a + sc * .4, i = 0; s < b - .2; s += sc, i++) {
     const n = patch(s), u = W01(s, 4, seed); if (n < gate) continue; const H = lo + (hi - lo) * Math.min(1, (n - gate) / .5) * (.45 + .75 * u), w = Math.min(wc, .8 + H * .45), out = .05 + .22 * W01(s, 5, seed), T = 1.3 + .5 * u, u0 = W01(s, 6, seed), u1 = u0 + w / T, vt = H / (2 * T), k = tone(s, 1);
@@ -65,6 +66,7 @@ export function edgeSteps(v, k, s) {
   return out;
 }
 export function decks(K, v, lod) {
+  const leafy = LEAFY.includes(regionOf(v));
   for (const s of [-1, 1]) for (let k = 1; k <= 5; k++) {
     const y = k * 100, z = a => s * a, inn = s > 0 ? 'Z' : 'z';
     K.flat('pave', L, R, z(EDGE), z(GLASS_IN), y);
@@ -80,7 +82,7 @@ export function decks(K, v, lod) {
     K.flat('dark', L, R, z(27.4), z(31.6), y - 1.7, true); coffers(K, v, k, s, lod);
     for (const g of edgeSteps(v, k, s)) {
       const o = INNER - g.p, up = g.green ? .32 : .03; K.box(g.m, g.x0 + .06, g.x1 - .06, y - g.h, y + up, z(o), z(INNER + .08), inn);
-      if (g.green) { K.flat('soil', g.x0 + .2, g.x1 - .2, z(o + .12), z(INNER), y + up + .01); spill(K, 'x', g.x0 + .2, g.x1 - .2, z(o), -s, y + up, lod, v * 1.7 + k + s * .3, { lo: 1.8, hi: 5 + 18 * Math.max(0, g.n - .36), gate: .2 }); }
+      if (g.green) { K.flat('soil', g.x0 + .2, g.x1 - .2, z(o + .12), z(INNER), y + up + .01); spill(K, 'x', g.x0 + .2, g.x1 - .2, z(o), -s, y + up, lod, v * 1.7 + k + s * .3, { lo: 1.8, hi: 5 + 18 * Math.max(0, g.n - .36), gate: .2, leafy }); }
     }
     // lower edge: a broken line of blocks, some hanging well below the slab
     const r = rng(v, k, s, 655); for (const [a, b] of [...steps(r, L, -12, lod ? 9 : 5, 18), ...steps(r, 12, R, lod ? 9 : 5, 18)]) { const u = r(); if (u < .25) continue; K.box(u > .75 ? 'bronze' : 'concrete', a + .1, b - .1, y - 16 - (u > .6 ? r.range(.4, 2.4) : .1), y - 14.6 + r.range(0, 1.6), z(INNER - r.range(.2, 1)), z(26.6), inn); }
@@ -122,7 +124,7 @@ function bridgeEdges(K, v, b, lod, deep) {
       const p = r.range(.75, 1.7), h = deep + r.range(-.6, 1.1), up = r.range(.25, .6), bare = r.chance(.12), m = r.chance(.78) ? base : r.pick(['bronze', 'sand', 'steel']);
       K.box(m, c - e * .02, c + e * p, y - h, y + (bare ? .05 : up), z0 + .04, z1 - .04, e > 0 ? 'x' : 'X'); if (bare) continue;
       K.flat('soil', c + e * .08, c + e * (p - .12), z0 + .15, z1 - .15, y + up + .01);
-      spill(K, 'z', z0 + .1, z1 - .1, c + e * p, e, y + up, lod, v * 2.3 + b.level * 1.9 + e * .7 + b.x, { lo: 1.6, hi: 7.5, mound: 1.15, gate: .2 });
+      spill(K, 'z', z0 + .1, z1 - .1, c + e * p, e, y + up, lod, v * 2.3 + b.level * 1.9 + e * .7 + b.x, { lo: 1.6, hi: 7.5, mound: 1.15, gate: .2, leafy: LEAFY.includes(regionOf(v)) });
     }
   }
 }
@@ -143,7 +145,7 @@ export function bridge(K, v, b, lod, walk, solid) {
     // storey-deep bronze trusses with a second line of planting on the bottom chord
     const D = 4.6; bridgeEdges(K, v, b, lod, 1.3);
     for (const e of [-1, 1]) { const x = b.x + e * (b.w / 2 + .2); K.box('bronze', x - .4, x + .4, y - D - .5, y - D + .5, -E, E, 'zZ'); const n = lod > 1 ? 4 : lod ? 6 : 9, p = 2 * E / n; for (let i = 0; i < n; i++) { const z0 = -E + i * p, zm = z0 + p / 2; K.bar('bronze', [x, y - D + .4, z0], [x, y - 1, zm], .42, .5); K.bar('bronze', [x, y - 1, zm], [x, y - D + .4, z0 + p], .42, .5); }
-      if (lod < 2) for (const [z0, z1] of [[-24, -8], [-3, 11], [15, 25]]) spill(K, 'z', z0, z1, x + e * .4, e, y - D + .5, lod, v + b.level * 3.3 + e, { lo: 1, hi: 5.5, mound: .8, gate: .34 }); }
+      if (lod < 2) for (const [z0, z1] of [[-24, -8], [-3, 11], [15, 25]]) spill(K, 'z', z0, z1, x + e * .4, e, y - D + .5, lod, v + b.level * 3.3 + e, { lo: 1, hi: 5.5, mound: .8, gate: .34, leafy: LEAFY.includes(regionOf(v)) }); }
     K.flat('soffit', a, c, -E, E, y - D + .1, true); K.flat('dark', a, c, -E, E, y - .5, true);
     if (lod < 2) { const n = lod ? 5 : 8; for (let i = 0; i < n; i++) { const z = -E + (i + .5) * 2 * E / n, h = i % 2 ? .5 : 1.1; K.box('soffit', a + 1, c - 1, y - D - h, y - D + .1, z - 1.7, z + 1.7, 'Y'); } }
     if (!lod) K.near(b.level, () => { for (const e of [-1, 1]) F.bench(K, solid, b.x + e * (b.w / 2 - 1.1), y, 0, Math.PI / 2 * -e, 3.2); });

@@ -129,6 +129,36 @@ to 807, variants 12 to 23) is the first, Dune Plateau (bays 915 to 1129, variant
   with `wave: true`, so everything that keeps clear of granite keeps clear of them; its cells carry `soft: true`, which gives them broad shallow relief
 - bays outside a theme must come out exactly as before: the order of designs there is not touched
 
+Between km 10 and 79 four regions follow one another: `frames` (bays 72 to 189, variants 78 to 89), `tide` (190 to 307, 90 to 101), `folds` (308 to
+457, 102 to 113) and `glass` (458 to 565, 114 to 125). On the map they are The Long Frames, The Tidewater, Red Foothills and the first part of the Wadi Ranges.
+
+- `beat` in `THEMES`: the first 3 designs of each are loud and stand at every shuttle stop, the next 5 normal, the last 4 calm. None returns within four bays. The first bay of every
+  region is loud, so that one sees the change.
+- `characterOf(v, side, half)` in `buildings-layout.js` gives the massing character. A loud design always keeps the character of its region, the
+  others with chance .84 (.62 in the rest of the city). In `folds` the north wall is metal and the south wall fluted in nearly every design; two change sides at the lift core and one is turned round.
+- `LANDMARKS` in `layout.js` lists seven places inside these regions with designs of their own (variants 126 to 143). They are ordinary bays of
+  their region until somebody builds them; then set `clear: true`, and strips, works, nomads, shops and the open-air
+  schools keep off their levels (`landmarkTakes`).
+- `regionOf(v)` counts a landmark as its region: use it for finishes, planting, shops and clothes. `themeOf(v)` gives the landmark itself.
+
+The look of the four regions:
+
+- `lnRegion(X)` in `core/shared.js` gives the region (1 to 4, 0 elsewhere) to any shader; `lnRegionAir(X)` the tint of the haze and the strength of the floor mist, and exactly 1 outside.
+- `world/region-looks.js` holds one table of six finishes per region and the patterns (board marks, tide band, rust by bay, folded plates, flutes, panes, winter gardens). `buildings-material.js` only branches into it.
+- `public-materials.js`: `TONES` for paving, decks, inlay and gravel, `pbKit` for railings, kerbs and girders. `materials.js` (bronze, timber) and `systems/lifts-kit.js` (guideway, shafts) tint the same way.
+- `greenery.js`: `WAYS` has the leaf tint and the share of white shrubs, `TURN` the autumn colours by place, `strips()` the ivy on the fluted walls of `folds`.
+- `frames`: `trays()` lays rows 7, 10.5 or 14 m high with one or two drawers a half, and `drawer()` builds each with one lip and a dark slot behind. Do not cut the lips up with small relief: `FLAT` in `buildings-relief.js` keeps it off.
+- `folds`: `skinOf()` is one folded skin over a whole half, hung in front of plain cells (`plain: true`) set back at `SKIN_BACK`. Its ridge runs on from bay to bay. Whatever is fixed to a wall must leave plain cells alone, as `wallsOf()` does, or it hangs behind the metal.
+- `glass`: `winterGarden()` puts a floor edge at every 14 m of world height and the shader stands its trees on the same heights. Change both or neither. Green copper belongs to `tide`, not here.
+- `tide`: the stream is 1.3 m wider at each side, its banks flatter, with sand, sedge and wet stones; fewer trees, more reeds.
+- `systems/lifts-fronts.js` gives the lift shafts a front per region: hoops, pillars, prows, black glass.
+- `world/region-gates.js` has the named beams where each region begins, and at km 10 seven hollow beams right across the canyon.
+- Night: warm strips in the slots of `frames`, lit pillar feet in `tide`, long low lines in the folds, lit trees behind the glass. Rooms are dimmer than in the ordinary city, so that these carry.
+- Planting at the railings comes from `greenery.js` here, not from the hanging cards of `public-edges.js` (`leafy`). Red maples stay few: at the heads of some garden bridges, now and then on the floor. The crimson belongs to `frames`.
+- Paving and boards on level 4 are darker than elsewhere and mirror less, because the sun through the open roof bleaches them.
+- Large screens are rare in `frames` on purpose (about .6 a bay against 1.1 in the ordinary city): most of it is homes, and `mediaOf()` keeps screens off homes away from the stations.
+- In code passed to `surface()` the name `rg` is taken (roughness): call the region `way` there, or the shader does not compile.
+
 Rock counts are kept down on purpose: at medium quality an outcrop is a 1.5 m grid near the visitor. `tools/public-walk.mjs --with=buildings,crags` covers the new designs.
 
 ## The Seat: the government quarter (bays 566 to 581, level 2)

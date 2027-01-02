@@ -7,26 +7,28 @@ import { patch } from '../core/shared.js';
 
 export const TILE = 4;                     // metres covered by the ivy tile
 
-export function skinMaterial(tex, final) {
+export function skinMaterial(tex, final, pars) {
   return patch(new THREE.MeshStandardMaterial({ alphaTest: .5, side: THREE.DoubleSide, roughness: .85, vertexColors: true }), 'green-skin', {
     uniforms: { tIvy: { value: tex } },
     vPars: 'attribute vec4 aSkin; attribute float aBloom; varying vec2 vTile; varying vec4 vSkin; varying float vBloom, vLeaf;',
     vertex: 'vTile = uv; vSkin = aSkin; vBloom = aBloom; vLeaf = .5;',
-    fPars: 'uniform sampler2D tIvy; varying vec2 vTile; varying vec4 vSkin; varying float vBloom, vLeaf; float ivyH;',
+    fPars: 'uniform sampler2D tIvy; varying vec2 vTile; varying vec4 vSkin; varying float vBloom, vLeaf; float ivyH;' + pars,
     color: /* glsl */`{
       // a second, larger, turned and blurred reading of the tile breaks up its repeat
       vec4 t = texture2D(tIvy, vTile), t2 = texture2D(tIvy, vec2(vTile.y, -vTile.x) * .37 + .31, 3.5); ivyH = t.a;
-      float a = t.a * .8 + t2.a * .2 + vSkin.w * 1.3 - 1.;
+      float a = t.a * .8 + t2.a * .2 + vSkin.w * 1.3 - 1.; if (lnRegion(vWP.x + uOriginX) > 0) a += (lnNoise(vTile * 7.3) * .6 + lnNoise(vTile * 21.) * .4 - .62) * 1.15 * (1. - smoothstep(.55, 1., vSkin.w));      // loose at the border
       diffuseColor.a = clamp(a * 9. + .5, 0., 1.);
       vec3 leaf = t.rgb * (.35 + .75 * t.a) * (.55 + 1.5 * t2.a);
+      // between km 10 and 79 the drifts take the colour of their region, and in the first they only begin to turn
+      float bloomK = vBloom; vec3 hueK = vSkin.rgb; { int rg = lnRegion(vWP.x + uOriginX); if (rg > 0 && rg < 4 && vBloom > 0.) { hueK = lnTurn(rg, vWP, .145); if (rg == 1) bloomK *= mix(.35, 1., smoothstep(.0, .55, (vWP.x + uOriginX - 10010.) / 16520.)); } }
       // blossom: single five-petalled flowers 2-4.5 cm across on green leaves; far off they melt into a mottled tint
       vec2 q = vTile * 72., cell = floor(q); float px = sqrt(length(dFdx(q)) * length(dFdy(q))), h1 = lnHash(cell), h2 = lnHash(cell + 71.);
       vec2 c = fract(q) - vec2(.38 + .24 * h2, .38 + .24 * fract(h1 * 7.3)); float R = mix(.2, .38, fract(h2 * 5.7)), rr = length(c);
       float edge = R * (.76 + .24 * cos(5. * atan(c.y, c.x + 1e-5) + h1 * 6.28)), soft = max(px * .7, .02);
-      float one = (1. - smoothstep(edge - soft, edge + soft, rr)) * step(h1, vBloom * .85) * smoothstep(.22, .4, t.a);
-      float many = vBloom * .62 * smoothstep(.2, .5, t.a) * smoothstep(.15, .75, vBloom * .7 + lnNoise(vTile * 9.) * .5), melt = smoothstep(.22, .7, px);
-      vec3 petal = vSkin.rgb * (.75 + .5 * h2) * mix(.55, 1.15, smoothstep(0., R, rr)) + vec3(.16, .12, .02) * (1. - smoothstep(.12, .3, rr / R));
-      leaf = mix(leaf, mix(petal, vSkin.rgb * (.2 + 1. * t.a * t.a), melt), mix(one, many, melt));
+      float one = (1. - smoothstep(edge - soft, edge + soft, rr)) * step(h1, bloomK * .85) * smoothstep(.22, .4, t.a);
+      float many = bloomK * .62 * smoothstep(.2, .5, t.a) * smoothstep(.15, .75, bloomK * .7 + lnNoise(vTile * 9.) * .5), melt = smoothstep(.22, .7, px);
+      vec3 petal = hueK * (.75 + .5 * h2) * mix(.55, 1.15, smoothstep(0., R, rr)) + vec3(.16, .12, .02) * (1. - smoothstep(.12, .3, rr / R));
+      leaf = mix(leaf, mix(petal, hueK * (.2 + 1. * t.a * t.a), melt), mix(one, many, melt));
       diffuseColor.rgb *= leaf; }`,
     normal: /* glsl */`{ // relief of the single leaves
       vec2 dx = dFdx(vTile), dy = dFdy(vTile); float k = .075 / (1. + 90. * max(length(dx), length(dy)));
@@ -43,8 +45,8 @@ export function skinBuilder() {
    * o: origin, u and v: unit axes with u x v = n pointing out of the surface; w, h: extent; cell: grid pitch.
    * at(s, t) -> { cover 0..1, out: metres, bloom 0..1, hue: [r,g,b], tint: [r,g,b] } or null; tile(s, t) -> metres along the tile axes.
    */
-  function sheet({ o, u, v, n, w, h, cell, at, tile }) {
-    const nu = Math.max(1, Math.round(w / cell)), nv = Math.max(1, Math.round(h / cell)), row = nu + 1, base = P.length / 3, cov = [];
+  function sheet({ o, u, v, n, w, h, cell, at, tile, cols = 1 }) {
+    const nu = Math.max(cols, Math.round(w / cell)), nv = Math.max(1, Math.round(h / cell)), row = nu + 1, base = P.length / 3, cov = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const s = i * w / nu, t = j * h / nv, a = at(s, t) || at.none || { cover: 0, out: 0 }, [tu, tv] = tile(s, t), d = a.out;
       P.push(o[0] + u[0] * s + v[0] * t + n[0] * d, (a.lift || 0) + o[1] + u[1] * s + v[1] * t + n[1] * d, o[2] + u[2] * s + v[2] * t + n[2] * d);

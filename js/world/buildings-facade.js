@@ -65,11 +65,20 @@ function balcony(F, kind, u0, u1, v, p, c, r) {
   } else { g.front(F, u0, u1, v + .06, v + 1.04, p - .03); g.sideU(F, u0 + .03, -1, v + .06, v + 1.04, 0, p); g.sideU(F, u1 - .03, 1, v + .06, v + 1.04, 0, p); f.set(ID.DARK); f.box(F, u0, u1, v + 1.04, v + 1.09, p - .07, p, FRONT | TOP); }
 }
 
+/** Wadi Ranges: a sheet of dark glass over gardens 14 m high (bGarden in region-looks.js). The only bars are the floors the trees stand on. */
+function winterGarden(F, W0, H0, c, lod, aoT, flat) {
+  const m = W.mass, f = W.fine, mu = .14, nx = near(W0 / 4.67); m.set(ID.BLUE, c.sd); ring(m, F, W0, H0, mu, mu, mu);
+  glass(m, F, mu, W0 - mu, mu, H0 - mu, -.06, nx, near(H0 / 14), 7, ROOM.OFFICE, c.sd, 1, aoT); if (lod > 1) return;
+  const y0 = F.O[1] % 100 - 14, v0 = (14 - (y0 % 14 + 14) % 14) % 14;
+  for (let v = v0; v < H0 - .6; v += 14) { if (v < .6) continue; f.set(ID.DARK, c.sd); f.box(F, 0, W0, v - .26, v + .26, -.06, flat ? .12 : .34, FRONT | TOP | BOTTOM, 1, .7); }
+}
+
 /** Real facade on one face. H0 x W0 metres; blank = no projections (portal walls, flanks). */
 export function facade(F, W0, H0, c, lod, aoT = 1, flat = false) {
   const m = W.mass, f = W.fine, r = rng(c.r, 7), use = c.use, s = SPEC[use];
   if (!s || W0 < 2.6 || H0 < 2.9) { m.set(c.pal, c.sd, upright(c)); m.front(F, 0, W0, 0, H0, 0, 1, aoT); return; }
   const [rw, fh, rec0, depth, kind, pier] = s;
+  if (use === USE.GLASS && 'GMW'.includes(c.style)) return winterGarden(F, W0, H0, c, lod, aoT, flat);
   const mu = use === USE.GLASS ? .12 : .35, mb = use === USE.GLASS ? .15 : .3, mt = .4, rec = flat ? Math.min(rec0, .6) : rec0;
   const w = W0 - 2 * mu, h = H0 - mb - mt, nx = near(w / rw), ny = near(h / fh), dw = w / nx, dh = h / ny;
   m.set(c.pal, c.sd); ring(m, F, W0, H0, mu, mb, mt); reveal(m, F, mu, W0 - mu, mb, H0 - mt, rec, c);
@@ -88,7 +97,7 @@ export function facade(F, W0, H0, c, lod, aoT = 1, flat = false) {
     f.set(ID.DARK); for (let i = 0; i < nx; i++) { const u = mu + (i + .5) * dw; f.box(F, u - .07, u + .07, mb, H0 - mt, -rec, -rec + .2, FRONT | SIDES); }
     for (let i = 0; i < ny; i++) if (r.chance(.6)) { const j = r.int(0, nx - 1), u = mu + j * dw; balcony(F, r.chance(.5) ? 0 : 3, u + .3, u + dw - .3, mb + i * dh + .02, r.range(1, 1.8), c, r); }
   } else if (use === USE.HOME) {
-    const type = [0, 1, 0, 2, 3, 3, 0][c.sd % 7], through = c.style === 'H' || c.style === 'T' || c.style === 'L' || c.style === 'D' ? r.chance(.6) : false, p = r.range(1.1, 2.1);
+    const type = [0, 1, 0, 2, 3, 3, 0][c.sd % 7], through = c.style === 'H' || c.style === 'T' || c.style === 'L' || c.style === 'D' || 'KJNW'.includes(c.style) ? r.chance(.6) : false, p = r.range(1.1, 2.1);
     for (let i = 0; i < ny; i++) {
       const v = mb + i * dh + slab;
       if (lod) { if (r.chance(.8)) { const a = through ? 0 : r.int(0, nx - 1), b = through ? nx : Math.min(nx, a + r.int(1, 2)), u0 = mu + a * dw + .15, u1 = mu + b * dw - .15, up = type > 1 ? .8 : .1; f.set(c.pal, c.sd); f.box(F, u0, u1, v - .24, v + up, 0, p, FRONT | TOP | (c.r >> i & 1 ? UPOS : UNEG)); f.set(ID.TIMBER, c.sd); f.sideV(F, v - .24, -1, u0, u1, 0, p, .9, .5); } continue; }
@@ -117,6 +126,42 @@ export function wall(F, W0, H0, c, lod, { aoT = 1, amp = 2.4, hang = 0, deep = t
     if (rec > .8) { W.rail.front(F, h.u0, h.u1, h.v0, h.v0 + 1.05, -.12); f.set(ID.DARK); f.box(F, h.u0, h.u1, h.v0 + 1.05, h.v0 + 1.1, -.16, -.08, FRONT | TOP); }
   }
   if (lod < 2 && amp > 0) cuboids(f, F, panels, c, lod, amp, hang, 1, lod > 0 || !deep);
+}
+
+/**
+ * A drawer of The Long Frames: one box of concrete as long as the row, its lip unbroken, and everything else three or four metres
+ * inside it: a planted edge, dark rooms, thin floors that stop short of the lip. Two in three carry a strip of warm light in the top reveal.
+ */
+function drawer(F, W0, H0, c, lod, aoT) {
+  const m = W.mass, f = W.fine, r = rng(c.r, 23), [rw, , , depth, kind] = SPEC[c.use], lip = .62, rec = r.range(3, 4.2), u0 = lip, u1 = W0 - lip, v0 = lip + .1, v1 = H0 - lip, ny = near((v1 - v0) / 3.5), nx = near((u1 - u0) / rw), dh = (v1 - v0) / ny;
+  m.set(c.pal, c.sd); ring(m, F, W0, H0, lip, v0, lip); m.sideU(F, u0, 1, v0, v1, -rec, 0, .8, .25); m.sideU(F, u1, -1, v0, v1, -rec, 0, .8, .25); m.sideV(F, v0, 1, u0, u1, -rec, 0, 1, .45); m.sideV(F, v1, -1, u0, u1, -rec, 0, .6, .16);
+  glass(m, F, u0, u1, v0, v1, -rec, nx, ny, depth, kind, c.sd, .62, .30);
+  if (c.r % 3) { m.set(ID.LAMP, c.sd, 1); m.front(F, u0 + .5, u1 - .5, v1 - .30, v1 - .12, -rec + .5); }
+  if (lod > 1) return;
+  for (let i = 1; i < ny; i++) { f.set(c.pal, c.sd); f.box(F, u0, u1, v0 + i * dh - .13, v0 + i * dh + .13, -rec, -rec * .42, FRONT | TOP | BOTTOM, .8, .4); if (lod < 1) W.rail.front(F, u0, u1, v0 + i * dh + .13, v0 + i * dh + 1.1, -rec * .42 - .08); }
+  if (c.r % 5 < 2) { f.set(c.pal, c.sd + 3); f.box(F, u0, u1, v0, v0 + .55, -.5, 0, TOP | BACK, .9, .6); }      // the trough greenery.js plants (drawerEdges in buildings-layout.js)
+  else { W.rail.front(F, u0, u1, v0, v0 + 1.05, -.2); f.set(ID.DARK); f.box(F, u0, u1, v0 + 1.05, v0 + 1.1, -.24, -.16, FRONT | TOP); }
+  if (!lod) { f.set(c.pal, c.sd); for (let u = u0 + r.range(5, 9); u < u1 - 4; u += r.range(6, 11)) f.box(F, u - .16, u + .16, v0, v1, -rec, -rec * .6, FRONT | SIDES, .7, .3); }      // a few fins far inside
+}
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+/** The folded skins of Red Foothills (skinOf in buildings-layout.js): every triangle a face of its own, with a gable at either end and a cap. */
+function skins(L) {
+  const m = W.mass, s = L.side, y = L.k * 100;
+  for (const K of L.skins) {
+    const P = ([x, h, d]) => [x, y + h, s * d], face = (pts, out) => { let n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))); if (dot(n, out) < 0) { pts = [...pts].reverse(); n = n.map(q => -q); } return [pts, n]; };
+    K.tris.forEach(([q, low], i) => {
+      let [p, n] = face(q.map(P), [0, 0, -s]);
+      // the edge nearest the level is the first: the louvres run along it, and the shader finds the creases from the shape of the triangle
+      let b = 0, best = 9; for (let j = 0; j < 3; j++) { const e = sub(p[(j + 1) % 3], p[j]), t = Math.abs(e[1]) / Math.hypot(...e); if (t < best) { best = t; b = j; } } p = [p[b], p[(b + 1) % 3], p[(b + 2) % 3]];
+      const e = sub(p[1], p[0]), len = Math.hypot(...e), t = e.map(q => q / len), up = cross(n, t), c = sub(p[2], p[0]), rnd = hash(K.sd, i, 5);
+      m.set(ID.BRONZE, rnd & 255, 9).rooms(0, 0, 0, low ? (rnd >> 8) % 100 < 72 ? 1 : 0 : (rnd >> 8) % 100 < 14 ? 1 : 0); m.r0 = Math.min(255, Math.round(len * 10)); m.r1 = Math.min(255, Math.max(0, Math.round((dot(c, t) + 6) * 10))); m.r2 = Math.min(255, Math.round(dot(c, up) * 10));
+      m.poly(p, n, t, 1, 1, () => low ? .8 : 1);
+    });
+    m.rooms(4, 3.5, 5, 0); const M = K.P[0].length - 1;
+    for (const [col, nx] of [[K.P[0], -K.t], [K.P[K.P.length - 1], K.t]]) for (let j = 0; j < M; j++) { const [p, n] = face([col[j], col[j + 1], [col[0][0], col[j + 1][1], K.back], [col[0][0], col[j][1], K.back]].map(P), [nx, 0, 0]); m.set(ID.BLUE, K.sd); m.poly(p, n, [0, 1, 0], 1, 1, () => .7); }
+    for (let i = 0; i < K.P.length - 1; i++) for (const [j, v] of [[M, 1], [0, -1]]) { const A = K.P[i][j], B = K.P[i + 1][j], [p, n] = face([A, B, [B[0], B[1], K.back], [A[0], A[1], K.back]].map(P), [0, v, 0]); m.set(v > 0 ? ID.LAWN : ID.TIMBER, K.sd); m.poly(p, n, [1, 0, 0], 1, 1, () => v > 0 ? .9 : .5); }
+  }
 }
 
 /** Boulevard frontage, 14 m high: arcaded shops below, two storeys or a tall hall above. */
@@ -219,6 +264,7 @@ export function buildLevel(L, lod, solids) {
     if (c.use !== USE.PORTAL && c.use !== USE.VOID) {
       if (c.use === USE.SHOP) shopfront(F, w, h, c, lod, false, solids && (rec => { const p = (x0, x1, d0) => solids.push({ x0, x1, y0: y, y1: y + 14, z0: s > 0 ? d0 : -98, z1: s > 0 ? 98 : -d0 }); p(c.x0, c.x1, c.d + rec); p(c.x0, c.x0 + .55, c.d); p(c.x1 - .55, c.x1, c.d); }));
       else if (c.use === USE.BLIND) { m.set(c.pal, c.sd); m.front(F, 0, w, 0, h, 0, 1, aoT); }
+      else if ((c.style === 'K' || c.style === 'J') && !SOLID.has(c.use) && w > 6 && h > 5) drawer(F, w, h, c, lod, aoT);
       else if (SOLID.has(c.use)) wall(F, w, h, c, lod, { aoT, amp: c.fixed ? .9 : Math.min(3, c.d - 12), hang: Math.min(5, hangs.get(c) || 0) });
       else if (lod < 2) facade(F, w, h, c, lod, aoT); else painted(m, F, w, h, c, 1, aoT);
       const D = faceDesert(s, c.x0, c.x1, y + c.y0, GLASS_IN); painted(m, D, w, h, c, 1, 1, SOLID.has(c.use) || c.use === USE.BLIND ? USE.OFFICE : c.use);
@@ -255,7 +301,7 @@ export function buildLevel(L, lod, solids) {
     const F = faceFlat(s, 1, q.x0, y + q.y, q.d0, q.d1), w = q.x1 - q.x0, d = q.d1 - q.d0, t = isTerrace(q), front = s > 0; m.set(t ? ID.LAWN : q.c.pal, q.c.sd); m.quad(F, 0, 0, 0, w, 0, 0, 0, d, 0, w, d, F.N, F.U, front ? .7 : 1, front ? .7 : 1, front ? 1 : .7, front ? 1 : .7);
     if (t && lod < 3) { const G = faceCanyon(s, q.x0, q.x1, y + q.y, q.d0); m.set(q.c.pal, q.c.sd); m.box(G, 0, w, 0, PARAPET, -.35, 0, lod < 1 ? FRONT | TOP | BACK | SIDES : FRONT | TOP); if (lod < 2 && d > 4) { m.set(ID.PAVE, q.c.sd); m.sideV(G, .03, 1, .35, w - .35, -2, -.35); } }
   }
-  bars(L, lod); pods(L, lod);
+  skins(L); bars(L, lod); pods(L, lod);
 }
 
 /**

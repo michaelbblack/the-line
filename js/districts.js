@@ -27,8 +27,9 @@ const reach = (x0, x1) => ({ bays: null, x0, x1, km0: round(kmOf(x0)), km1: roun
 // ------------------------------------------------------------------ regions
 // A partition of the whole length, cut on bay edges. colour is one of the map's own inks
 // (css/style.css); token is its custom property. ground: lowest and highest real ground in
-// the stretch, metres above the sea. built: what is hand-made there today. Inside, every
-// region but the first two is the standard city: the twelve bay variants, a lift core every
+// the stretch, metres above the sea. built: what is hand-made there today. The Landing, The Scarp and
+// East End are the standard city, twelve bay variants; the others have designs of their own (THEMES in layout.js,
+// where the last 42 bays of the Wadi Ranges are The Seat and Midway Park). Everywhere a lift core every
 // 140 m, a shuttle stop every 840 m on levels 1-4, a station every 3.5 km, the open roof.
 const region = (id, name, b0, b1, token, colour, ground, character, see, built) => ({ id, name, ...span(b0, b1), token, colour, ground, character, see, built });
 export const REGIONS = [
@@ -40,18 +41,22 @@ export const REGIONS = [
     'The first city modules behind the harbour, where every district drawn by hand stands.',
     ['the three hand-designed districts and the opening views', 'tan knolls, a rock outcrop between km 6 and 10, the sea two or three kilometres to the south'],
     ['Lantern Row, the luxury shopping street', 'The Stadium, in the roof of the city', 'Anwar Parade, the commercial blocks', 'The Basins', 'The Shore', 'Water Parasols', 'the first shade roof outside the south wall']),
-  region('plain', 'Gulf Plain', 72, 307, '--steel', '#8fa3a8', [6, 33],
-    'Thirty kilometres of pale gravel plain with the gulf never far to the south.',
-    ['flat gravel and braided wadi beds, stray dune fields', 'the sea on the south side, closest (about 1 km) near km 39 where the ground is almost at sea level', 'low ranges far off'],
-    []),
+  region('frames', 'The Long Frames', 72, 189, '--steel', '#8fa3a8', [17, 33],
+    'Beyond the first modules the city changes character for the first time: the walls are laid in long horizontal boxes, homes for the most part, pushed in and pulled out like drawers, with a dark slot behind every lip.',
+    ['long rows of homes one above another, each at a depth of its own', 'quiet walls with few openings between them', 'pale gravel plain outside, the gulf to the south, low ranges far off'],
+    ['eighteen building designs of its own', 'the gate of seven hollow beams at km 10']),
+  region('tide', 'The Tidewater', 190, 307, '--water', '#3d7f97', [6, 33],
+    'Inland of the harbour quarter the gulf comes closest here. Indoors the walls stand upright: slender pillars side by side in clusters, each to a height of its own.',
+    ['clusters of square pillars from above the shops to the next deck', 'low, broad rows of homes under a terrace', 'the sea on the south side, closest (about 1 km) near km 39 where the ground is almost at sea level', 'braided wadi beds and stray dune fields outside'],
+    ['seventeen building designs of its own']),
   region('foothills', 'Red Foothills', 308, 457, '--rock', '#a98a6c', [34, 170],
-    'The plain gives way to brown-red granite and the ground starts to climb.',
-    ['granite rising out of flat wadi floors', 'crags closing on the wall from km 55', 'the last of the gulf falling behind near km 64'],
-    []),
+    'The plain gives way to brown-red granite and the ground starts to climb. Inside, the two walls are unlike: folded metal under one broken ridge on the north, tall fluted stone with ivy on the south.',
+    ['deep metal noses over the walks, with long low lines of light in the folds at night', 'here and there the two sides changing places at a lift core', 'granite rising out of flat wadi floors', 'crags closing on the wall from km 55', 'the last of the gulf falling behind near km 64'],
+    ['sixteen building designs of its own']),
   region('ranges', 'Wadi Ranges', 458, 607, '--soft', '#55625f', [156, 275],
-    'All granite: broken ranges 450 to 700 m high with a pale wadi between rock and mirror.',
-    ['jointed crags, spurs and bays beside the wall', 'black dolerite dykes across the granite', 'the ranges doubled in the glass'],
-    []),
+    'All granite: broken ranges 450 to 700 m high with a pale wadi between rock and mirror. Up to km 79 the city is tall sheets of nearly black glass, narrow masses parted by deep slots, and winter gardens with trees standing storey over storey.',
+    ['glass fronts eight to twenty storeys high', 'jointed crags, spurs and bays beside the wall', 'black dolerite dykes across the granite', 'the ranges doubled in the glass'],
+    ['fifteen building designs of its own up to km 79', 'The Seat, the government quarter', 'Midway Park']),
   region('crags', 'High Crags', 608, 807, '--ink', '#18211f', [254, 618],
     'The mountain stretch: ranges up to 900 m crowd both walls, and inside, granite stands in the face of the city.',
     ['twelve building designs of its own in granite, slate, rusted copper and charred larch', 'crags rising from the garden to the roof between the shops, lit from their feet at night', 'juniper, maple and moss, and weathered stacks beside the stream', 'the wadi between rock and mirror at km 92 to 94', 'boulders and scree at the foot of the glass', 'the wall shading the wadi in the morning, the rock lit above it'],
