@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // Surface ids, decoded in buildings-material.js
 export const ID = { STEEL: 0, BLUE: 1, BRONZE: 2, STONE: 3, SAND: 4, TERRA: 5, DARK: 6, TIMBER: 7, LAWN: 8, PAVE: 9, GLASS: 10, LAMP: 11, HEDGE: 12, FAR: 13, PLAIN: 14 };
 // Rooms behind glass
-export const ROOM = { HOME: 0, OFFICE: 1, STUDIO: 2, LIBRARY: 3, CLASS: 4, HALL: 5, SHOP: 6, SPORT: 7, CAFE: 8 };
+export const ROOM = { HOME: 0, OFFICE: 1, STUDIO: 2, LIBRARY: 3, CLASS: 4, HALL: 5, SHOP: 6, SPORT: 7, CAFE: 8, TRADE: 9 };      // TRADE + n: the shop of sign n in buildings-material.js
 export const FRONT = 1, UPOS = 2, UNEG = 4, TOP = 8, BOTTOM = 16, BACK = 32;
 export const SIDES = UPOS | UNEG, SHELL = FRONT | SIDES | TOP | BOTTOM;
 

@@ -175,6 +175,14 @@ function settle(R, w, from, tri, n) {
 function window_(R, put) { for (let u = .6; u < R.w - .5; u += 1.05) if (Math.abs(u - R.door) > DOOR + .45) put(u); }
 
 /** Builds one shop into S (surfaces), B (pictures) and G (glass quads). Returns { solid, staff, spots } with real frame x and z. */
+/** The same shop from the next block, where its room is not built: flat bands in the colours of its floor, walls and lamps, over the painted
+ *  window of the facade, so that the shop one walks up to is the one seen from afar. put(hex, glow) sets the surface. */
+export function farShop(S, put, shop, y, seed, colours) {
+  const look = OWN[shop.id] || LOOK[shop.trade], a = shop.x0 + WALL, b = shop.x1 - WALL, z = FRONT + .09, n = Math.max(2, Math.round((b - a) / 2)), r = rng(seed, 77);
+  put(look[0], .22); S.front(a, b, y, y + .7, z); put(look[2], .5); S.front(a, b, y + .7, y + 3, z); put(look[1], .6); S.front(a, b, y + 3, y + 4, z); put(look[3], 1.5); S.front(a, b, y + 4, y + 4.25, z); put(look[1], .5); S.front(a, b, y + 4.25, y + HIGH, z);
+  for (let k = 0; k < n * 2; k++) { const u = a + (b - a) * (k + .2 + .4 * r()) / (n * 2), h = .5 + r() * 1.3; put(k % 3 ? look[1] : colours[1], .45); S.front(u, u + .5, y + .7, y + .7 + h, z + .01); }
+  put(0x0d0d10, 0); for (let k = 0; k <= n; k++) { const u = a + (b - a) * k / n; S.front(u - .04, u + .04, y, y + HIGH, z + .02); } S.front(a, b, y + 3, y + 3.08, z + .02); put(colours[0], .05); S.front(a, b, y + HIGH, y + shop.open, z);
+}
 export function buildShop(S, B, G, shop, y, seed, colours) {
   const R = new Room(S, B, G, shop, y, seed), w = R.w, look = R.look = OWN[shop.id] || LOOK[shop.trade], x0 = R.x0, x1 = x0 + w, from = S.p.length / 3, z = d => FRONT - d; R.light = new THREE.Color(look[3]);
   // floor in small squares, so that it can darken under things; walls and ceiling in strips

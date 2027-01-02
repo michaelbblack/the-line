@@ -131,9 +131,61 @@ void bCeiling(vec2 m, float sd, float f, vec2 dx, vec2 dy, out vec3 col, out vec
   vec2 c = vec2(ex - wx * .5, ey - L * .5); float n = L > 4.6 ? 3. : 2., gap = 1.15, u = c.y + gap * n * .5, s = clamp(floor(u / gap), 0., n - 1.); vec2 d = vec2(c.x, u - (s + .5) * gap); float dd = dot(d, d);
   float cap = 1. - smoothstep(.065, .075 + f, sqrt(dd)), small = min(1., .012 / (f * f + 1e-5)), ring = bLine(abs(sqrt(dd) - .105), .02, f);
   col *= 1. - spots * .7 * ring; glow += spots * vec3(1., .70, .42) * ((.10 + art * 3.4) * cap * small + art * col * 1.1 * exp(-dd * 5.)); }
-float bPerson(vec2 p){ return max(step(length((p - vec2(0., 1.02)) / vec2(.22, .56)), 1.), max(step(length(p - vec2(0., 1.62)), .115), step(abs(p.x), .15) * step(p.y, .9))); }
+/* Somebody seen through a window: 0 nobody, 1 clothes, 2 skin, 3 hair or scarf, 4 trousers. */
+float bPerson(vec2 p, float robe){
+  float x = abs(p.x), y = p.y; if (y < 0. || y > 1.76 || x > .27) return 0.;
+  if (length((p - vec2(0., 1.62)) / vec2(.088, .125)) < 1.) return y > 1.67 || x > .066 ? 3. : 2.; if (y > 1.44 && y < 1.54 && x < .05) return 2.;
+  float w = y > .92 ? mix(.15, .2, smoothstep(.92, 1.34, y)) * sqrt(clamp((1.5 - y) / .1, 0., 1.)) : robe > .5 ? mix(.25, .16, y / .92) : .155;
+  if (x < w) return y < .92 && robe < .5 ? (x < .016 && y < .8 ? 0. : 4.) : 1.;
+  return x > .205 && x < .262 ? (y > .86 && y < 1.36 ? 1. : y > .76 && y <= .86 ? 2. : 0.) : 0.; }
+/* The painted shops, one for each sign on the facades. n: 0 bakery 2 coffee 3 clinic 5 gallery 6 workshop 7 flowers 8 grocer 10 tailor 11 studio 12 pharmacy 13 kitchen 14 museum 15 lobby */
+vec3 bTradeWall(float n){
+  return n < 1. ? vec3(.66, .50, .33) : n < 3. ? vec3(.20, .25, .21) : n < 4. ? vec3(.72, .80, .78) : n < 6. ? vec3(.80, .80, .78) : n < 7. ? vec3(.46, .42, .37) : n < 8. ? vec3(.50, .58, .46) : n < 9. ? vec3(.62, .64, .54)
+    : n < 11. ? vec3(.34, .22, .17) : n < 12. ? vec3(.58, .57, .58) : n < 13. ? vec3(.78, .84, .80) : n < 14. ? vec3(.74, .73, .68) : n < 15. ? vec3(.16, .17, .20) : vec3(.44, .31, .20); }
+vec3 bGoodsHue(float n, float h){
+  float k = fract(h * 41.7); vec3 a, b, c, d;
+  if (n < 1.) { a = vec3(.62, .36, .13); b = vec3(.76, .52, .24); c = vec3(.44, .22, .08); d = vec3(.84, .68, .42); }
+  else if (n < 3.) { a = vec3(.78, .74, .66); b = vec3(.34, .18, .09); c = vec3(.70, .42, .18); d = vec3(.12, .13, .12); }
+  else if (n < 8.) { a = vec3(.80, .16, .26); b = vec3(.88, .62, .12); c = vec3(.82, .46, .62); d = vec3(.86, .84, .78); }
+  else if (n < 9.) { a = vec3(.72, .12, .08); b = vec3(.24, .50, .12); c = vec3(.88, .48, .06); d = vec3(.86, .74, .18); }
+  else if (n < 11.) { a = vec3(.12, .15, .24); b = vec3(.60, .54, .44); c = vec3(.34, .10, .12); d = vec3(.24, .28, .22); }
+  else { a = vec3(.86, .88, .88); b = vec3(.16, .52, .40); c = vec3(.20, .40, .66); d = vec3(.84, .52, .30); }
+  return (k < .25 ? a : k < .5 ? b : k < .75 ? c : d) * (.8 + .35 * h); }
+/* A wall of the shop, b in metres along it and up; lit: what shines there. */
+vec3 bTradeBack(float n, vec2 b, float len, float back, float sd, float f, vec3 wall, inout float lit){
+  vec3 col = wall, q; float m = smoothstep(.03, .14, f), x = b.x, y = b.y, mid = x - len * .5;
+  if (n < 1. || n > 1.5 && n < 2.5 || n > 7.5 && n < 8.5 || n > 11.5 && n < 12.5) {                      // shelves of goods
+    float P = n < 1. ? .46 : n > 7.5 && n < 9. ? .5 : .4, wd = n < 1. ? .26 : n < 3. ? .17 : n < 9. ? .15 : .12, top = n < 3. && n > 1. ? 2.05 : 2.5, lo = n < 3. ? 1.0 : .25, sh = floor((y - lo) / P), fy = y - lo - sh * P, it = floor(x / wd), fx = (x / wd - it - .5) * wd;
+    float bl = floor(x / (n < 9. && n > 7. ? .9 : .5)), h = bH(vec2(bl, sh), sd + n), hi = bH(vec2(it, sh), sd), tall = P * (n < 1. ? .42 : .5 + .25 * fract(h * 9.1));
+    if (y > lo && y < top) { vec3 g = bGoodsHue(n, h) * (.82 + .3 * hi); float in_ = step(.03, fy) * step(fy, tall) * step(abs(fx), wd * .44) * step(.08, hi); if (n < 1.) in_ *= step(length(vec2(fx / (wd * .46), (fy - .03) / tall)), 1.);
+      col = mix(wall * .5, g, mix(in_, .5, m)); col = mix(col, vec3(.62, .50, .36), step(fy, .03) * (1. - m)); lit += .10 * step(P - .05, fy); }
+    if (n > 1. && n < 3. && y > 2.25 && y < 3.05 && abs(mid) < min(len * .32, 2.2)) { col = vec3(.035, .04, .038); float ln = fract((y - 2.25) / .13); col = mix(col, vec3(.75, .70, .58), step(.35, ln) * step(ln, .7) * step(.3, bH(floor(vec2(x / .09, y / .13)), sd)) * (1. - m)); } }
+  else if (n < 4.) { if (y < 1.1) col = vec3(.50, .68, .66); col = mix(col, vec3(.3, .42, .42), step(abs(y - 1.1), .02)); }
+  else if (n < 6.) { float c = floor(x / 2.3), h = bH(vec2(c, 3.), sd); vec2 p = vec2((x / 2.3 - c - .5) * 2.3, y - 1.75), s = vec2(.55 + .35 * h, .5 + .35 * fract(h * 7.)); if (abs(p.x) < s.x && abs(p.y) < s.y) { vec2 u = p / s; float a = lnNoise(p * 1.7 + h * 50.), e = step(.0, sin(u.x * (2. + 5. * h) + u.y * 3. * fract(h * 5.) + a * 4.)); col = mix(.5 + .45 * cos(6.28 * (h + vec3(0., .33, .67))), .5 + .4 * cos(6.28 * (fract(h * 3.7) + vec3(.1, .4, .6))), e) * .8; col = mix(col, vec3(.85, .82, .74), step(.9, max(abs(u.x), abs(u.y)))); } }
+  else if (n < 7.) { if (y > .95 && y < 2.3) { col = vec3(.56, .42, .26); vec2 c = floor(b / vec2(.34, .45)), p = (b / vec2(.34, .45) - c - .5) * vec2(.34, .45); float h = bH(c, sd), a = step(abs(p.x), .02) * step(abs(p.y), .17), e = step(length(p - vec2(0., .12)), .035 + .04 * h) + step(abs(p.y - .14), .03) * step(abs(p.x), .09) * step(.5, h); col = mix(col, h > .6 ? vec3(.78, .26, .06) : vec3(.08, .09, .10), min(1., a + e) * step(.15, h) * (1. - m)); } else if (y < .95) col = vec3(.24, .25, .27) * (.8 + .4 * step(.03, fract(y / .24) * .24)); }
+  else if (n < 8.) { float h = bH(floor(b / vec2(.19, .17)), sd), hb = bH(vec2(floor(x / .55), floor(y / .6)), sd + 2.); col = mix(vec3(.07, .16, .05), vec3(.18, .34, .10), lnNoise(b * 9. + sd)); if (y < 2.4) { vec2 p = (fract(b / vec2(.19, .17)) - .5) * vec2(.19, .17); col = mix(col, bGoodsHue(n, hb) * (.8 + .4 * h), mix(step(length(p), .035 + .05 * h) * step(.3, fract(y / .6)), .3, m)); } else col = mix(col, wall, smoothstep(2.4, 2.7, y)); }
+  else if (n < 11.) { float c = floor(x / .1), h = bH(vec2(c, floor(x / 1.6)), sd); if (y > .7 && y < 1.75) col = mix(wall * .35, bGoodsHue(n, h), mix(step(.75 + .35 * fract(h * 5.), y) * step(.12, fract(x / .1)), .6, m)); else if (abs(y - 1.78) < .025) col = vec3(.7, .6, .42); else if (y > 2. && y < 2.9) { float r = floor(y / .15), k = bH(vec2(floor(x / .7), r), sd); col = bGoodsHue(n, k) * (.6 + .5 * step(.03, fract(y / .15) * .15)); } }
+  else if (n < 12.) { if (back > .5 && abs(mid) < len * .3 && y < 2.9) col = mix(vec3(.72, .36, .24), vec3(.30, .46, .52), step(.5, lnHash(vec2(sd, 4.)))) * (.85 + .2 * y / 2.9); else col *= .9 + .1 * step(.03, fract(x / 1.2)); }
+  else if (n < 14.) { vec2 t = fract(b / vec2(.2, .1) + vec2(.5 * mod(floor(y / .1), 2.), 0.)); col = wall * mix(1., .8, step(min(t.x * .2, t.y * .1), .008) * (1. - m)); if (back > .5 && y > 2.1 && y < 2.9 && abs(mid) < len * .34) col = vec3(.50, .51, .52) * (.7 + .5 * (y - 2.1)); else if (y > 1.35 && y < 1.95) { float c = floor(x / .36), h = bH(vec2(c, 1.), sd); vec2 p = vec2((x / .36 - c - .5) * .36, y - 1.62); col = mix(col, h > .5 ? vec3(.62, .30, .12) : vec3(.10), step(length(p), .09 + .05 * h) * step(.2, h)); } else if (y < .95) col = vec3(.44, .46, .47); }
+  else if (n < 15.) { float c = floor(x / 1.9), h = bH(vec2(c, 7.), sd); vec2 p = vec2((x / 1.9 - c - .5) * 1.9, y); if (abs(p.x) < .6 && y > .9 && y < 2.3) { col = vec3(.50, .42, .30); float r = .10 + .13 * sin(clamp((y - 1.) / (.55 + .4 * h), 0., 1.) * 3.14) + .05 * h; if (abs(p.x) < r && y > 1. && y < 1.6 + .4 * h) col = mix(vec3(.42, .20, .10), vec3(.14, .30, .30), step(.5, h)) * (1.1 - 2.5 * abs(p.x)); else lit += .05; } }
+  else { float sl = mix(1., 0., max(smoothstep(.008, .035, f), 1. - back)); col = wall * mix(.86, .6 + .36 * step(.06, fract(x / .32) * .32), sl); if (back > .5 && abs(mid) < 1.3 && abs(y - 1.9) < .5) col = vec3(.60, .46, .24); }
+  return col; }
+/* What stands on the floor: i 0 at the back, 1 near the window. True where a hits something. */
+bool bTradeFit(float n, int i, vec2 a, float w, float sd, inout vec3 col, out float lit){
+  lit = 0.; float x = a.x, y = a.y, h0 = lnHash(vec2(sd, n + 2.)); if (y > 2.) return false; bool cafe = n < 3. || n > 12.5 && n < 13.5, show = n > 4.5 && n < 5.5 || n > 13.5 && n < 14.5;
+  if (show) { float c = floor(x / 2.4 + h0 + float(i) * .4), lx = (fract(x / 2.4 + h0 + float(i) * .4) - .5) * 2.4, h = bH(vec2(c, float(i)), sd + 1.); if (h < .35) return false; if (abs(lx) < .26 && y < .95) { col = vec3(.84) * (.8 + .6 * lx); return true; }
+    float r = .07 + .12 * abs(sin((y - .95) * (4. + 4. * h))); if (y >= .95 && y < 1.35 + .35 * h && abs(lx) < r) { col = mix(vec3(.55, .32, .12), vec3(.16, .17, .19), step(.65, h)) * (1.15 - 2.5 * abs(lx)); return true; } return false; }
+  if (i == 0) { float u0 = w * (.12 + .2 * h0), u1 = u0 + min(w * .55, 4.6); if (x < u0 || x > u1 || y > 1.04 || n > 10.5 && n < 11.5) return false; col = n > 14.5 ? vec3(.17, .17, .18) : n > 11. && n < 13. || n < 4. && n > 2.5 ? vec3(.82, .84, .84) : n > 12.5 ? vec3(.48, .49, .50) : n < 3. ? vec3(.34, .21, .12) : vec3(.50, .36, .22);
+    if (y > .98) col = vec3(.74, .72, .67); else { col *= .86 + .2 * step(.02, fract((x - u0) / .6) * .6); if (n < 1. && y > .45) { col = bGoodsHue(n, bH(floor(vec2(x / .16, y / .25)), sd)) * .9; lit = .1; } } return true; }
+  float P = cafe ? 2.2 : n > 14.5 || n < 4. && n > 2.5 ? 3.4 : 2.5, c = floor(x / P + h0), lx = (fract(x / P + h0) - .5) * P, h = bH(vec2(c, 5.), sd); if (h < .28) return false; float ax = abs(lx);
+  if (cafe) { if (ax < .36 && abs(y - .74) < .02) { col = vec3(.62, .50, .36); return true; } if (ax < .03 && y < .74 || ax < .2 && y < .03) { col = vec3(.07); return true; } float q = ax - .62; if (abs(q) < .2 && (abs(y - .45) < .025 || y < .45 && abs(abs(q) - .18) < .014 || q > .16 && y > .45 && y < .88)) { col = vec3(.15, .10, .07); return true; } return false; }
+  if (P > 3.) { if (ax < .95 && y < .42 && y > .08 || ax < 1. && ax > .84 && y < .62 && y > .08) { col = mix(vec3(.30, .38, .36), vec3(.52, .36, .24), step(.6, h)) * (y > .4 ? 1.15 : .9); return true; } return false; }
+  if (n > 10.5 && n < 11.5) { if (ax < .02 && y < 1.75 || y < .5 && abs(ax - .4 * (.5 - y)) < .015) { col = vec3(.05); return true; } if (ax < .3 && y > 1.45 && y < 1.95) { col = vec3(.95); lit = .5; return true; } return false; }
+  if (ax < .62 && y < .78) { col = (n > 7.5 && n < 8.5 ? vec3(.50, .36, .20) : vec3(.58, .54, .47)) * (.75 + .35 * step(.025, fract(y / .2) * .2)); return true; }
+  if (ax < .58 && y < .80 + .16 * sqrt(max(0., 1. - pow(abs(fract(lx / .29) - .5) * 2., 2.)))) { col = bGoodsHue(n, bH(vec2(floor(lx / .29), c), sd + 3.)) * (.8 + .3 * lnHash(floor(a * 22.))); return true; } return false; }
 /* Radiance of the room seen through the window at uv (one unit per room). r points into the room. */
 vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, float art, float vary){
+  float trade = kind > 8.5 ? kind - 9. : -1.; if (trade > -.5) kind = trade < 3. || trade > 12.5 && trade < 13.5 ? 8. : 6.;
   vec2 c = floor(uv), q = uv - c; float h = bH(c, sd), h2 = fract(h * 17.13), h3 = fract(h * 91.7), h4 = fract(h * 293.3);
   float grand = step(3.5, abs(kind - 3.5) < .6 ? 9. : kind);                 // halls, shops, libraries: always lit
   float occ = grand > .5 ? 1. : smoothstep(0., .08, mix(.13, .74, clamp(art * 1.25, 0., 1.)) - h2);
@@ -143,6 +195,7 @@ vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, 
   vec3 wall = mix(vec3(.62, .56, .48), vec3(.72, .70, .66), h3);
   if (h4 > .72) wall = mix(vec3(.37, .255, .175), vec3(.22, .29, .26), step(.86, h4));
   if (kind > 4.5 && kind < 5.5) wall = mix(vec3(.50, .38, .26), vec3(.62, .58, .52), step(.5, h3));
+  if (trade > -.5) { wall = bTradeWall(trade); lampC = vec3(1., .84, .64); if (trade > 2.5 && trade < 6. || trade > 10.5 && trade < 13.) lampC = vec3(1., .96, .90); }
   vec3 avg = wall * (lampC * on * .52 + day * vec3(.42, .46, .5)); 
   float far = smoothstep(.22, .7, f); if (far > .995) return avg * mix(1., .9, vary);
   vec3 p = vec3(q * dim.xy, 0.), inv = 1. / max(abs(r), vec3(1e-3));
@@ -150,11 +203,12 @@ vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, 
   float t = min(e.x, min(e.y, e.z)); vec3 s = p + r * t; vec3 col = wall; float glow = 0.;
   float fall = 1. - .55 * abs(s.x / dim.x - .5);
   if (t == e.y) {
-    if (r.y < 0.) { col = kind > 6.5 && kind < 7.5 ? vec3(.62, .40, .20) : mix(vec3(.30, .19, .11), vec3(.45, .40, .33), step(.55, h3)); col *= .8 + .3 * step(.5, fract(s.x * 2.)); fall *= .9;
+    if (r.y < 0.) { col = kind > 6.5 && kind < 7.5 ? vec3(.62, .40, .20) : mix(vec3(.30, .19, .11), vec3(.45, .40, .33), step(.55, h3)); if (trade > -.5) { vec2 tl = abs(fract(s.xz / .9) - .5) * .9; col = mix(vec3(.44, .41, .37), vec3(.36, .24, .15), step(.6, h2)) * (1. - .25 * step(.44, max(tl.x, tl.y)) * (1. - smoothstep(.01, .06, f))); } else col *= .8 + .3 * step(.5, fract(s.x * 2.)); fall *= .9;
       if (kind > 6.5 && kind < 7.5) col = mix(col, vec3(.9), step(abs(abs(s.x - dim.x * .5) - 3.), .05)); }
     else { col = kind > 4.5 && kind < 5.5 ? vec3(.40, .28, .18) : vec3(.66, .63, .58);
       vec2 l = kind > .5 && kind < 1.5 ? vec2(1.6, 2.4) : vec2(2.6, dim.z); vec2 k = abs(fract(vec2(s.x, s.z) / l + vec2(.5, .5)) - .5) * l;
       glow = step(k.x, .09) * step(s.z, dim.z - .4) * (kind > .5 && kind < 1.5 ? step(k.y, .7) : 1.) * step(kind < .5 ? 2. : .0, 1.); }
+  } else if (trade > -.5) { float bk = step(e.z, t); col = bTradeBack(trade, bk > .5 ? s.xy : s.zy, bk > .5 ? dim.x : dim.z, bk, sd, f, wall, glow); fall = bk > .5 ? fall : .9;
   } else if (t == e.z || kind == 3.) {
     vec2 b = t == e.z ? s.xy : s.zy; float shelf = 0.;
     if ((kind > 2.5 && kind < 3.5) || (kind > 5.5 && kind < 6.5 && h3 > .7) || (kind < .5 && h3 > .86)) shelf = 1.;
@@ -172,9 +226,11 @@ vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, 
     float z = dim.z * (i == 0 ? .62 : .26), tt = z * inv.z; if (tt > t) continue; vec3 a = p + r * tt; float n = bH(c + float(i) * 13., sd + 9.);
     float seat = kind > .5 && kind < 1.5 ? .74 : kind > 5.5 ? .95 : .72, cell = floor(a.x / 1.15 + n * 3.), ch = bH(vec2(cell, c.y + float(i) * 5.), sd + c.x);
     float lx = (fract(a.x / 1.15 + n * 3.) - .5) * 1.15; float occd = 0.;
-    if (kind < 6.5 || kind > 7.5) if (ch > .42 && a.y < seat * (.6 + .6 * fract(ch * 7.)) && abs(lx) < .5) { col = mix(vec3(.32, .20, .12), ch > .75 ? vec3(.42, .36, .28) : vec3(.10, .13, .15), fract(ch * 13.)); occd = 1.; }
-    float busy = kind > 4.5 ? .45 : .13; if (fract(ch * 31.) < busy * step(.2, occ) && bPerson(vec2(lx * 1. , a.y - .02) / (.93 + .12 * h3)) > .5) { col = a.y > 1.48 ? vec3(.24, .13, .08) : mix(vec3(.70, .68, .63), fract(ch * 57.) > .5 ? vec3(.07, .08, .10) : vec3(.23, .13, .095), step(.35, fract(ch * 43.))); occd = 1.; }
-    if (occd > .5) { s = a; t = tt; fall = .95; glow = 0.; }
+    if (trade > -.5) { float gl; if (bTradeFit(trade, i, a.xy, dim.x, sd, col, gl)) { occd = 1.; glow = gl; } } else if (kind < 6.5 || kind > 7.5) if (ch > .42 && a.y < seat * (.6 + .6 * fract(ch * 7.)) && abs(lx) < .5) { col = mix(vec3(.32, .20, .12), ch > .75 ? vec3(.42, .36, .28) : vec3(.10, .13, .15), fract(ch * 13.)); occd = 1.; }
+    float busy = kind > 4.5 ? .34 : .13, robe = step(.55, fract(ch * 43.)); if (fract(ch * 31.) < busy * step(.2, occ)) { vec2 pp = vec2(lx - (fract(ch * 71.) - .5) * .5, a.y - .02) / (.95 + .1 * fract(ch * 19.)); float who = bPerson(pp, robe); if (who > .5) {
+      float tn = fract(ch * 57.); vec3 cl = tn < .3 ? vec3(.74, .73, .69) : tn < .5 ? vec3(.06, .06, .075) : tn < .65 ? vec3(.20, .30, .42) : tn < .8 ? vec3(.44, .20, .15) : vec3(.46, .44, .30);
+      col = who < 1.5 ? cl : who < 2.5 ? mix(vec3(.52, .34, .24), vec3(.30, .18, .12), fract(ch * 83.)) : who < 3.5 ? (robe > .5 ? cl * .9 : vec3(.05, .035, .03)) : vec3(.10, .11, .15); col *= 1.06 - 6.5 * pp.x * pp.x; occd = 1.; if (trade > -.5) glow = 0.; } }
+    if (occd > .5) { s = a; t = tt; fall = .95; if (trade < -.5) glow = 0.; }
   }
   float dl = day * exp(-s.z * .34) * (1.15 - .3 * s.y / dim.y);
   vec3 o = col * (lampC * on * fall * 1.02 + dl * vec3(.92, 1., 1.1)) + glow * lampC * on * 3.6;

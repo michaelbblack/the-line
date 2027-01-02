@@ -12,7 +12,7 @@ import { createClearing } from './luxury-clear.js';
 import { NAMED, PARADE, stripsOf, signedShops, wallsOf, allStrips } from './strip-plan.js';
 import { Boards, Washes, boardMaterial, washMaterial, signColours } from './strip-ads.js';
 import { art, ringLight, ball, SIZE, ART_Z } from './strip-art.js';
-import { buildShop, shopGeometry, glassGeometry, shopMaterial, DEPTH, FRONT, WALL } from './shop-rooms.js';
+import { buildShop, shopGeometry, glassGeometry, farShop, shopMaterial, DEPTH, FRONT, WALL } from './shop-rooms.js';
 import { createOpenings } from './shop-open.js';
 import { M as MAT } from '../materials.js';
 import { shopFolk } from './folk.js';
@@ -34,7 +34,8 @@ function screen(S, B, x0, x1, y0, y1, z, back, seed, lod) {
 function dress(S, B, W, v, s, i, lod, solid) {
   const y = s.level * 100, r = rng(s.seed, 5), near = lod < 1;
   let pic = s.seed % 12; const next = () => (pic = (pic + 5) % 12) + r() * .98;
-  for (const { k, x0, x1, id } of signedShops(i, s)) {
+  for (const shop of signedShops(i, s)) {
+    const { k, x0, x1, id } = shop; if (lod) farShop(S, (hex, glow) => S.set(hex, .5, 0, glow), shop, y, s.seed + k, signColours(id));
     const w = x1 - x0, c = (x0 + x1) / 2, sw = Math.min(w * .66, 6.8), sh = sw / 4;
     if (NAMED[id] !== undefined) { const ww = Math.min(w - 1, 2.9), h = ww * .75, q = ww / 4, a = y + 5.16 + q; if (lod < 2) { S.set(FRAME, .45, .3); S.box(c - ww / 2 - .07, c + ww / 2 + .07, a - q - .07, a + h + .07, Z - .9, Z - .02, 'flrtu'); } B.front(c - ww / 2, c + ww / 2, a, a + h, Z, 6, NAMED[id]); B.front(c - ww / 2, c + ww / 2, a - q, a, Z, 7, NAMED[id]); } else {
     if (lod < 2) { S.set(FRAME, .45, .3); S.box(c - sw / 2 - .07, c + sw / 2 + .07, y + 5.3 - .07, y + 5.3 + sh + .07, Z - .9, Z - .02, 'flrtu'); }

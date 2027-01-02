@@ -2,6 +2,7 @@
 // What stands in the window is in brand-things.js, the room in brand-rooms.js. North frame, absolute height; surfaces as in works-art.js.
 import { rng } from '../core/rng.js';
 import { BRANDS } from './brand-plan.js';
+import { farShop } from './shop-rooms.js';
 import { plain, block, rod, logo, logoAcross, arabic, arabicAcross } from './works-build.js';
 
 const TAU = Math.PI * 2, F = -44, GOLD = 0xd2aa5a, OAK = 0xa9743f, DARK = 0x1b1c20, CREAM = 0xf4ecd8;
@@ -16,7 +17,7 @@ export function buildBrand(S, s, lod) {
   plain(S, bg, .5); S.box(a, b, y + 5.6, y + 6.52, F - .02, F + .09, 'flrtu'); plain(S, ink, .4, .2); S.box(a, b, y + 5.6, y + 5.66, F + .08, F + .12, 'flrtu');
   plain(S, two, .4, .3); S.box(cx - W / 2 - .07, cx + W / 2 + .07, y0 - AR - .07, y0 + H + .07, F - .01, z - .01, 'flrtu'); logo(S, cx - W / 2, cx + W / 2, y0, y0 + H, z, s.n, .5); arabic(S, cx - W / 2, cx + W / 2, y0 - AR, y0, z, s.n, .5);
   const e = s.door > m ? -1 : 1, bx = e > 0 ? s.x1 - .28 : s.x0 + .28, zb = F + .22, zw = 1.15, h = zw * .75, ya = zw / 4, yb = y + 3.1; for (const d of [-1, 1]) { logoAcross(S, bx + d * .05, yb, yb + h, zb, zb + zw, d, s.n, .45); arabicAcross(S, bx + d * .05, yb - ya, yb, zb, zb + zw, d, s.n, .45); }      // the sign one reads walking up to it
-  if (lod) return solid;
+  if (lod) { const css = h => '#' + h.toString(16).padStart(6, '0'); farShop(S, (hex, glow) => plain(S, hex, .5, 0, glow), { id: 100 + s.n, trade: id, x0: s.x0, x1: s.x1, open: 5.6 }, y, s.seed, [css(bg), css(ink)]); return solid; }
   plain(S, two, .4, .3); S.box(bx - .045, bx + .045, yb - ya - .04, yb + h + .04, zb - .04, zb + zw + .04, 'flrtub'); plain(S, 0x2a2b2f, .4, .6); rod(S, [bx, yb + h + .12, F], [bx, yb + h + .12, zb + zw], .02, 5); for (const q of [.15, .95]) rod(S, [bx, yb + h, zb + q], [bx, yb + h + .12, zb + q], .01, 4);
   if (over === 'slab') { plain(S, bg, .45, .2); S.box(a, b, y + 4.3, y + 4.42, F + .01, F + .7, 'flrtub'); plain(S, 0xffe3b8, .3, 0, 2.2); S.box(a + .2, b - .2, y + 4.285, y + 4.3, F + .5, F + .56, 'flru'); } else awning(S, a, b, y, over === 'rainbow' ? [0xe8596a, 0xf2a53c, 0xf5d547, 0x6cc27a, 0x58b6d6, 0x8a6bd0] : id === 'sadu-stitch' ? [bg, two, bg, ink] : id === 'tamra' ? [bg, two, ink] : [bg, ink], r);
   return solid;

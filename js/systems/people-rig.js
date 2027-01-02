@@ -180,6 +180,8 @@ function bake(scene, clips, sex, bones, inverses, data, row0, step) {
     for (let f = 0; f < frames; f++) { mixer.setTime(clip.duration * f / frames); after?.(); write(row0 + offset + f); }
   };
   const legs = step < 1 ? bones.map((b, i) => [b, rest[i][1]]).filter(([b]) => /Thigh|Calf|Foot/.test(b.name)) : [];
+  // shorter steps: the legs swing about the way they hang when standing. The pose of the file will not do: its hips are turned, and half way to it the figure squats
+  if (legs.length) { run('idle', 1, CLIP.idle); for (const l of legs) l[1] = l[0].quaternion.clone(); }
   run('walk', WALK_FRAMES, CLIP.walk, () => { for (const [b, q] of legs) b.quaternion.slerpQuaternions(q, qa.copy(b.quaternion), step); }); run('idle', IDLE_FRAMES, CLIP.idle); run('idle', 1, CLIP.lean, () => leanPose(scene, bones)); run('idle', 1, CLIP.sit, () => sitPose(scene, bones));
   const hands = {};      // where the telephone is, in the figure's own space
   run('idle', PHONE_FRAMES, CLIP.selfie, () => { phonePose(scene, bones, false); scene.updateMatrixWorld(true); hands.selfie ??= where(bones, 'Bip01 R Hand').toArray(); });
