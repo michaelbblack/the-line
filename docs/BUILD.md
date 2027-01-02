@@ -62,6 +62,7 @@ tower |x|<9, 44<|z|<62, full height, lift doors on the canyon face at |z|=44.
 | more faces | Twelve passers-by whose head is another figure's (tools/crowd-mix.mjs; `under` presses the hair flat beneath a cloth). BODY in systems/wardrobe-data.js names the figure whose body, and so whose cloth, each has; its outfits in FITS are its own. They stand before the trades in CAST, which must stay last. |
 | nomads | World/nomad-plan.js picks forty quarters, three bays of one side of one boulevard, where cafe tables are many and a coffee house or shuttle stop is near; wear-mix.js has their share of the street, there and elsewhere. world/public-tables.js finds the cafe chairs by letting the furniture draw into a kit that takes notes; the `table` spawner in systems/people.js seats people on them, everywhere. Laptops: systems/people-laptops.js, lid, stickers and screen from a number per chair; those who type hold CLIP.type. |
 | people at work | TRADES in systems/wardrobe-data.js: doctor, chef, police, guard, builder. Eleven figures joined from parts of Rocketbox by tools/crowd-mix.mjs (body, head, hat or headscarf of different figures, recoloured; the police in tan with a black beret, after those of the Kingdom, with a shield of our own). Share 0 in people-rig.js keeps them out of the passers-by, lifts and trains; `stand(..., wears)` in people.js asks for one. Doctors: pharmacies, Shifa, and the halls of Health and Ambulance (street-shops.js, UNIFORM in folk.js). Chefs: bakeries, Khubz & Crumb, Tabuk Table. Guards: bank doors, every other luxury door. Police: the middle doors of The Seat. Builders: `crew` in works-build.js, 6:00 to 21:30 |
+| people one can talk to | world/host-plan.js (who, where), host-talk.js (what they say), host.js (loading, greeting, conversation), host-figure.js (bodies), host-pose.js (movement), host-face.js (expressions, mouth), host-voice.js (speech); ui/talk.js (the panel). Figures: tools/makehuman. See below |
 | clothes and bags | systems/wardrobe-data.js (every outfit of every figure, by class: quiet, loud, office, street, staff, house), wardrobe.js (the shader that dresses a figure: recolours each garment, lays patterns on it in real metres, sets graphics on chest or back, badges, aprons, hi-vis bands), wear-mix.js (which classes one meets on which street), people-bags.js (five kinds of bag, hung from the hand or back of whoever is within 36 m). Artwork: assets/people/cloth.webp, 36 tiles, the client's own labels; assets/people/regions.png says which part of each figure's flat pattern is top, bottom or shoes. Anything that draws the crowd's figures sets the instanced attribute `iFit` to an outfit's id (`chars[c].tints`, `chars[c].wear[class]`). Neighbours never wear the same print: `alike` in people.js. Eighteen figures (CAST in people-rig.js); the kind of street picks the class first, then a figure that owns clothes of that class. A new figure: tools/crowd-figure.mjs, tools/crowd-regions.py, a row in CAST and a wardrobe in FITS; the sprite sheet needs 48 cells each (SPRITE.rows) |
 | ui | ui/*, css/*, index.html, places.js |
 | climate, audio | systems/climate.js, systems/audio.js |
@@ -141,6 +142,22 @@ Sourced from how Saudi cities are run: a governor under the emirate and the Inte
 municipality on its own track, courts and the Friday mosque beside the ruler's seat, and authorities set up for single cities or
 zones. Invented: the split of offices between houses, the zone authority's remit here, the operations centre and the reserve. No
 state emblem or real person appears; the golden line on green is made up.
+
+## People one can talk to
+Yousef, a protocol officer (invented), stands before the east half of the Governor's House: bay 573 north, level 2, x 46.75,
+z -39.7; view `seat-officer`. A second person is data only: an entry in `HOSTS` (js/world/host-plan.js: place, files, where he
+looks, where he points, voice), a table in js/world/host-talk.js (its head explains the fields) and two figure files with the
+bones and the face shapes of `assets/people/Yousef.glb` and `Yousef_far.glb`. No file may serve two entries: its scene is taken apart.
+- Distances: loaded and drawn within 120 m (released beyond 170), near figure fetched at 45, shown from 7 (back at 7.8), eyes
+  and head follow within about 6, greeting at 4.4, talk offered at 2.9, ended at 4.8.
+- Cost: 1 draw call far, 3 and a shadow near, 4 during the .4 s in which the two change places (one dither pattern, each pixel
+  belongs to one of them). Nothing beyond 120 m. The far mesh casts the shadow of the near one.
+- The words run on a clock of their own; the mouth follows the text. Speech uses `speechSynthesis` only with voices that are on the machine
+  (`localService`), is off until the switch in the panel is set (`settings.voice`) and follows the volume; without such a voice there is no switch.
+- Remembered in `localStorage` as `line-host-<id>`: has been met, is known by name, the answer to his question.
+- The crowd: `people.posts` lets walkers pass a standing person on the open side (wider during a talk), `keepOut` keeps new ones away.
+- Keys during a talk: 1 to 9, arrows and Enter or E, Esc; gamepad: D-pad, A, B. Any sheet, photo mode or journey ends it.
+- The lines must stay true to the city: if the houses or rooms of The Seat change, read host-talk.js again.
 
 ## Midway Park: the central park (bays 582 to 607, level 4)
 

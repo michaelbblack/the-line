@@ -286,6 +286,41 @@ body:not(.photo) #photohint{display:none}
 .touch #toast{top:calc(112px + env(safe-area-inset-top))}
 .touch #foot{bottom:calc(30px + env(safe-area-inset-bottom));max-width:calc(100vw - 32px)}
 
+/* Talking to somebody (js/ui/talk.js) */
+#talk{position:relative;width:min(660px,calc(100vw - 48px));display:grid;gap:8px;text-shadow:0 0 10px #000b,0 1px 2px #000a;pointer-events:auto}
+#talk::before{content:'';position:absolute;inset:-46px -130px -70px;z-index:-1;background:radial-gradient(closest-side,#0d1415d9,#0d1415b3 55%,transparent);pointer-events:none}
+#talk header{display:flex;align-items:baseline;gap:10px;font-size:17px;color:#dfe6e4}
+#talk header b{font-size:20px;color:var(--on)}
+#talk header b[lang=ar]{margin-left:auto}
+#talk .words{display:grid;gap:3px}
+#talk .ar{font-size:23px;line-height:1.35;text-align:right}
+#talk .en{font-size:20px;line-height:1.3}
+#talk .words span{opacity:0;transition:opacity .18s}
+#talk .words span.on{opacity:1}
+#talk ul{display:grid}
+#talk li button{display:flex;align-items:center;gap:12px;width:calc(100% + 20px);margin:0 -10px;min-height:36px;padding:3px 10px 1px;text-align:left;font-size:18px;line-height:1.2;border-radius:2px;color:#e7eceb}
+#talk li button.at{background:#f4f7f624;color:#fff}
+#talk li [lang=ar]{margin-left:auto;text-align:right;color:#c9d3d0}
+#talk li kbd{flex:none}
+#talk.wait ul{visibility:hidden}
+#talk footer{display:flex;align-items:center;gap:18px;font-size:16px;color:#dfe6e4}
+#talk .voice{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+#talk .voice input{accent-color:#58c79b;width:18px;height:18px}
+#talk .leave{margin-left:auto;min-height:36px;display:flex;align-items:center;gap:8px}
+#talk .leave:hover{text-decoration:underline;text-underline-offset:4px}
+#talk.hail{justify-items:center;pointer-events:none;transition:opacity .6s}
+#talk.hail header,#talk.hail footer{display:none}
+#talk.hail .words{text-align:center}
+#talk.hail .ar{text-align:center}
+#talk.go{opacity:0}
+.aloud{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.touch #talk li button,.touch #talk .leave,.touch #talk .voice{min-height:44px}
+.touch #talk kbd{display:none}
+.talking #prompt,.talking #trip{display:none}
+@media (max-width:1560px){.talking #loc{opacity:0;visibility:hidden}}      /* the two would lie over one another */
+.touch.talking #touch,.touch.talking #stick{opacity:0;visibility:hidden}
+.touch.talking #foot{bottom:calc(14px + env(safe-area-inset-bottom))}
+
 @media (min-width:701px) and (max-width:1260px){body:not(.touch) #trip{width:min(560px,max(300px,100vw - 700px))}}
 @media (max-width:900px){
   .below{grid-template-columns:minmax(0,1fr);gap:18px}
