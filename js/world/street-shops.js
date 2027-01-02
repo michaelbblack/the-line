@@ -78,7 +78,7 @@ export function create(ctx) {
     const post = (i, x, z, yaw, id, wears) => { const X = i * BAY + x, d = Math.hypot(X - P.X, z - P.z); if (d < 42 && d > .6) list.push([d, X, z, yaw, id, wears]); };
     for (let i = c - 1; i <= c + 1; i++) {
       for (const s of shopsOf(i)) if (s.trade === 'bank' && s.level === level) { const t = s.side < 0 ? 1 : -1, m = (s.x0 + s.x1) / 2, e = s.door > m ? -1 : 1; post(i, t * (s.door + e * (s.half + .75)), s.side * 42.45, s.side < 0 ? 0 : Math.PI, s.seed * 8 + (s.seed >> 3) % 2, 'guard'); }
-      if (inSeat(i) && level === SEAT_LEVEL) for (const side of [-1, 1]) for (const w of [-1, 1]) for (const e of [-1, 1]) if (hash(i, side, w, 88) % 4) post(i, w * 41.95 + e * 6.9, side * 42.1, (side < 0 ? 0 : Math.PI) + e * side * .16, (i * 8 + w + 1) * 8 + (e > 0 ? 1 : 0), 'police');
+      if (inSeat(i) && level === SEAT_LEVEL) for (const side of [-1, 1]) for (const w of [-1, 1]) for (const e of [-1, 1]) if (!houseOf(variantOf(i), side)?.rooms) post(i, w * 41.95 + e * 3.7, side * 42.3, (side < 0 ? 0 : Math.PI) + e * side * .1, (i * 8 + w + 1) * 8 + (e > 0 ? 1 : 0), 'police'); else if (hash(i, side, w, 88) % 4) post(i, w * 41.95 + e * 6.9, side * 42.1, (side < 0 ? 0 : Math.PI) + e * side * .16, (i * 8 + w + 1) * 8 + (e > 0 ? 1 : 0), 'police');
     }
     list.sort((a, b) => a[0] - b[0]); for (const [d, X, z, yaw, id, wears] of list.slice(0, 4)) stand(X, level * 100, z, yaw, id, d < 4 ? 0 : d < 14 ? 1 : 2, 0, -1, null, 1, wears);
   }

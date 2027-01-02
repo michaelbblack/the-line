@@ -361,7 +361,7 @@ export async function create(ctx) {
       skins.push({ o, u, v: [0, 1, 0], n, w, h, fine: 1.75, max: 2, area: w * h, tile: (s, t) => [xz(s), o[1] + t], at });
       for (let i = 0, m = Math.round(w * h * .04 + r() * .8); i < m; i++) { const s = r.range(.3, .7) * w + r.range(-.4, .4) * (w - 1.2), t = r.range(.4, h - .4), a = at(s, t); if (a.cover < .8) continue; add(a.bloom > r() ? (a.hue === HUES.magenta ? 'bloom' : 'autumn') : 'bush', o[0] + u[0] * s + n[0] * a.out * .8, o[1] + t - .5, o[2] + u[2] * s + n[2] * a.out * .8, r.range(.7, 1.6), level, { sy: r.range(.9, 1.5), w: .3 + .7 * r() }); }
     };
-    const clothe = c => c.use === U_.CLAD || c.use === U_.BLIND ? 0 : c.use === U_.METAL ? .07 : c.use === U_.GLASS || c.use === U_.PORTAL || c.use === U_.VOID || c.use === U_.SHOP ? null : .16;
+    const clothe = c => c.bare ? null : c.use === U_.CLAD || c.use === U_.BLIND ? 0 : c.use === U_.METAL ? .07 : c.use === U_.GLASS || c.use === U_.PORTAL || c.use === U_.VOID || c.use === U_.SHOP ? null : .16;
     for (const L of levels) {
       if (harbour && L.k === 0) continue; const side = L.side;
       for (const c of L.cells) {

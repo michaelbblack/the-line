@@ -8,10 +8,10 @@ import { rng } from '../core/rng.js';
 import { Skin } from './luxury-kit.js';
 import { SEAT, LEVEL, SQUARE, HOUSES, houseOf } from './seat-plan.js';
 
-const Y = LEVEL * 100, F = -44, A = 14.2, B = 69.7, BACK = -51.6, K = { STONE: 0, METAL: 1, SIGN: 2, CLOTH: 3, LAMP: 4 }, GREEN = 0x1f6a44;
+const Y = LEVEL * 100, F = -44, A = 14.2, B = 69.7, BACK = -51.6, K = { STONE: 0, METAL: 1, SIGN: 2, CLOTH: 3, LAMP: 4, MILK: 5 }, GREEN = 0x1f6a44;
 const at = (id, name, note, bay, x, side, yaw, pitch, hour, z = 29) => ({ id, group: 'The Seat', name, note, X: bay * BAY + x, y: Y, z: side * z, yaw, pitch, hour });
 export const views = [
-  at('seat-square', 'The square', "Governor's House on one side, the Grand Mosque and the House of Justice on the other", SQUARE, 48, 1, -62, 14, 16, 14),
+  at('seat-square', 'The square', "The Governor's House on one side, shut and guarded, the Grand Mosque and the House of Justice on the other", SQUARE, 48, 1, -62, 14, 16, 14),
   at('seat-mosque', 'The Grand Mosque', 'Across the square from the Governor\'s House', SQUARE, 62, -1, 128, 16, 9, 20),
   at('seat-council', 'Council of The Line', 'Officials and ten residents', 571, 10, -1, -42, 15, 10, 28),
   at('seat-walk', 'The Seat, along the boulevard', 'Ministries and counters', 575, -60, -1, -12, 12, 17.4, 34),
@@ -33,7 +33,8 @@ const stone = () => one ??= patch(new THREE.MeshStandardMaterial({ color: 0xffff
     else if (k < 1.5) { sR = .38; sM = .75; diffuseColor.rgb *= .85 + .3 * lnNoise(m * vec2(2., 30.)); }
     else if (k < 2.5) { diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.93, .82, .58), vec3(.07, .045, .03), step(.5, vS.z)), smoothstep(.25, .7, sg)); sE = vec3(1., .78, .5) * sg * uNight * 1.3; }
     else if (k < 3.5) { diffuseColor.rgb *= .75 + .4 * (.5 + .5 * sin(m.x * 7. + .6 * sin(p.y * .5))); }
-    else { sE = diffuseColor.rgb * mix(.5, 2.4, uNight); }
+    else if (k < 4.5) { sE = diffuseColor.rgb * mix(.5, 2.4, uNight); }
+    else { sR = .3; float w = lnNoise(vec2(m.x * 1.3, m.y * .5)); diffuseColor.rgb *= .9 + .12 * w; sE = vec3(1., .74, .46) * (.35 + .65 * w) * exp(-up / 9.) * uNight * .55; }      // etched glass: light, and nothing to be seen through it
     float art = lnArt(vWP); sE += diffuseColor.rgb * (lnGlow(vWP.y) * vec3(1.06, 1., .92) * .27 * (1. - .78 * uNight) + vec3(1., .78, .55) * art * .09 + vec3(1., .70, .42) * art * mix(.16, .62, uNight) * exp(-up / 15.)) * lnInside(vWP); }`,
   rough: 'roughnessFactor = sR; metalnessFactor = sM;', emissive: 'totalEmissiveRadiance += sE;',
 });
@@ -51,6 +52,21 @@ function opening(S, a, b, y0, y1, c, d, ya, yb, form, zf, zb, lod, turn) {
   for (let i = 0; i < n; i++) { const u = c + w * i / n, v = c + w * (i + 1) / n, p = top(i / n), q = top((i + 1) / n); S.quad([u, p, zf], [v, q, zf], [v, y1, zf], [u, y1, zf], [0, 0, 1]); if (lod < 2) { const l = Math.hypot(v - u, q - p) || 1; S.quad([u, p, zb], [v, q, zb], [v, q, zf], [u, p, zf], [(q - p) / l, -(v - u) / l, 0]); } }
   if (lod < 2) { if (top(0) > ya + .01) S.side(c, ya, top(0), zb, zf, 1); if (top(1) > ya + .01) S.side(d, ya, top(1), zb, zf, -1); S.flat(c, d, zb, zf, ya, 1); }
 }
+/** A closed ground floor: bronze doors that stay shut in the middle, etched glass behind a lattice beside them, bollards before all. */
+function gate(S, h, a, third, zf, lod, solid) {
+  const z = F + .12, head = Y + 12.2, fine = lod < 1;
+  for (const i of [0, 2]) { const x0 = a + i * third + 1.9, x1 = x0 + third - 3.8; set(S, 0xd9d6ca, K.MILK); S.front(x0, x1, Y + 1.1, head, z); set(S, h.hex); S.box(x0, x1, Y, Y + 1.1, z, z + .3, 'ft'); if (lod > 1) continue;
+    set(S, h.trim, K.METAL); const n = 7, m = 8, w = (x1 - x0) / n, t = (head - Y - 1.1) / m, k = .07; for (let p = 0; p <= n; p++) S.box(x0 + p * w - k, x0 + p * w + k, Y + 1.1, head, z + .02, z + .2, 'flr'); for (let q = 1; q < m; q++) S.box(x0, x1, Y + 1.1 + q * t - k, Y + 1.1 + q * t + k, z + .02, z + .16, 'ftu');
+    if (fine) for (let p = 0; p < n; p++) for (let q = 0; q < m; q++) { const u = x0 + (p + .5) * w, v = Y + 1.1 + (q + .5) * t, e = (p + q) % 2 ? 1 : -1, l = Math.hypot(w, t) / .05, nx = -e * t / l, ny = w / l; S.quad([u - w / 2 - nx, v - e * t / 2 - ny, z + .1], [u + w / 2 - nx, v + e * t / 2 - ny, z + .1], [u + w / 2 + nx, v + e * t / 2 + ny, z + .1], [u - w / 2 + nx, v - e * t / 2 + ny, z + .1], [0, 0, 1]); } }
+  const x0 = a + third + 1.3, x1 = a + 2 * third - 1.3, c = (x0 + x1) / 2, D = 2.5, H = 6.4; set(S, h.hex); S.front(x0, c - D - .35, Y, head, z); S.front(c + D + .35, x1, Y, head, z); S.front(c - D - .35, c + D + .35, Y + H + .35, head, z);
+  set(S, h.trim, K.METAL); S.box(c - D - .35, c - D, Y, Y + H + .35, z, z + .5, 'flr'); S.box(c + D, c + D + .35, Y, Y + H + .35, z, z + .5, 'flr'); S.box(c - D, c + D, Y + H, Y + H + .35, z, z + .5, 'fu');
+  for (const e of [-1, 1]) { const u0 = e < 0 ? c - D : c + .02, u1 = e < 0 ? c - .02 : c + D; set(S, 0x4a3320, K.METAL); S.front(u0, u1, Y, Y + H, z + .1); if (lod > 1) continue;
+    for (let q = 0; q < 4; q++) { const y0 = Y + .3 + q * 1.52; set(S, 0x6e5030, K.METAL); S.box(u0 + .22, u1 - .22, y0, y0 + 1.28, z + .1, z + .18, 'flrtu'); if (!fine) continue; set(S, 0xa8823c, K.METAL); const m = (u0 + u1) / 2, v = y0 + .64; S.quad([m - .5, v, z + .2], [m, v - .46, z + .2], [m + .5, v, z + .2], [m, v + .46, z + .2], [0, 0, 1]); for (const [p, r] of [[u0 + .34, y0 + .12], [u1 - .34, y0 + .12], [u0 + .34, y0 + 1.16], [u1 - .34, y0 + 1.16]]) S.box(p - .05, p + .05, r - .05, r + .05, z + .18, z + .24, 'flrtu'); }
+    set(S, 0xc9a45a, K.METAL); const g = c + e * .16; if (fine) S.box(g - .04, g + .04, Y + 1, Y + 2.1, z + .2, z + .3, 'flrtu'); }
+  if (fine) for (const e of [-1, 1]) { const x = c + e * (D + 1.15); set(S, h.trim, K.METAL); S.box(x - .2, x + .2, Y + 3, Y + 4.1, z, z + .1, 'flrtu'); set(S, 0xffca8a, K.LAMP); S.box(x - .13, x + .13, Y + 3.12, Y + 3.98, z + .1, z + .32, 'flrtu'); }
+  solid?.push([a, a + 3 * third, F - .1, z + .35]);
+  if (lod < 2) for (let i = 0; i < 8; i++) { const x = c + (i - 3.5) * 1.62; set(S, h.hex); S.tube(x, zf + 2.6, Y, Y + .86, .23, .2, fine ? 12 : 6); set(S, h.trim, K.METAL); S.tube(x, zf + 2.6, Y + .86, Y + .94, .24, .2, fine ? 12 : 6, true); S.flat(x - .14, x + .14, zf + 2.46, zf + 2.74, Y + .945, 1); solid?.push([x - .24, x + .24, zf + 2.36, zf + 2.84]); }
+}
 /** One wing of a house: x from a to b, `way` 1 when it lies to the right of the lifts. */
 function wing(S, h, a, b, way, lod, solid) {
   const L = b - a, top = Y + h.top, zf = F + .9, third = L / 3, fine = lod < 1;
@@ -67,7 +83,7 @@ function wing(S, h, a, b, way, lod, solid) {
     else if (h.foot === 'piers') { set(S, h.hex); S.box(x - .7, x + .7, Y, Y + 12, zf, zf + .7); set(S, h.trim, K.METAL); S.box(x - .76, x + .76, Y, Y + .7, zf, zf + .77); solid?.push([x - .75, x + .75, zf, zf + .77]); }
     else if (h.foot === 'blades') { set(S, h.trim, K.METAL); for (const e of [-.55, 0, .55]) S.box(x + e - .07, x + e + .07, Y, top - 1, zf, zf + .8, 'flr'); solid?.push([x - .65, x + .65, zf, zf + .8]); } }
   // the band with its name over the middle door, and a lamp under it
-  const c = a + L / 2; set(S, h.hex); S.box(a, b, Y + 12.2, Y + 14.6, zf, zf + .25, 'flrtu'); const w = 17.6, pale = (h.hex >> 8 & 255) > 155 ? 1 : 0, x0 = c - w / 2, n = h.n, u0 = n % COLS / COLS, v1 = 1 - (n / COLS | 0) / ROWS, q = [[0, 0], [1, 0], [1, 1], [0, 1]], k = S.p.length / 3; set(S, h.hex, K.SIGN); q.forEach(([s, t]) => { S.mat = [u0 + s / COLS, v1 - (1 - t) / ROWS, pale, K.SIGN]; S.vert([x0 + s * w, Y + 12.3 + t * w / 8, zf + .27], [0, 0, 1]); }); S.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  const c = a + L / 2; set(S, h.hex); S.box(a, b, Y + 12.2, Y + 14.6, zf, zf + .25, 'flrtu'); if (!h.rooms) gate(S, h, a, third, zf, lod, solid); else { const w = 17.6, pale = (h.hex >> 8 & 255) > 155 ? 1 : 0, x0 = c - w / 2, n = h.n, u0 = n % COLS / COLS, v1 = 1 - (n / COLS | 0) / ROWS, q = [[0, 0], [1, 0], [1, 1], [0, 1]], k = S.p.length / 3; set(S, h.hex, K.SIGN); q.forEach(([s, t]) => { S.mat = [u0 + s / COLS, v1 - (1 - t) / ROWS, pale, K.SIGN]; S.vert([x0 + s * w, Y + 12.3 + t * w / 8, zf + .27], [0, 0, 1]); }); S.i.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   if (fine) { set(S, 0xffdcae, K.LAMP); S.box(a + 2.4, b - 2.4, Y + 12.14, Y + 12.2, zf + .02, zf + .14, 'fu'); }
   // the head of the wall
   set(S, h.crown === 'fins' || h.crown === 'slab' ? h.trim : h.hex, h.crown === 'fins' || h.crown === 'slab' ? K.METAL : K.STONE);

@@ -10,6 +10,7 @@ import { Kit } from './public-kit.js';
 import { MATS, FAR, LITE, NEAR } from './public-materials.js';
 import { decks, rail, bridge } from './public-edges.js';
 import * as P from './public-plan.js';
+import { shutAt } from './seat-plan.js';
 import * as F from './public-furniture.js';
 import { buildSigns, totem } from './public-signs.js';
 import { loadFigures, Crowd } from './hero-park-people.js';
@@ -77,6 +78,7 @@ function boulevard(K, v, k, lod, solid) {
     const portal = p.portals.filter(q => q.level === k && q.side === s), list = [];
     for (const cx of SLOTS) {
       const end = Math.abs(cx) > 60, half = end ? 3 : Math.abs(cx) < 20 ? 5.2 : 6, x = Math.abs(cx) < 20 ? cx + Math.sign(cx) * .9 : cx;
+      if (shutAt(v, s, k) && Math.abs(cx) > 20 && Math.abs(cx) < 64) continue;
       if (!portal.some(q => x + half > q.x0 && x - half < q.x1)) list.push([end ? r.pick(['bikes', 'lounge', 'air']) : next(), x, half, r() * 1e6]);
     }
     const slots = lo => { for (const [t, x, half, seed] of list) F.slot(K, lo ? null : solid, rng(seed), t, x, y, s * 41, half, s > 0 ? Math.PI : 0, lo); };

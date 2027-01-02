@@ -30,8 +30,8 @@ const IN_CAB = [[-.9, .62], [.9, .6], [-.93, -.72], [.93, -.7]];
 const SOLID = 12;      // figures the lobbies and the cabin may show in the round: what that allowance holds at the coarse level
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
-/** In the stadium's bays the shafts stop under its deck: no cabin, landing door or lane is shown above it. */
-function underStadium(ctx, f) { const gone = (x, y) => y > 404 && cutOf(bayAt(x + ctx.originX)) > 0, { car, leaf } = f; f.car = (x, y, z, w) => gone(x, y) ? false : car(x, y, z, w); f.leaf = (x, y, z, w, o) => { if (!gone(x, y)) leaf(x, y, z, w, o); }; return f; }
+/** In the bays of the stadium and of Midway Park the shafts stop at 400 m: no cabin, nobody in one, no landing door or lane is shown above. */
+function underStadium(ctx, f) { const gone = f.gone = (x, y) => y > 404 && cutOf(bayAt(x + ctx.originX)) > 0, { car, leaf } = f; f.car = (x, y, z, w) => gone(x, y) ? false : car(x, y, z, w); f.leaf = (x, y, z, w, o) => { if (!gone(x, y)) leaf(x, y, z, w, o); }; return f; }
 const top = i => cutOf(i) ? 4 : 5;
 
 export async function create(ctx) {
@@ -119,7 +119,7 @@ export async function create(ctx) {
     const s = { i, side, level: k }; if (!has(i) || (k < 0 && !isStation(i)) || cab.aboard) return Promise.resolve(false);
     if (cab.state === 'open' && same(cab, s)) return Promise.resolve(true);
     if (!(same(cab, s) && cab.state === 'arriving')) {
-      const near = same(cab, s) && cab.state === 'parked' ? cab.y - level(k) : 0, dy = near || (k === 5 ? -36 : k < 0 ? 30 : 36);
+      const near = same(cab, s) && cab.state === 'parked' ? cab.y - level(k) : 0, dy = near || (k >= top(s.i) ? -36 : k < 0 ? 30 : 36);
       placeAt(s, dy); cab.trip = { arrive: true, segs: [{ axis: 'y', from: cab.y, to: level(k), t0: 0, p: profile(Math.abs(dy), ...V.y) }], n: 0, t: 0, D: 1 }; cab.trip.T = cab.trip.segs[0].p.T; cab.state = 'arriving'; cab.asked = false; ctx.emit('lift', 'called', s);
     }
     return new Promise(r => (cab.waiting ??= []).push(r));
@@ -213,6 +213,7 @@ export async function create(ctx) {
 
   /** The people in an ambient cabin: as many as the hour puts in one, at most nine shown, fewer in cabins far off. */
   function crowd(x, y, z, yaw, id, far) {
+    if (fleet.gone(x, y)) return;
     const k = Math.min(far ? 4 : 9, Math.round(deckNow.load * few * (.55 + (id % 10) * .09))), c = Math.cos(yaw), s = Math.sin(yaw);
     for (let q = 0; q < k; q++) { const h = (Math.imul(id, 0x9e3779b1) + q * 40503) >>> 0, a = (q % 3 - 1) * .8 + (h % 20 - 10) * .012, b = .45 - ((q / 3) | 0) * .57 + ((h >>> 6) % 20 - 10) * .012; riders.add(x + c * a + s * b, y, z - s * a + c * b, -Math.PI / 2 - yaw + ((h >>> 13) % 9 - 4) * .3, h >>> 5); }
   }
@@ -271,7 +272,7 @@ export async function create(ctx) {
       } else if (cab.state === 'gone') { cab.open = Math.min(cab.open, 1 - smooth(0, DOOR, cab.t)); if (cab.t > DOOR + 1) cab.state = 'parked'; }
       if (cab.state === 'parked') {      // wait above the nearest lobby
         const i = Math.max(FIRST, bayAt(p.X)), side = p.z < 0 ? -1 : 1, k = Math.max(-1, Math.min(top(i), levelAt(i, side, p.y))), s = { i, side, level: k };
-        if (has(i) && !same(cab, s) && cab.t > 1) { placeAt(s, k === 5 ? -36 : k < 0 ? 30 : 36); cab.t = 0; }
+        if (has(i) && !same(cab, s) && cab.t > 1) { placeAt(s, k >= top(i) ? -36 : k < 0 ? 30 : 36); cab.t = 0; }
       }
     }
     const g = car.group; g.visible = cab.X !== 0 && (cab.y > -20 || p.y < 10); g.position.set(ctx.rx(cab.X), cab.y, cab.z); g.rotation.y = cab.yaw; car.doors(cab.open);

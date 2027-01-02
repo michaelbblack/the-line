@@ -98,7 +98,7 @@ function level(v, side, k) {
     const out = [mid + r.range(-22, 22), r.range(34, 72), r.range(7, 13), r.range(10, 17)], hol = [mid + r.range(-24, 24), r.range(26, 74), r.range(7, 14), r.range(8, 14)], bump = ([bx, by, a, s], x, y) => a * Math.exp(-((x - bx) ** 2 + ((y - by) * 1.1) ** 2) / (2 * s * s));
     // shops and halls along the boulevard
     let x = X0; const stop = gates.length ? gates[0] : null, runs = stop ? [[X0, stop.x0], [stop.x1, X1]] : [[X0, X1]];
-    if (seat) for (let q = 0; q < 3; q++) { const w = (X1 - X0) / 3, wing = (t > 0) === (side < 0) ? 1 : 0; cells.push({ x0: X0 + q * w, x1: X0 + (q + 1) * w, y0: 0, y1: BASE, d: FACE, use: USE.SHOP, pal: ID.STONE, fixed: true, style: 'S', state: q === 1 ? { room: house.rooms[wing], look: house.look } : {} }); }
+    if (seat) for (let q = 0; q < 3; q++) { const w = (X1 - X0) / 3, wing = (t > 0) === (side < 0) ? 1 : 0; cells.push({ x0: X0 + q * w, x1: X0 + (q + 1) * w, y0: 0, y1: BASE, d: FACE, use: house.rooms ? USE.SHOP : USE.BLIND, bare: !house.rooms, pal: ID.STONE, fixed: true, style: 'S', state: q === 1 && house.rooms ? { room: house.rooms[wing], look: house.look } : {} }); }
     else for (const [a, b] of runs) { x = a; while (b - x > .01) { let w = r.range(6.5, 15); if (b - x - w < 6) w = b - x; if (w > 17) w /= 2; cells.push({ x0: x, x1: Math.min(b, x + w), y0: 0, y1: BASE, d: FACE, use: USE.SHOP, pal: weighted(PALETTES[st], r()), fixed: true, style: st }); x += w; if (b - x < .01) break; } }
     if (stop) {
       cells.push({ x0: stop.x0, x1: stop.x1, y0: 0, y1: stop.h, d: GLASS_IN, use: USE.PORTAL, pal: ID.SAND, fixed: true, style: st });
