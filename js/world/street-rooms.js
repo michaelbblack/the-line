@@ -15,7 +15,7 @@ function lamp(R, u, d, kind, drop, hex) {
   if (kind === 0) R.c(hex, .4, .2).tube(u, d, h, h + .24, .3, .05, 14, false).c(0xfff0d0, .5, 0, 3).tube(u, d, h + .01, h + .03, .24, .24, 12);
   else if (kind === 1) R.c(0xfff0d8, .4, 0, 1.5).ball(u, h + .1, d, .17, 12);
   else if (kind === 2) R.c(hex, .7).tube(u, d, h, h + .34, .2, .2, 14, false).c(0xfff0d0, .5, 0, 2.6).tube(u, d, h + .02, h + .04, .17, .17, 12);
-  else if (kind === 3) { for (let k = 0; k < 4; k++) { const r = [.14, .25, .25, .13][k]; R.c(0xf2dcae, .7, 0, .55).tube(u, d, h + k * .085, h + k * .085 + .075, r, [.25, .27, .14, .06][k], 14, false); } }            // a folded paper lantern
+  else if (kind === 3) { for (let k = 0; k < 4; k++) { const r = [.14, .25, .25, .13][k]; R.c(0xf2dcae, .7, 0, .55).tube(u, d, h + k * .085, h + k * .085 + .075, r, [.25, .27, .14, .06][k], 14, false); } R.ball(u, h + .03, d, [.15, .05, .15], 12); }            // a folded paper lantern
   else R.c(hex, .3, .7).tube(u, d, h + .05, h + .3, .07, .05, 8).c(0xfff0d0, .5, 0, 3).ball(u, h, d, .055, 7);
 }
 function lamps(R, ds, kind = R.r.int(0, 4)) { const n = Math.max(1, Math.round(R.w / 2.6)); for (const d of ds) for (let k = 0; k < n; k++) lamp(R, R.w * (k + .5) / n, d, kind, R.high > 7 ? 3.1 + R.r() * 1.6 : 2.75 + (kind === 4 ? R.r() * .5 : 0), R.look.accent); }
