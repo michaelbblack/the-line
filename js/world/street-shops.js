@@ -10,14 +10,19 @@ import { Skin } from './luxury-kit.js';
 import { Boards } from './strip-ads.js';
 import { shopFolk } from './folk.js';
 import { buildShop, shopGeometry, glassGeometry, shopMaterial, DEPTH } from './shop-rooms.js';
-import { streetOf } from './street-plan.js';
+import { streetOf, shopsOf } from './street-plan.js';
+import { NAMES } from './names.js';
+import { NameBoards, nameMaterial, nameFront } from './name-signs.js';
+import { worksMaterial } from './works-art.js';
 import { JAMB, PAINT } from './street-looks.js';
 import './street-rooms.js';
 
 const NEAR = 48, FAR = 64, MOST = 7, FRAME = ['#2a2520', '#f3ead8'];
 const half = ({ x0, x1, z0, z1, ...q }) => ({ ...q, x0: -x1, x1: -x0, z0: -z1, z1: -z0 });
-const first = trade => { for (let i = 14; i < 120; i++) for (const s of streetOf(i)) if (s.trade === trade && s.level > 0 && s.level < 4 && s.x1 - s.x0 > 9 && s.high < 6) return s; return null; };
-export const views = [['grocer', 'A grocer'], ['bakery', 'A bakery'], ['lobby', 'The lobby of a house']].flatMap(([trade, name], n) => { const s = first(trade); if (!s) return []; const t = s.side < 0 ? 1 : -1; return [{ id: 'street-' + trade, group: 'Inside', name, note: 'An ordinary shop front, and a room one can walk into', X: s.bay * BAY + t * s.door, y: s.level * 100, z: s.side * 41.4, yaw: s.side * 90, pitch: 2, hour: 11 + n * 3 }]; });
+const first = ok => { for (let i = 14; i < 260; i++) for (const s of shopsOf(i)) if (s.level > 0 && s.level < 4 && s.x1 - s.x0 > 8 && ok(s)) return s; return null; };
+const see = (s, id, group, name, note, z, hour, pitch) => { const t = s.side < 0 ? 1 : -1, m = (s.x0 + s.x1) / 2, off = z < 40 ? (m > 0 ? -3.4 : 3.4) : s.door - m; return { id, group, name, note, X: s.bay * BAY + t * (m + off), y: s.level * 100, z: s.side * z, yaw: z < 40 ? Math.atan2(s.side * (44 - z), -t * off) * 180 / Math.PI : s.side * 90, pitch, hour, fov: z < 40 ? 72 : undefined }; };
+export const views = [...[['grocer', 'A grocer'], ['bakery', 'A bakery'], ['coffee', 'A coffee house'], ['books', 'A bookshop'], ['pharmacy', 'A pharmacy'], ['lobby', 'The lobby of a house']].flatMap(([trade, name], n) => { const s = first(s => s.trade === trade && s.high < 6 && s.name === undefined); return s ? [see(s, 'street-' + trade, 'Inside', name, 'An ordinary shop front, and a room one can walk into', 41.4, 11 + n * 2, 2)] : []; }),
+  ...NAMES.flatMap(q => { if (q.sign < 0) return []; const s = first(s => s.name === q.n); return s ? [see(s, 'shop-' + q.id, 'Shops by name', q.name, undefined, 36.4, 15 + q.n % 4 * 1.7, 12)] : []; })];
 
 export function create(ctx) {
   const shade = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, fog: false }), inside = shopMaterial(), rooms = new Map(), open = new Map(), facades = new WeakMap(), bad = new Set(), P = ctx.player, stats = { built: 0, ms: 0, worst: 0, cut: 0 };
@@ -26,10 +31,10 @@ export function create(ctx) {
   function boxOf(s) { const z = -44 - s.rec, q = { x0: s.x0 + JAMB - .03, x1: s.x1 - JAMB + .03, y0: s.level * 100 - .05, y1: s.level * 100 + s.high + .06, z0: z - .1, z1: z + .24, back: z - DEPTH }; return s.side < 0 ? q : { ...half(q), back: -q.back }; }
   function* build(s) {                  // one step a frame: the room, its skin, the rest
 
-    const S = new Skin(), B = new Boards(), G = [], y = s.level * 100, south = s.side > 0, r = buildShop(S, B, G, { id: 300, trade: 'street-' + s.trade, x0: s.x0, x1: s.x1, door: s.door, half: s.half, front: -44 - s.rec, high: s.high - .02, open: s.high, design: s.design, look: PAINT[s.trade][s.look], bare: true }, y, s.seed, FRAME); yield;
+    const S = new Skin(), B = new Boards(), N = new NameBoards(), G = [], y = s.level * 100, south = s.side > 0, r = buildShop(S, B, G, { id: 300, trade: 'street-' + s.trade, x0: s.x0, x1: s.x1, door: s.door, half: s.half, front: -44 - s.rec, high: s.high - .02, open: s.high, design: s.design, look: PAINT[s.trade][s.look], bare: true, names: N, name: s.name }, y, s.seed, s.name === undefined ? FRAME : ['#' + NAMES[s.name].bg.toString(16).padStart(6, '0'), '#ffffff']); yield;
     const turn = (p, n) => { for (let k = 0; k < p.length; k += 3) { p[k] = -p[k]; p[k + 2] = -p[k + 2]; n[k] = -n[k]; n[k + 2] = -n[k + 2]; } }; if (south) turn(S.p, S.n); const g = glassGeometry(G); if (south) turn(g.attributes.position.array, g.attributes.normal.array); g.computeBoundingSphere(); g.computeBoundingBox(); const skin = shopGeometry(S); yield;
     const put = q => ({ ...(south ? half(q) : q), room: true }), flip = ([x, z, t]) => south ? [-x, -z, t + Math.PI] : [x, z, t], solid = r.solid.map(put), f = put({ x0: s.x0 + JAMB + .02, x1: s.x1 - JAMB - .02, z0: -44 - s.rec - DEPTH + .1, z1: -43.4 });
-    const meshes = [[skin, inside, 0], [g, MAT.glassRail, 4]].map(([geometry, material, order]) => { const o = new THREE.Mesh(geometry, material); o.renderOrder = order; o.matrixAutoUpdate = false; o.raycast = () => {}; o.userData = { mod: 'street', lod: 0, top: y + s.high, y0: y, y1: y + 5, reach: 75 }; return o; });
+    const meshes = [[skin, inside, 0], [g, MAT.glassRail, 4], ...(N.count ? [[(south && N.turn(0), N.geometry()), nameMaterial(), 0]] : [])].map(([geometry, material, order]) => { const o = new THREE.Mesh(geometry, material); o.renderOrder = order; o.matrixAutoUpdate = false; o.raycast = () => {}; o.userData = { mod: 'street', lod: 0, top: y + s.high, y0: y, y1: y + 5, reach: 75 }; return o; });
     const w = s.x1 - s.x0 - 2 * JAMB, veil = new THREE.Mesh(new THREE.PlaneGeometry(w, s.high), shade); veil.geometry.translate((south ? -1 : 1) * (s.x0 + s.x1) / 2, y + s.high / 2, s.side * (44 + s.rec)); veil.geometry.computeBoundingSphere(); veil.castShadow = true; veil.matrixAutoUpdate = false; veil.raycast = () => {}; veil.userData = { mod: 'street', lod: 0, top: y + s.high }; meshes.push(veil);      // unseen: the pane that was taken out kept the sun off the pavement
     return { s, meshes, solid, box: boxOf(s), walk: { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, y }, chunk: null, folk: { y, side: s.side, level: s.level, back: s.rec, id: hash(s.seed, 5) % 997, x0: south ? -s.x1 : s.x0, x1: south ? -s.x0 : s.x1, door: south ? -s.door : s.door, staff: r.staff.map(flip), spots: r.spots.map(flip), solid } };
   }
@@ -56,6 +61,12 @@ export function create(ctx) {
     for (const q of here) { q.chunk = c; for (const m of q.meshes) if (m.parent !== c.group) c.group.add(m); } rooms.set(i, here.map(q => q.folk));
   }
   function shut(k) { const o = open.get(k); open.delete(k); for (const m of o.meshes) { m.parent?.remove(m); m.geometry.dispose(); } fit(o.s.bay); if (!rooms.get(o.s.bay)?.length || !ctx.chunks.live.has(o.s.bay)) rooms.delete(o.s.bay); }
+  /** What the named shops of bay i hang out. */
+  function buildBay(i, lod) {
+    if (lod > 1) return null; const list = shopsOf(i).filter(s => s.name !== undefined); if (!list.length) return null; const S = new Skin(), N = new NameBoards();
+    for (const s of list) { const a = S.p.length, b = N.count; nameFront(S, N, s); if (s.side > 0) { for (let k = a; k < S.p.length; k += 3) { S.p[k] *= -1; S.p[k + 2] *= -1; S.n[k] *= -1; S.n[k + 2] *= -1; } N.turn(b); } }
+    return { meshes: [{ geometry: S.geometry(), material: worksMaterial(), cast: !lod }, { geometry: N.geometry(), material: nameMaterial(), cast: false }] };
+  }
   const inShops = shopFolk(rooms); let job = null, hooked = false, passed = 0, tick = 0;
   function update(dt = 0) {
     passed = dt; const people = ctx.systems.people; if (!hooked && people?.guests) { hooked = true; people.guests.push(stand => { const h = ctx.env.hour; if (h > 6.5 || h < .5) inShops(stand, P, passed); }); }
@@ -67,5 +78,5 @@ export function create(ctx) {
     if (!best) return; if (open.size >= MOST) { let far = null, fd = bd + 6; for (const [k, o] of open) { const d = away(o.s); if (d > fd) { fd = d; far = k; } } if (!far) return; shut(far); return; }
     job = { k: key(best), it: build(best) };
   }
-  return { name: 'street', update, rooms, open, stats, settled: () => tick > 8 && !job };
+  return { name: 'street', buildBay, update, rooms, open, stats, settled: () => tick > 8 && !job };
 }

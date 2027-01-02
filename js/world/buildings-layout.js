@@ -3,7 +3,7 @@
 // exposed wall, soffit and terrace follows exactly. Oblique bars, facets and pods are
 // solids placed in front of (or right through) that relief.
 // Distances from the centre line are called d (always positive); real z = side * d.
-import { fitOf } from './street-looks.js';
+import { fitOf, nameShops } from './street-looks.js';
 import { rng, hash } from '../core/rng.js';
 import { plan, themeOf, THEMES } from '../layout.js';
 import { outcropsOf, rockD, footOf } from './crags-plan.js';
@@ -128,7 +128,7 @@ function level(v, side, k) {
     if (st === 'B') for (let b = 0, m = r.int(1, 2); b < m; b++) pods.push({ x: (X0 + X1) / 2 + (b ? 1 : -1) * r.range(10, 16) * (m > 1 ? 1 : .3), y: b ? r.range(52, 66) : r.range(32, 42), d: r.range(34, 40), rx: r.range(14, 20), ry: r.range(8, 11.5), rz: r.range(11, 16), e: r.range(2.1, 2.7), pal: r.pick([ID.STONE, ID.STEEL, ID.STONE]), sd: r.int(0, 255), side });
   }
   for (const o of rocks) { const f = footOf(o); if (f) for (const c of cells) if (c.use === USE.SHOP && c.x1 > f[0] + .8 && c.x0 < f[1] - .8) { c.use = USE.CLAD; c.pal = ID.STONE; c.d = 56; } }      // the rock stands here, not a shop
-  cells.forEach((c, i) => { c.i = i; c.sd = hash(v, side, k, i, 5) & 255; c.r = hash(v, side, k, i); if (soft) c.soft = true; if (c.use === USE.SHOP) c.fit = fitOf(c); });
+  cells.forEach((c, i) => { c.i = i; c.sd = hash(v, side, k, i, 5) & 255; c.r = hash(v, side, k, i); if (soft) c.soft = true; if (c.use === USE.SHOP) { c.shop = true; c.fit = fitOf(c); } });
   return { ...expose(cells), cells, solids, pods, side, k };
 }
 
@@ -152,7 +152,7 @@ const cache = new Map();
 /** levels: 10 entries, side -1 then 1, k 0..4 in each */
 export function massing(v) {
   let m = cache.get(v); if (m) return m;
-  m = { levels: [] }; for (const side of [-1, 1]) for (let k = 0; k < 5; k++) m.levels.push(level(v, side, k));
+  m = { levels: [] }; for (const side of [-1, 1]) for (let k = 0; k < 5; k++) m.levels.push(level(v, side, k)); nameShops(m.levels, v);
   cache.set(v, m); return m;
 }
 const PARAPET = .95;

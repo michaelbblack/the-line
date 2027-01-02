@@ -25,7 +25,7 @@ const OWN = { 18: [0xe4dcf6, 0xf0e8ff, 0x8a5bdc, 0xf8f2ff], 22: [0xb9b9be, 0xf4f
 
 class Room {
   constructor(S, B, G, shop, y, seed) {
-    Object.assign(this, { S, B, G, y, seed, id: shop.id, front: shop.front ?? FRONT, high: shop.high ?? HIGH, design: shop.design ?? 0, x0: shop.x0 + WALL, w: shop.x1 - shop.x0 - 2 * WALL, r: rng(seed, 91), solid: [], staff: [], spots: [], mark: [], logos: [] }); this.door = shop.door - this.x0;
+    Object.assign(this, { S, B, G, y, seed, id: shop.id, front: shop.front ?? FRONT, high: shop.high ?? HIGH, design: shop.design ?? 0, names: shop.names, name: shop.name, x0: shop.x0 + WALL, w: shop.x1 - shop.x0 - 2 * WALL, r: rng(seed, 91), solid: [], staff: [], spots: [], mark: [], logos: [] }); this.door = shop.door - this.x0;
   }
   z(d) { return this.front - d; }
   c(hex, rough = .6, metal = 0, glow = 0) { this.S.set(hex, rough, metal, glow); return this; }

@@ -209,7 +209,10 @@ ${STREET_GLSL}
 /* Radiance of the room seen through the window at uv (one unit per room). r points into the room. */
 vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, float art, float vary){
   float trade = kind > 8.5 ? kind - 9. : -1., st = -1., sd1 = 0., right = 0.; int sk = 0;          // st: a shop one can enter, as street-looks.js lays it out
-  if (kind > 39.5) { float q = kind - 40.; right = step(44.5, q); q -= right * 45.; st = floor(q / 15.); sk = int(st * 5. + mod(q, 5.) + .5); sd1 = floor((q - st * 15.) / 5.); trade = st < .5 ? 0. : st < 1.5 ? 8. : 15.; } if (trade > -.5) kind = trade < 3. || trade > 12.5 && trade < 13.5 ? 8. : 6.;
+  float zc = floor(dim.z * 10. + .5), lk = 0., tint = -1.;
+  if (kind > 59.5) { float q = kind - 60.; st = floor(q / 2.); right = q - st * 2.; sd1 = floor(zc / 16.); lk = zc - sd1 * 16.; sk = sIndex(st, lk); trade = st < .5 ? 0. : st < 1.5 ? 8. : st < 2.5 ? 15. : st < 3.5 ? 2. : st < 4.5 ? 9. : 12.; dim.z = 11.; }
+  else if (kind > 24.5) { trade = kind - 25.; tint = zc; dim.z = 11.; }      // the painted room of a named shop
+  if (trade > -.5) kind = trade < 3. || trade > 12.5 && trade < 13.5 ? 8. : 6.;
   vec2 c = floor(uv), q = uv - c; float h = bH(c, sd), h2 = fract(h * 17.13), h3 = fract(h * 91.7), h4 = fract(h * 293.3);
   float grand = step(3.5, abs(kind - 3.5) < .6 ? 9. : kind);                 // halls, shops, libraries: always lit
   float occ = grand > .5 ? 1. : smoothstep(0., .08, mix(.13, .74, clamp(art * 1.25, 0., 1.)) - h2);
@@ -219,7 +222,7 @@ vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, 
   vec3 wall = mix(vec3(.62, .56, .48), vec3(.72, .70, .66), h3);
   if (h4 > .72) wall = mix(vec3(.37, .255, .175), vec3(.22, .29, .26), step(.86, h4));
   if (kind > 4.5 && kind < 5.5) wall = mix(vec3(.50, .38, .26), vec3(.62, .58, .52), step(.5, h3));
-  if (trade > -.5) { wall = bTradeWall(trade); lampC = vec3(1., .84, .64); if (trade > 2.5 && trade < 6. || trade > 10.5 && trade < 13.) lampC = vec3(1., .96, .90); if (st > -.5) { wall = sWall[sk]; on = .76; lampC = st > .5 && st < 1.5 ? vec3(1., .88, .70) : vec3(1., .78, .55); } }
+  if (trade > -.5) { wall = bTradeWall(trade); lampC = vec3(1., .84, .64); if (trade > 2.5 && trade < 6. || trade > 10.5 && trade < 13.) lampC = vec3(1., .96, .90); if (tint > -.5) wall = nWall[int(tint + .5)] * .85; if (st > -.5) { wall = sWall[sk]; on = .76; lampC = st > .5 && st < 1.5 || st > 4.5 ? vec3(1., .88, .70) : vec3(1., .78, .55); } }
   vec3 avg = (st > -.5 ? mix(wall, sBack[sk], .4) : wall) * (lampC * on * .52 + day * vec3(.42, .46, .5)); 
   float far = smoothstep(.22, .7, f); if (far > .995) return avg * mix(1., .9, vary);
   vec3 p = vec3(q * dim.xy, 0.), inv = 1. / max(abs(r), vec3(1e-3));
@@ -232,7 +235,7 @@ vec3 bRoom(vec2 uv, vec3 r, vec3 dim, float kind, float sd, float f, float day, 
     else { col = st > -.5 ? sCeil[sk] : kind > 4.5 && kind < 5.5 ? vec3(.40, .28, .18) : vec3(.66, .63, .58);
       vec2 l = kind > .5 && kind < 1.5 ? vec2(1.6, 2.4) : vec2(2.6, dim.z); vec2 k = abs(fract(vec2(s.x, s.z) / l + vec2(.5, .5)) - .5) * l;
       glow = step(k.x, .09) * step(s.z, dim.z - .4) * (kind > .5 && kind < 1.5 ? step(k.y, .7) : 1.) * step(kind < .5 ? 2. : .0, 1.); }
-  } else if (trade > -.5) { float bk = step(e.z, t); if (st > -.5) col = sWalls(sk, st, sd1, bk > .5 ? s.xy : s.zy, bk > .5 ? dim.x : dim.z, bk, bk > .5 ? 1. - right : 1. - abs(step(0., r.x) - right), sd, f, glow); else col = bTradeBack(trade, bk > .5 ? s.xy : s.zy, bk > .5 ? dim.x : dim.z, bk, sd, f, wall, glow); fall = bk > .5 ? fall : .9;
+  } else if (trade > -.5) { float bk = step(e.z, t); if (st > -.5 && lk > 4.5 && bk > .5 && abs(s.y - 4.2) < .9 && abs(s.x - dim.x * .5) < 1.2) col = mix(sAcc[sk], vec3(.8, .74, .6), .55); else if (st > -.5) col = sWalls(sk, st, sd1, bk > .5 ? s.xy : s.zy, bk > .5 ? dim.x : dim.z, bk, bk > .5 ? 1. - right : 1. - abs(step(0., r.x) - right), sd, f, glow); else col = bTradeBack(trade, bk > .5 ? s.xy : s.zy, bk > .5 ? dim.x : dim.z, bk, sd, f, wall, glow); fall = bk > .5 ? fall : .9;
   } else if (t == e.z || kind == 3.) {
     vec2 b = t == e.z ? s.xy : s.zy; float shelf = 0.;
     if ((kind > 2.5 && kind < 3.5) || (kind > 5.5 && kind < 6.5 && h3 > .7) || (kind < .5 && h3 > .86)) shelf = 1.;
