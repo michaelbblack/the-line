@@ -33,6 +33,10 @@ function beams() {
   return [{ geometry: geo(P, N, I), material: stoneOf('frames'), cast: true, receive: true }, { geometry: geo(p, n, ix), material: glowOf(), cast: false, receive: false }];
 }
 
+// a place to arrive at in each region, on the boulevard 300 m up where its character shows best
+export const views = [['long-frames', 'The Long Frames', 129], ['tidewater', 'The Tidewater', 249], ['red-foothills', 'Red Foothills', 393], ['wadi-ranges', 'Wadi Ranges', 489]]
+  .map(([id, name, bay]) => ({ id, group: 'Regions', name, X: bay * 140 + 62, y: 300, z: -28, yaw: 18, pitch: 9, hour: 15.6, fov: 70 }));
+
 export function create() {
   const at = new Map(THEMES.filter(t => GATES[t.id]).map(t => [t.from, t]));
   return { name: 'regionGates', buildBay(i, lod) {
