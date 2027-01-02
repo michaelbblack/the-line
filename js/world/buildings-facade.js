@@ -123,8 +123,8 @@ export function wall(F, W0, H0, c, lod, { aoT = 1, amp = 2.4, hang = 0, deep = t
 // the room that goes with each sign: bakery, library, coffee, clinic, school, gallery, workshop, flowers, grocer, books, tailor, studio, pharmacy, kitchen, museum, lobby
 const ROOM_OF_SIGN = Array.from({ length: SIGNS }, (_, n) => n === 1 || n === 9 ? ROOM.LIBRARY : n === 4 ? ROOM.CLASS : ROOM.TRADE + n);
 function shopfront(F, W0, H0, c, lod, flat, solid) {
-  const r = rng(c.r, 17), m = W.mass, f = W.fine, kind = r(), tall = kind < .24, full = kind > .86, H1 = full ? 12.6 : tall ? 9.8 : 5.6, rec = flat ? .5 : full ? 1.2 : r.pick([1.6, 2.2, 2.8]), pw = .55;
-  const sign = c.r % SIGNS, hall = tall && r() < .25, type = full ? ROOM.HALL : hall ? ROOM.SPORT : c.fit?.code ?? (c.name !== undefined && sign !== 4 ? TINT + sign : ROOM_OF_SIGN[sign]), named = c.name !== undefined, deep = c.fit && !full && !hall ? c.fit.deep : named && sign !== 4 ? (c.name + .3) / 10 : tall || full ? 12 : 9;
+  const r = rng(c.r, 17), m = W.mass, f = W.fine, kind = (q => c.state ? c.state.room === undefined ? .95 : .1 : q)(r()), tall = kind < .24, full = kind > .86, H1 = full ? 12.6 : tall ? 9.8 : 5.6, rec = flat ? .5 : full ? 1.2 : (q => c.state ? 1.6 : q)(r.pick([1.6, 2.2, 2.8])), pw = .55;
+  const sign = c.r % SIGNS, hall = tall && r() < .25 && !c.state, type = full ? ROOM.HALL : hall ? ROOM.SPORT : c.fit?.code ?? (c.name !== undefined && sign !== 4 ? TINT + sign : ROOM_OF_SIGN[sign]), named = c.name !== undefined, deep = c.fit && !full && !hall ? c.fit.deep : named && sign !== 4 ? (c.name + .3) / 10 : tall || full ? 12 : 9;
   const w = W0 - 2 * pw, nx = full ? near(w / 6.5) : 1;
   if (lod > 1) { glass(m, F, pw, W0 - pw, 0, H1, 0, nx, 1, deep, type, c.sd, .8, .5); m.set(c.pal, c.sd, upright(c)); m.front(F, 0, W0, H1, H0, 0, .9, .7); m.front(F, 0, pw, 0, H1, 0); m.front(F, W0 - pw, W0, 0, H1, 0); return; }      // the same room as from near by
   m.set(c.pal, c.sd); m.front(F, 0, pw, 0, H0, 0); m.front(F, W0 - pw, W0, 0, H0, 0); m.front(F, pw, W0 - pw, H1, H1 + .9, 0); m.front(F, pw, W0 - pw, H0 - .5, H0, 0, 1, .7);
@@ -134,14 +134,14 @@ function shopfront(F, W0, H0, c, lod, flat, solid) {
     f.set(ID.DARK); const k = near(w / 1.9); if (!lod) for (let i = 0; i <= k; i++) f.box(F, pw + i * w / k - .035, pw + i * w / k + .035, 0, H1, -rec, -rec + .13, FRONT | SIDES);
     f.box(F, pw, W0 - pw, 2.62, 2.72, -rec, -rec + .15, FRONT | TOP | BOTTOM); 
     if (!lod) {
-      const u = pw + (r.int(0, k - 1) + .5) * w / k, a = w / k * .5; f.box(F, u - a, u + a, 2.72, 2.84, -rec, -rec + 1.1, SHELL); f.box(F, u - .05, u - .02, .9, 1.7, -rec + .13, -rec + .2, SHELL); f.box(F, u + .02, u + .05, .9, 1.7, -rec + .13, -rec + .2, SHELL);   // entrance canopy and pulls
+      const u = pw + ((c.state ? k >> 1 : r.int(0, k - 1)) + .5) * w / k, a = w / k * .5; f.box(F, u - a, u + a, 2.72, 2.84, -rec, -rec + 1.1, SHELL); f.box(F, u - .05, u - .02, .9, 1.7, -rec + .13, -rec + .2, SHELL); f.box(F, u + .02, u + .05, .9, 1.7, -rec + .13, -rec + .2, SHELL);   // entrance canopy and pulls
       f.set(ID.LAMP); f.box(F, pw + .3, W0 - pw - .3, H1 - .05, H1, -rec + .28, -rec + .36, BOTTOM | FRONT);
-      if (!full && !hall && !named) { const n = sign, sw = 3.4, su = pw + r.range(.4, Math.max(.5, w - sw - .4)), s = W.sign, k0 = s.n; s.front(F, su, su + sw, H1 + .22, H1 + .22 + sw / 8, .03); const uv = s.uv, t = 1 - (n + 1) / 16; [0, 0, 1, 0, 1, 1, 0, 1].forEach((q, i) => { uv[k0 * 2 + i] = i & 1 ? t + q / 16 : q; }); }
-      if (!flat && w > 9) { f.set(c.pal, c.sd); f.box(F, W0 / 2 - .3, W0 / 2 + .3, 0, H1, -.6, 0, FRONT | SIDES | BACK); }
+      if (!full && !hall && !named && !c.state) { const n = sign, sw = 3.4, su = pw + r.range(.4, Math.max(.5, w - sw - .4)), s = W.sign, k0 = s.n; s.front(F, su, su + sw, H1 + .22, H1 + .22 + sw / 8, .03); const uv = s.uv, t = 1 - (n + 1) / 16; [0, 0, 1, 0, 1, 1, 0, 1].forEach((q, i) => { uv[k0 * 2 + i] = i & 1 ? t + q / 16 : q; }); }
+      if (!flat && w > 9 && !c.state) { f.set(c.pal, c.sd); f.box(F, W0 / 2 - .3, W0 / 2 + .3, 0, H1, -.6, 0, FRONT | SIDES | BACK); }
     }
   }
   const v0 = H1 + .9, h = H0 - .5 - v0;
-  if (named) { m.set(c.pal, c.sd, upright(c)); m.front(F, pw, W0 - pw, v0, v0 + h, 0); }      // a plain wall behind the sign of street-shops.js
+  if (named || c.state) { m.set(c.pal, c.sd, upright(c)); m.front(F, pw, W0 - pw, v0, v0 + h, 0); }      // a plain wall behind the sign of street-shops.js
   else if (h > 1.5 && c.r % 5 < 3) {                             // most frontages are blank metal above the shops, with small cuboids
     m.set(c.pal, c.sd, upright(c)); m.front(F, pw, W0 - pw, v0, v0 + h, 0); cuboids(f, F, [[0, W0, v0 - .3, H0 - .1]], c, lod, flat ? .5 : .9, 0);
   } else if (h > 1.5) {

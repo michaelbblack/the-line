@@ -126,3 +126,14 @@ to 807, variants 12 to 23) is the first, Dune Plateau (bays 915 to 1129, variant
 - bays outside a theme must come out exactly as before: the order of designs there is not touched
 
 Rock counts are kept down on purpose: at medium quality an outcrop is a 1.5 m grid near the visitor. `tools/public-walk.mjs --with=buildings,crags` covers the new designs.
+
+## The Seat: the government quarter (bays 566 to 581, level 2)
+
+`js/world/seat-plan.js` holds one row per house: name in two languages, colours, the rows of openings, the crown, what stands at
+the foot, and the rooms behind its two doors. `js/world/seat.js` builds the fronts. The rooms are layouts 3 to 8 of the trade
+`office` in `street-rooms.js` (service hall, majlis, chamber, operations, prayer hall, court). `THEMES` in `js/layout.js` gives each
+of these bays a design of its own (`each: true`), 36 to 51; the square is the two plaza bridges of designs 43 and 44 meeting.
+Sourced from how Saudi cities are run: a governor under the emirate and the Interior Ministry, a council with ten residents, a
+municipality on its own track, courts and the Friday mosque beside the ruler's seat, and authorities set up for single cities or
+zones. Invented: the split of offices between houses, the zone authority's remit here, the operations centre and the reserve. No
+state emblem or real person appears; the golden line on green is made up.

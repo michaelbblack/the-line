@@ -7,7 +7,8 @@ import { hash, rng } from './core/rng.js';
 export const VARIANTS = 12;             // variants 0..11 are ordinary bays
 /** Stretches of the line with designs of their own: bays from..to are built from variants first..first + count - 1. Everything
  *  that follows from a variant number (buildings, bridges, galleries, beds, lifts, shuttle stops) is new there by itself. */
-export const THEMES = [{ id: 'crags', from: 608, to: 807, first: 12, count: 12 }, { id: 'dunes', from: 915, to: 1129, first: 24, count: 12 }];
+export const THEMES = [{ id: 'crags', from: 608, to: 807, first: 12, count: 12 }, { id: 'dunes', from: 915, to: 1129, first: 24, count: 12 },
+  { id: 'seat', from: 566, to: 581, first: 36, count: 16, each: true }];      // each: one design for every bay, in order
 export const themeAt = i => THEMES.find(t => i >= t.from && i <= t.to)?.id ?? null;
 export const themeOf = v => THEMES.find(t => v >= t.first && v < t.first + t.count)?.id ?? null;
 
@@ -18,7 +19,7 @@ for (let i = 0; i < BAYS; i++) {        // no variant repeats within four bays
   seq.push(v);
 }
 for (const t of THEMES) for (let i = t.from; i <= t.to; i++) {
-  let v = hash(i, 78) % t.count; while (seq.slice(i - 4, i).includes(t.first + v)) v = (v + 1) % t.count; seq[i] = t.first + v;
+  if (t.each) { seq[i] = t.first + i - t.from; continue; } let v = hash(i, 78) % t.count; while (seq.slice(i - 4, i).includes(t.first + v)) v = (v + 1) % t.count; seq[i] = t.first + v;
 }
 export const variantOf = i => seq[i];
 /** The designs in use around bay i, as [first, count]. */
@@ -48,6 +49,9 @@ export function plan(v) {
       portals.push({ level, side, x0: c - pw / 2, x1: c + pw / 2, h: r.pick([16, 20, 28]) });
     }
   }
+  const own = themeOf(v) === 'seat' ? v - THEMES.find(t => t.id === 'seat').first : -1;
+  if (own >= 0) for (let k = portals.length - 1; k >= 0; k--) if (portals[k].level === 2) portals.splice(k, 1);            // the houses of government stand there unbroken
+  if (own === 7 || own === 8) { for (let k = bridges.length - 1; k >= 0; k--) if (bridges[k].level === 2) bridges.splice(k, 1); bridges.push({ level: 2, x: own === 7 ? 47.9 : -47.9, w: 44, kind: 'plaza' }); }      // the two halves of the square
   const footbridges = [{ x: r.range(-55, -15), w: 5 }, { x: r.range(15, 55), w: 5 }];
   const p = { v, bridges, portals, footbridges, beds: beds(v, bridges, footbridges, r) };
   cache.set(v, p);

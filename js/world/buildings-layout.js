@@ -4,6 +4,7 @@
 // solids placed in front of (or right through) that relief.
 // Distances from the centre line are called d (always positive); real z = side * d.
 import { fitOf, nameShops } from './street-looks.js';
+import { houseOf } from './seat-plan.js';
 import { rng, hash } from '../core/rng.js';
 import { plan, themeOf, THEMES } from '../layout.js';
 import { outcropsOf, rockD, footOf } from './crags-plan.js';
@@ -19,7 +20,8 @@ const CHARACTER = ['V', 'H', 'O', 'T', 'V', 'O', 'H', 'T', 'B', 'V', 'O', 'T'];
 const CRAGS = ['C', 'L', 'C', 'O', 'L', 'C', 'T', 'C', 'L', 'C', 'O', 'L'];
 // Dune Plateau: E earthen towers that step back as they rise, parted by narrow lanes, D long walls that swell and sink like dunes
 const DUNES = ['E', 'D', 'E', 'T', 'D', 'E', 'D', 'E', 'T', 'D', 'E', 'D'];
-const OWN = { crags: CRAGS, dunes: DUNES }, OTHER = { crags: ['C', 'L', 'C', 'O', 'T'], dunes: ['E', 'D', 'E', 'D', 'T'] }, PLAIN = ['V', 'H', 'V', 'O', 'T'];
+// The Seat: S broad quiet slabs of stone, one behind the other
+const OWN = { crags: CRAGS, dunes: DUNES, seat: ['S'] }, OTHER = { crags: ['C', 'L', 'C', 'O', 'T'], dunes: ['E', 'D', 'E', 'D', 'T'], seat: ['S', 'S', 'T'] }, PLAIN = ['V', 'H', 'V', 'O', 'T'];
 const characterOf = v => { const t = THEMES.find(q => q.id === themeOf(v)); return t ? OWN[t.id][(v - t.first) % OWN[t.id].length] : CHARACTER[v % CHARACTER.length]; };
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
@@ -28,7 +30,7 @@ function noise2(seed) {
   return (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = smooth(x - i), g = smooth(y - j); return lerp(lerp(h(i, j), h(i + 1, j), f), lerp(h(i, j + 1), h(i + 1, j + 1), f), g) * 2 - 1; };
 }
 // Cuboid sizes per character: [min width, max width, min floors, max floors]
-const GRAIN = { V: [3.5, 10, 3, 13], H: [11, 34, 1, 3], O: [9, 22, 2, 6], T: [12, 36, 1, 2], B: [8, 20, 2, 5], C: [4, 13, 3, 12], L: [14, 42, 1, 3], E: [7, 19, 4, 14], D: [17, 46, 1, 3] };
+const GRAIN = { V: [3.5, 10, 3, 13], H: [11, 34, 1, 3], O: [9, 22, 2, 6], T: [12, 36, 1, 2], B: [8, 20, 2, 5], C: [4, 13, 3, 12], L: [14, 42, 1, 3], E: [7, 19, 4, 14], D: [17, 46, 1, 3], S: [9, 20, 5, 14] };
 
 function split(rect, st, r, out) {
   const [x0, x1, y0, y1] = rect, w = x1 - x0, h = y1 - y0, [wa, wb, fa, fb] = GRAIN[st], ha = fa * FLOOR, hb = fb * FLOOR;
@@ -50,20 +52,21 @@ function relief(st, h, k, x, turn) {
   if (st === 'L') { const s = (h - BASE) / 17.5 + turn, q = s - Math.floor(s); return 44 - 17 * q + 5 * t; }          // each bed of rock overhangs the one below
   if (st === 'E') { const c = Math.abs(Math.sin(x * .082 + turn * 6.28)); return 27 + 5.5 * Math.floor(t * 3.4) + 20 * (1 - smooth(c / .34)); }
   if (st === 'D') return 38 - 13.5 * Math.sin(x * .047 + h * .038 + turn * 6.28) + 5 * t;
+  if (st === 'S') return 40 - 9 * smooth(t) + up;
   if (st === 'O') return 47 - 5 * smooth(t);
   return 47 + 4 * t;
 }
 const PALETTES = {                       // weights for [steel, blue steel, bronze, stone, sand, terracotta]
   V: [44, 20, 19, 12, 3, 2], H: [40, 17, 20, 17, 4, 2], O: [37, 18, 23, 14, 4, 4], T: [34, 14, 20, 21, 8, 3], B: [34, 15, 16, 27, 5, 3],
   C: [14, 15, 7, 46, 12, 6], L: [18, 12, 9, 38, 9, 14],
-  E: [33, 25, 4, 25, 9, 4], D: [28, 15, 6, 33, 9, 9],
+  E: [33, 25, 4, 25, 9, 4], D: [28, 15, 6, 33, 9, 9], S: [10, 6, 14, 46, 20, 4],
 };
 const weighted = (ws, t) => { let s = ws.reduce((a, b) => a + b) * t; for (let i = 0; i < ws.length; i++) if ((s -= ws[i]) < 0) return i; return ws.length - 1; };
 
 // What fills a cuboid. CLAD is blank metal or stone that greenery.js may drape; METAL is the same skin with a few
 // large glowing openings; HALL, SPORT and LIBRARY are one great opening in a thick frame. Only a few cuboids
 // keep ordinary storeys of rooms. Shares in percent: CLAD, METAL, HOME, OFFICE, GLASS, STUDIO, then CLASS.
-const SHARES = { V: [38, 44, 5, 3, 5, 3], O: [36, 44, 6, 4, 6, 2], H: [20, 56, 7, 5, 5, 3], T: [14, 34, 26, 0, 6, 10], B: [18, 48, 14, 5, 5, 5], C: [46, 26, 12, 4, 6, 3], L: [26, 24, 24, 8, 10, 4], E: [42, 20, 16, 2, 10, 5], D: [20, 22, 30, 6, 12, 6] };
+const SHARES = { V: [38, 44, 5, 3, 5, 3], O: [36, 44, 6, 4, 6, 2], H: [20, 56, 7, 5, 5, 3], T: [14, 34, 26, 0, 6, 10], B: [18, 48, 14, 5, 5, 5], C: [46, 26, 12, 4, 6, 3], L: [26, 24, 24, 8, 10, 4], E: [42, 20, 16, 2, 10, 5], D: [20, 22, 30, 6, 12, 6], S: [44, 8, 12, 24, 10, 2] };
 const FILL = [USE.CLAD, USE.METAL, USE.HOME, USE.OFFICE, USE.GLASS, USE.STUDIO, USE.CLASS];
 function programme(c, r) {
   const w = c.x1 - c.x0, h = c.y1 - c.y0;
@@ -80,7 +83,7 @@ function programme(c, r) {
 /** One level on one side: { cells, tops, soffits, sides, solids, pods } */
 function level(v, side, k) {
   const r = rng(v, side + 5, k, 99), n = noise2(hash(v, side, k)), cells = [];
-  const main = characterOf(v), other = () => r.pick(OTHER[themeOf(v)] || PLAIN), turn = themeOf(v) ? r() : 0, soft = themeOf(v) === 'dunes';
+  const house = houseOf(v, side), seat = k === 2 && house, main = house && k > 2 ? 'T' : characterOf(v), other = () => seat ? 'S' : r.pick(OTHER[themeOf(v)] || PLAIN), turn = themeOf(v) ? r() : 0, soft = themeOf(v) === 'dunes';
   const portals = plan(v).portals.filter(p => p.level === k && p.side === side);
   const solids = [], pods = [], rocks = outcropsOf(v).filter(o => o.level === k && o.side === side);
   // behind and beside the core tower
@@ -94,7 +97,8 @@ function level(v, side, k) {
     const out = [mid + r.range(-22, 22), r.range(34, 72), r.range(7, 13), r.range(10, 17)], hol = [mid + r.range(-24, 24), r.range(26, 74), r.range(7, 14), r.range(8, 14)], bump = ([bx, by, a, s], x, y) => a * Math.exp(-((x - bx) ** 2 + ((y - by) * 1.1) ** 2) / (2 * s * s));
     // shops and halls along the boulevard
     let x = X0; const stop = gates.length ? gates[0] : null, runs = stop ? [[X0, stop.x0], [stop.x1, X1]] : [[X0, X1]];
-    for (const [a, b] of runs) { x = a; while (b - x > .01) { let w = r.range(6.5, 15); if (b - x - w < 6) w = b - x; if (w > 17) w /= 2; cells.push({ x0: x, x1: Math.min(b, x + w), y0: 0, y1: BASE, d: FACE, use: USE.SHOP, pal: weighted(PALETTES[st], r()), fixed: true, style: st }); x += w; if (b - x < .01) break; } }
+    if (seat) for (let q = 0; q < 3; q++) { const w = (X1 - X0) / 3, wing = (t > 0) === (side < 0) ? 1 : 0; cells.push({ x0: X0 + q * w, x1: X0 + (q + 1) * w, y0: 0, y1: BASE, d: FACE, use: USE.SHOP, pal: ID.STONE, fixed: true, style: 'S', state: q === 1 ? { room: house.rooms[wing], look: house.look } : {} }); }
+    else for (const [a, b] of runs) { x = a; while (b - x > .01) { let w = r.range(6.5, 15); if (b - x - w < 6) w = b - x; if (w > 17) w /= 2; cells.push({ x0: x, x1: Math.min(b, x + w), y0: 0, y1: BASE, d: FACE, use: USE.SHOP, pal: weighted(PALETTES[st], r()), fixed: true, style: st }); x += w; if (b - x < .01) break; } }
     if (stop) {
       cells.push({ x0: stop.x0, x1: stop.x1, y0: 0, y1: stop.h, d: GLASS_IN, use: USE.PORTAL, pal: ID.SAND, fixed: true, style: st });
       const H = FLOOR * r.int(10, 14);
@@ -107,6 +111,7 @@ function level(v, side, k) {
       let d = relief(st, cy, k, cx, turn) + edge * (bulge + n(cx / 21, cy / 17) * 5 - bump(out, cx, cy) + bump(hol, cx, cy)) + r.range(-jit, jit);
       if (c.y0 < 21 && st !== 'T') d = Math.max(d, r.range(31, 43));                 // the lowest cuboids stay back, raggedly
       c.d = clamp(Math.round(d * 2) / 2, 14.5, 66);
+      if (seat && c.y0 < house.top + (house.n === 15 ? 38 : 4)) c.d = Math.max(52, Math.min(58, c.d + 14));      // room for the front of the house
       // granite left standing in the face: the building keeps behind it
       let rock = 0, back = 0; for (const o of rocks) for (let q = 0; q < 49; q++) { const x = c.x0 + w * (q % 7 * .16 + .02), y = c.y0 + h * ((q / 7 | 0) * .16 + .02); if (x < o.x0 || x > o.x1 || y < o.y0 || y > o.y1) continue; const e = rockD(o, x, y); if (e < 54) { rock++; back = Math.max(back, e); } }
       if (rock > 2) c.d = Math.max(c.d, Math.min(58, Math.ceil(back * 2) / 2 + 2)); if (rock > 32) { c.use = USE.CLAD; c.pal = ID.STONE; cells.push(c); continue; }
@@ -118,7 +123,7 @@ function level(v, side, k) {
       cells.push(c);
     }
     // oblique bars, sheared off at the glass, and faceted wedges
-    if (rocks.some(o => o.x1 > X0 && o.x0 < X1)) continue;                  // none across the granite
+    if (seat || rocks.some(o => o.x1 > X0 && o.x0 < X1)) continue;                  // none across the granite
     const wantBars = st === 'O' ? r.int(1, 2) : r.chance(soft ? .03 : .16) ? 1 : 0;
     for (let b = 0; b < wantBars; b++) {
       const through = b === 1 || r.chance(.35), tilt = r.range(15, 33) * Math.PI / 180 * (r.chance(.5) ? 1 : -1), yaw = through ? r.range(.6, 1) * (r.chance(.5) ? 1 : -1) : r.range(-.16, .16), S = r.range(11.5, 16.5);
@@ -128,7 +133,7 @@ function level(v, side, k) {
     if (st === 'B') for (let b = 0, m = r.int(1, 2); b < m; b++) pods.push({ x: (X0 + X1) / 2 + (b ? 1 : -1) * r.range(10, 16) * (m > 1 ? 1 : .3), y: b ? r.range(52, 66) : r.range(32, 42), d: r.range(34, 40), rx: r.range(14, 20), ry: r.range(8, 11.5), rz: r.range(11, 16), e: r.range(2.1, 2.7), pal: r.pick([ID.STONE, ID.STEEL, ID.STONE]), sd: r.int(0, 255), side });
   }
   for (const o of rocks) { const f = footOf(o); if (f) for (const c of cells) if (c.use === USE.SHOP && c.x1 > f[0] + .8 && c.x0 < f[1] - .8) { c.use = USE.CLAD; c.pal = ID.STONE; c.d = 56; } }      // the rock stands here, not a shop
-  cells.forEach((c, i) => { c.i = i; c.sd = hash(v, side, k, i, 5) & 255; c.r = hash(v, side, k, i); if (soft) c.soft = true; if (c.use === USE.SHOP) { c.shop = true; c.fit = fitOf(c); } });
+  cells.forEach((c, i) => { c.i = i; c.sd = hash(v, side, k, i, 5) & 255; c.r = hash(v, side, k, i); if (house && k > 2 && c.r % 5 < 3) c.r += 15 - c.r % 16; if (soft) c.soft = true; if (c.use === USE.SHOP) { c.shop = true; c.fit = fitOf(c); } });
   return { ...expose(cells), cells, solids, pods, side, k };
 }
 

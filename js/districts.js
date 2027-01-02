@@ -143,6 +143,8 @@ const named = [
   D('shade', 'Shade roof', 'outlook', reach(4718.5, 4718.5), null, 1,
     'A folded roof on timber posts in the desert, 600 m south of the wall.', 'dusk', at(4718.5, 7.8, 699, -45, 9)),
   // the mountains
+  D('seat', 'The Seat', 'government quarter', span(566, 581), 2, 0,
+    'Where the city is governed, near the middle of the line: the Governor\'s House, the Grand Mosque and the House of Justice round one square, the Economic Zone Authority, the Council and the municipality, one-stop counters for residents, and the centre that runs water, power, rescue and the borders. Officials live on the levels above.', 'seat-square', at(573 * BAY + 48, 200, 14, -62, 14)),      // world/seat.js
   D('wadi', 'Wadi between rock and mirror', 'outlook', reach(92250, 93760), null, 0,
     'The pale wadi at the foot of the glass, between granite crags and their reflection.', 'crags', at(92927, -.4, 366, -9, 2)),
   // the whole length

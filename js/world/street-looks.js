@@ -19,22 +19,25 @@ export const PAINT = {
 
 /** The shop front of a cell as shopfront() in buildings-facade.js draws it, from the same draws in the same order: change both together. */
 export function frontOf(c) {
-  const r = rng(c.r, 17), kind = r(), tall = kind < .24, full = kind > .86, rec = full ? 1.2 : r.pick([1.6, 2.2, 2.8]), hall = tall && r() < .25, w = c.x1 - c.x0 - 2 * JAMB, k = Math.max(1, Math.round(w / 1.9)), n = full ? 0 : r.int(0, k - 1);
+  const S = c.state, r = rng(c.r, 17), kind = (q => S ? S.room === undefined ? .95 : .1 : q)(r()), tall = kind < .24, full = kind > .86, rec = full ? 1.2 : (q => S ? 1.6 : q)(r.pick([1.6, 2.2, 2.8])), hall = tall && r() < .25 && !S, w = c.x1 - c.x0 - 2 * JAMB, k = Math.max(1, Math.round(w / 1.9)), n = full ? 0 : S ? k >> 1 : r.int(0, k - 1);
   return { high: full ? 12.6 : tall ? 9.8 : 5.6, rec, plain: full || hall, door: JAMB + (n + .5) * w / k, half: w / k / 2 - .05 };
 }
+/** Rooms of government (seat-plan.js): layouts from 3 on of the trade `office`, in one of these four sets of colours. */
+export const STATE = [look(0xd2ccbc, 0xe6e0d0, 0x2f5a48, 0xffe8c8, { floor2: 0xbfb7a4, rough: .25 }, 0x6a4630, 0x2f5a48), look(0xb89a76, 0xe0cfb0, 0x8a6238, 0xffdcae, { rough: .5 }, 0x5f3e26, 0x8a2f2a), look(0xaab0b2, 0xe2e6e6, 0x33485c, 0xf6faff, { floor2: 0x9aa2a6, rough: .25 }, 0xb8a888, 0x33607a), look(0xbfa98c, 0xe8dcc6, 0x9a5a40, 0xffe8c8, {}, 0x8a6038, 0x9a5a40)];
 const tradeOf = q => q.trade ?? TRADES[q.sign], size = t => PAINT[t].filter(Boolean).length;
 for (const q of NAMES) if (q.look) PAINT[tradeOf(q)].push(look(...q.look));
+const STATE0 = PAINT.office.length; PAINT.office.push(...STATE);
 const nth = q => LOOKS + NAMES.filter(o => o.look && tradeOf(o) === tradeOf(q)).indexOf(q), BASE = ORDER.map((u, k) => ORDER.slice(0, k).reduce((n, t) => n + size(t), 0) - (PAINT[u].length - size(u))), COUNT = ORDER.reduce((n, t) => n + size(t), 0);
 /** Gives shops of one stretch their names (c.name, the number in names.js): none twice on one level, none more than three times in all. */
 export function nameShops(levels, v) {
   const times = new Map(), on = new Map();
   for (const L of levels) for (const c of L.cells) {
-    const list = BY_SIGN[c.r % SIGNS], w = c.x1 - c.x0; if (!c.shop || !list.length || w < 6.4 || w > 18 || hash(c.r, 611) % 10 > 7 || frontOf(c).plain) continue;
+    const list = BY_SIGN[c.r % SIGNS], w = c.x1 - c.x0; if (!c.shop || c.state || !list.length || w < 6.4 || w > 18 || hash(c.r, 611) % 10 > 7 || frontOf(c).plain) continue;
     const here = on.get(L.k) ?? on.set(L.k, new Set()).get(L.k); let best = null, bs = 1e9; for (const q of list) { const t = times.get(q.n) ?? 0, s = t * 100 + hash(c.r, q.n, v, 612) % 100; if (t < 3 && !here.has(q.n) && s < bs) { bs = s; best = q; } }
     if (best) { c.name = best.n; here.add(best.n); times.set(best.n, (times.get(best.n) ?? 0) + 1); c.fit = fitOf(c); }
   }
   // the finance firms, the largest first, each in a front of its size, taken from shops that have no room of their own yet
-  const spare = levels.flatMap(L => L.cells.filter(c => c.shop && c.name === undefined && SPARE.includes(c.r % SIGNS) && !frontOf(c).plain).map(c => [L.k, c])).sort((a, b) => hash(a[1].r, 613) - hash(b[1].r, 613)), money = NAMES.filter(q => q.sign === -2).sort((a, b) => b.size[0] - a.size[0]);
+  const spare = levels.flatMap(L => L.cells.filter(c => c.shop && !c.state && c.name === undefined && SPARE.includes(c.r % SIGNS) && !frontOf(c).plain).map(c => [L.k, c])).sort((a, b) => hash(a[1].r, 613) - hash(b[1].r, 613)), money = NAMES.filter(q => q.sign === -2).sort((a, b) => b.size[0] - a.size[0]);
   for (const q of money) for (let n = 0; n < Math.floor(q.per + hash(v, q.n, 614) % 1000 / 1000); n++) {
     const fits = spare.filter(([k, c]) => c.name === undefined && c.x1 - c.x0 >= q.size[0] && c.x1 - c.x0 <= q.size[1] && !on.get(k)?.has(q.n)), s = (q.size[0] > 11 && fits.find(([, c]) => frontOf(c).high > 6)) || fits[0]; if (!s) break;
     s[1].name = q.n; (on.get(s[0]) ?? on.set(s[0], new Set()).get(s[0])).add(q.n); s[1].fit = fitOf(s[1]);
@@ -44,6 +47,7 @@ const SPARE = [1, 3, 5, 11, 14];
 /** { trade, design, look, code } for a cell with such a shop, else null. code tells the shader the trade and the side of the
  *  door, deep (which the glass carries as its room's depth) the layout and the colours. A named shop has those of its name. */
 export function fitOf(c) {
+  if (c.state) { const f = frontOf(c); return c.state.room === undefined ? null : { ...f, trade: 'office', design: c.state.room, look: STATE0 + c.state.look, code: CODE + ORDER.indexOf('office') * 2 + (f.door < (c.x1 - c.x0) / 2 ? 0 : 1), deep: (c.state.room * 16 + STATE0 + c.state.look + .3) / 10 }; }
   const trade = c.name !== undefined && NAMES[c.name].trade || TRADES[c.r % SIGNS]; if (!trade) return null; const f = frontOf(c); if (f.plain) return null;
   const own = c.name === undefined ? null : NAMES[c.name], design = own ? own.design : hash(c.r, 606) % DESIGNS, look = own ? nth(own) : hash(c.r, 607) % LOOKS;
   return { ...f, trade, design, look, code: CODE + ORDER.indexOf(trade) * 2 + (f.door < (c.x1 - c.x0) / 2 ? 0 : 1), deep: (design * 16 + look + .3) / 10 };

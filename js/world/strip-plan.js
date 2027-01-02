@@ -3,7 +3,7 @@
 // one artwork. Pure data, no three.js. Everything is laid out in the north frame: x along, z negative, the
 // front facing +z. The south side is the same frame turned half round, so its real x is minus the x given here.
 import { kindOf, BAYS, isStation } from '../config.js';
-import { plan, variantOf, heroOf } from '../layout.js';
+import { plan, variantOf, heroOf, themeAt } from '../layout.js';
 import { overRock } from './crags-plan.js';
 import { hash, rng } from '../core/rng.js';
 import { LUXURY } from '../districts.js';
@@ -22,7 +22,7 @@ const cache = new Map();
 export function stripsOf(i) {
   let out = cache.get(i); if (out) return out; out = [];
   if (PARADE.bays.includes(i)) for (const side of [-1, 1]) out.push({ level: PARADE.level, side, full: true, seed: hash(i, side, 8), art: SET.filter(s => s[0] === i && s[1] === side).map(s => ({ x: s[2], what: s[3] })) });
-  else if (i > 12 && i < BAYS - 1 && kindOf(i) === 'std' && !heroOf(i) && !LUXURY.bayList.includes(i) && !PARADE.bays.some(b => Math.abs(b - i) < 2) && (hash(i, 771) % 8 === 0 || isStation(i))) {
+  else if (i > 12 && i < BAYS - 1 && kindOf(i) === 'std' && !heroOf(i) && (themeAt(i) !== 'seat' || isStation(i)) && !LUXURY.bayList.includes(i) && !PARADE.bays.some(b => Math.abs(b - i) < 2) && (hash(i, 771) % 8 === 0 || isStation(i))) {
     const r = rng(i, 772), v = variantOf(i), level = isStation(i) ? 1 : r.int(1, 4), side = r.chance(.5) ? 1 : -1, xs = [-42, 28, 42, -28, 56, -56].filter(x => free(v, level, side, x, 7) && !overRock(v, level, side, x - 3.5, x + 3.5)), what = r.pick(['camel', 'falcon', 'dallah', 'ring', 'wings', 'hoarding', 'queue', 'palm', 'cloud', 'hand', 'mural']);
     out.push({ level, side, full: false, seed: hash(i, 773), art: xs.length ? [{ x: xs[0], what }] : [] });
   }

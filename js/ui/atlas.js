@@ -30,6 +30,7 @@ const GLYPH = {
   lagoon: 'M2 6c2-2 4 2 6 0s4-2 6 0M2 10.5c2-2 4 2 6 0s4-2 6 0',
   'commercial quarter': 'M2 3h12v7H2zM5 13h6M8 10v3M4.5 5.5h4M4.5 7.5h7',
   'luxury quarter': 'M4.2 3h7.6l2.7 3.6L8 14 1.5 6.6zM1.5 6.6h13M6 3l2 3.6L10 3',
+  'government quarter': 'M2 6.2L8 2.4l6 3.8zM3.6 6.4v5.4M6.5 6.4v5.4M9.5 6.4v5.4M12.4 6.4v5.4M2 13.4h12',
   garden: 'M3 13C3 6.5 7 3 13 3c0 6.5-3.5 10-10 10zM3 13l5.5-5.5',
   park: 'M8 14.2V10M4 6.2a4 4 0 1 0 8 0a4 4 0 1 0-8 0',
   falls: 'M8 2c3 4 4.5 6.2 4.5 8a4.5 4.5 0 0 1-9 0C3.5 8.2 5 6 8 2z',

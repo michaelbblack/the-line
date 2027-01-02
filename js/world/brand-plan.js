@@ -33,7 +33,7 @@ export function brandsOf(i) {
   const M = massing(variantOf(i)), strips = stripsOf(i), near = [i - 1, i, i + 1].flatMap(j => j > 0 ? worksOf(j) : []);
   for (let level = 0; level < 5; level++) {
     const list = []; for (const side of [-1, 1]) { if (strips.some(s => s.level === level && s.side === side)) continue; const mine = near.filter(s => s.bay === i && s.level === level && s.side === side);
-      for (const c of M.levels.find(q => q.k === level && q.side === side)?.cells || []) { if (c.use !== USE.SHOP || c.x1 - c.x0 < 6.4 || c.x1 - c.x0 > 16 || Math.abs(c.x0) > 66 || Math.abs(c.x1) > 66 || c.x0 * c.x1 < 0 || Math.min(Math.abs(c.x0), Math.abs(c.x1)) < 11) continue; const f = frontOf(c); if (!f) continue;
+      for (const c of M.levels.find(q => q.k === level && q.side === side)?.cells || []) { if (c.use !== USE.SHOP || c.state || c.x1 - c.x0 < 6.4 || c.x1 - c.x0 > 16 || Math.abs(c.x0) > 66 || Math.abs(c.x1) > 66 || c.x0 * c.x1 < 0 || Math.min(Math.abs(c.x0), Math.abs(c.x1)) < 11) continue; const f = frontOf(c); if (!f) continue;
         const n = side < 0, x0 = n ? c.x0 : -c.x1, x1 = n ? c.x1 : -c.x0, door = n ? f.door : -f.door, m = (x0 + x1) / 2; if (mine.some(s => s.x0 < x1 + .5 && s.x1 > x0 - .5)) continue;
                 list.push({ bay: i, level, side, x0, x1, rec: f.rec, room: f.room, door: door < m ? x0 + 2.35 : x1 - 2.35, seed: c.r % 99991 }); } }
     const t = (MIX[themeAt(i)] || TURN)[(i + level) % 3]; let got = 0;
