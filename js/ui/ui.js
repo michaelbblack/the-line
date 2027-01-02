@@ -2,11 +2,13 @@
 // subject, so everything here is drawn straight on the view or on one plain sheet of paper.
 // API used by other modules: progress, ready, toast, choose, trip, update (see BUILD.md);
 // also travel(), openPlace(id), and ctx 'enter' is emitted when the visitor walks in.
+import { titleMap } from './title-map.js';
 import { h, clamp, whole, clock } from './dom.js';
 import { settings, unpark } from './settings.js';
 import { createInput } from './input.js';
 import { createMap, miniSection, levelName } from './map.js';
 import { createAtlas } from './atlas.js';
+import { createTalk } from './talk.js';
 import { timePanel, climatePanel, placesPanel, settingsPanel } from './panels.js';
 import { factsSheet } from './facts.js';
 import { PLACES, START } from '../places.js';
@@ -38,13 +40,18 @@ export function createUI(ctx) {
   const ITEMS = [['Map', 'KeyM', 'M'], ['Atlas', 'KeyL', 'L'], ['Places', 'KeyG', 'G'], ['Time', 'KeyT', 'T'], ['Climate', 'KeyK', 'K'], ['Photo', 'KeyP', 'P'], ['About', 'KeyI', 'I'], ['Settings', 'KeyO', 'O']];
   const bar = h('nav', { id: 'bar', 'aria-label': 'Interface' }, h('button', { type: 'button', class: 'menu', 'aria-expanded': 'false', onclick: () => setMenu(!menu) }, 'Menu'),
     h('div', { class: 'items' }, ITEMS.map(([t, code, k]) => h('button', { type: 'button', 'data-c': code, onclick: () => { setMenu(false); command(code); } }, t, h('kbd', {}, k)))));
+  // ---- talking to somebody: the pointer is freed for the answers, and taken back afterwards
+  let talkLock = false, talkHeld = false, lean = 0;
+  const talk = createTalk(ctx, foot, { usingPad: () => input.usingPad(), opened() { talkLock = input.locked(); talkHeld = false; body.classList.add('talking'); input.unlock(); }, closed() { body.classList.remove('talking'); if (talkLock && entered && !sheet && !dialog && !dock.lastChild && !input.isTouch()) input.lock(); talkLock = false; } });
   root.append(h('div', { id: 'shade', 'aria-hidden': 'true' }), compass, loc, foot, toastEl, bar, dock, holder, veil, photoHint);
   const setMenu = v => { menu = v; if (v) toastEl.classList.remove('on'); bar.classList.toggle('open', v); bar.querySelector('.menu').setAttribute('aria-expanded', v); };
 
   // ================================================================ input
   const input = createInput(ctx, root, {
     entered: () => entered, blocked: () => !entered || !!sheet || !!dialog || !!leaving, command: (c, e) => command(c, e), toast,
-    lockChanged(on) { body.classList.toggle('free', entered && !on); if (on) setMenu(false); else if (body.classList.contains('photo')) photo(false); },
+    talking: () => talk.open && !sheet && !dialog,
+    lockChanged(on) { if (talk.open) { if (on) talkHeld = true; else if (talkHeld) { talkHeld = false; talkLock = false; talk.hush(); } }      // Esc with the pointer held only lets go of the pointer: take it as leaving
+      body.classList.toggle('free', entered && !on); if (on) setMenu(false); else if (body.classList.contains('photo')) photo(false); },
     tap() { if (sheet) closeSheet(); setMenu(false); if (body.classList.contains('photo') && input.isTouch()) photo(false); },
     wheel(d) { framed = false; zoom = clamp(zoom * (d > 0 ? 1.12 : .89), .22, 1); },
   });
@@ -54,6 +61,7 @@ export function createUI(ctx) {
   function command(c, e) {
     if (dialog) return dialog.key(c);
     if (!entered) { if (sheet) { if (c === 'Escape') { closeSheet(); return true; } return false; } if (isReady && c === 'Enter' && !e?.target?.closest?.('button,a')) { enter(); return true; } return false; }
+    if (!sheet && talk.key(c, e)) return true;
     if (body.classList.contains('photo') && (c === 'Escape' || c === 'KeyP')) { photo(false); return true; }
     if (sheet === 'atlas' && c !== 'Escape' && panels.atlas.key(c)) return true;
     switch (c) {
@@ -68,7 +76,7 @@ export function createUI(ctx) {
       case 'KeyR': panels.time.setReal(!panels.time.real); toast(panels.time.real ? `Real time: ${clock(panels.time.now())}, and running` : `Real time off: the clock stays at ${clock(ctx.env.hour)}`); return true;
       case 'KeyK': toggleDock('climate'); return true;
       case 'KeyH': body.classList.toggle('bare'); if (body.classList.contains('bare')) toast('Press H to bring the interface back'); return true;
-      case 'KeyP': closeSheet(); photo(true); return true;
+      case 'KeyP': talk.hush(); closeSheet(); photo(true); return true;
       case 'BracketLeft': toast(panels.time.nudge(-.5)); return true;
       case 'BracketRight': toast(panels.time.nudge(.5)); return true;
       case 'Escape': if (menu) setMenu(false); else if (sheet) closeSheet(); else if (dock.lastChild) closeDock(dock.lastChild.dataset.k); else return false; return true;
@@ -90,7 +98,7 @@ export function createUI(ctx) {
   }
   function toggleSheet(k) { sheet === k ? closeSheet() : openSheet(k); }
   function openSheet(k) {
-    const had = input.locked() || relock; closeSheet(true); relock = had; sheet = k; holder.append(panels[k].box); body.classList.add('sheet'); body.dataset.sheet = k; input.clear(); input.unlock();
+    const had = input.locked() || relock || talkLock; talkLock = false; talk.hush(); closeSheet(true); relock = had; sheet = k; holder.append(panels[k].box); body.classList.add('sheet'); body.dataset.sheet = k; input.clear(); input.unlock();
     panels[k].open?.(); panels[k].box.focus({ preventScroll: true }); panels[k].box.querySelector('.in').scrollTop = 0;
   }
   function closeSheet(quiet) {
@@ -122,7 +130,7 @@ export function createUI(ctx) {
       const side = to.side || 1, wet = to.bay < HARBOUR_BAYS && to.level === 0;      // the lift lobby in front of a core is always clear
       t = { X: to.bay * BAY, y: to.level * 100, z: side * (wet ? 80 : 39.5), yaw: -side * 12 * D2R, pitch: .05, mode: 'walk', name: `${levelName(to.level)}, ${((to.bay * BAY - X_WEST) / 1000).toFixed(1)} km` };
     }
-    leaving = { ...t, t: 0, moved: false }; input.clear(); toastEl.classList.remove('on'); veil.firstChild.textContent = t.name; veil.classList.add('on');
+    talk.hush(); leaving = { ...t, t: 0, moved: false }; input.clear(); toastEl.classList.remove('on'); veil.firstChild.textContent = t.name; veil.classList.add('on');
   }
   function arrive(l) {
     p.mode = 'walk'; p.teleport(l.X, l.y, l.z, l.yaw, l.pitch); if (l.mode === 'drone') { p.mode = 'drone'; } ctx.emit('mode', p.mode);
@@ -155,7 +163,7 @@ export function createUI(ctx) {
   // ================================================================ dialog, trip, toast
   /** Ask the visitor to pick: options [{ label, sub?, value, disabled? }] -> Promise(value | null) */
   function choose({ title: head, options }) {
-    dialog?.done(null); const had = input.locked() || relock; relock = false; closeSheet(true); input.clear(); input.unlock();
+    talk.hush(); dialog?.done(null); const had = input.locked() || relock; relock = false; closeSheet(true); input.clear(); input.unlock();
     return new Promise(res => {
       let at = Math.max(0, options.findIndex(o => !o.disabled));
       const btns = options.map((o, i) => h('button', { type: 'button', disabled: o.disabled, onclick: () => done(o.value), onpointerenter: () => { if (!o.disabled) focus(i); } },
@@ -196,7 +204,7 @@ export function createUI(ctx) {
   });
   let drift = 0, zoom = 1, prevDrift = 0, framed = false;      // framed: the lens a place asked for, until you move
   function enter() {
-    if (!isReady || entered) return; closeSheet(); entered = true; p.yaw -= prevDrift; prevDrift = 0; body.classList.remove('opening'); body.classList.add('in', 'free'); $('enter').blur(); setTimeout(() => { title.hidden = true; }, 900);
+    if (!isReady || entered) return; closeSheet(); entered = true; p.yaw -= prevDrift; prevDrift = 0; body.classList.remove('opening'); body.classList.add('in', 'free'); $('enter').blur(); setTimeout(() => { title.hidden = true; country?.stop(); }, 1500);
     input.lock(); try { ctx.systems.audio?.start?.(); ctx.systems.audio?.resume?.(); } catch {} apply('volume'); ctx.emit('enter');
     if (p.mode === 'drone') ctx.emit('mode', 'drone');
     toast(input.isTouch() ? 'Left thumb walks, right thumb looks. Lifts and shuttles take you up, down and along.' : 'W A S D to walk, mouse to look, E to use lifts and shuttles, M for the map, Esc for the menu', 9);
@@ -215,14 +223,15 @@ export function createUI(ctx) {
     const cost = performance.now() - t0; next = cost > 500 ? Infinity : performance.now() + Math.max(350, cost * 6);      // a slow machine gets on with loading instead
   }
   function fov() {
-    const cam = ctx.camera, narrow = cam.aspect < 1 ? Math.min(92, 2 * Math.atan(Math.tan(settings.fov * .36 * D2R) / cam.aspect) / D2R) : settings.fov, want = narrow * zoom;
+    const cam = ctx.camera, narrow = cam.aspect < 1 ? Math.min(92, 2 * Math.atan(Math.tan(settings.fov * .36 * D2R) / cam.aspect) / D2R) : settings.fov, want = narrow * Math.min(zoom, 1 - .26 * lean);      // the eye leans in while somebody is talking to you
     if (Math.abs(cam.fov - want) > .02) { cam.fov += (want - cam.fov) * (settings.still || !entered ? 1 : .25); cam.updateProjectionMatrix(); }
   }
 
   ctx.on('ready', () => panels.places.fill());      // world modules have added their own viewpoints by now
 
   // ================================================================ per frame
-  let slow = 0, warned = false, tick = 0, wasNight = null; const built = $('built'), hereEl = $('here');
+  let slow = 0, warned = false, tick = 0, wasNight = null; const built = $('built'), country = ctx.shot ? null : titleMap(document.querySelector('#country canvas'), document.querySelector('#country .names'), [...document.querySelectorAll('#title .say, #title .go')], settings.still || matchMedia('(prefers-reduced-motion:reduce)').matches);
+  const hereEl = $('here');
   const RIDES = { lift: 'In a lift', shuttle: 'On the shuttle', train: 'On the train', escalator: 'On the escalator', 'chandelier lift': 'In the Lantern, the hanging tower', 'water taxi': 'On the water taxi' };
   function where() {
     const X = p.X, y = p.y, z = p.z, along = X > X_WEST && X < X_EAST, inside = along && Math.abs(z) <= HALF + 1 && y < 540, fly = p.mode === 'drone', side = z < 0 ? 'north' : 'south';
@@ -239,14 +248,14 @@ export function createUI(ctx) {
     mini.put(y, z); hereEl.style.left = `${clamp((X - X_WEST) / LENGTH, 0, 1) * 100}%`;
   }
   function update(dt) {
-    input.poll(dt); if (settings.still) p.bob = 0; fov();
+    input.poll(dt); talk.update(dt); lean = settings.still ? 0 : lean + ((talk.open ? 1 : 0) - lean) * Math.min(1, dt * 2.2); if (lean < .002) lean = 0; if (settings.still) p.bob = 0; fov();
     if (!entered) { if (!settings.still) { drift += dt; const d = Math.sin(drift * .11) * .06; p.yaw += d - prevDrift; prevDrift = d; } panels.time.tick(dt, false); return; }
     if (leaving) stepTravel(dt); if (framed && !leaving && p.speed > .4) { zoom += (1 - zoom) * Math.min(1, dt * 1.5); if (zoom > .995) { zoom = 1; framed = false; } }
     const b = (p.yaw / D2R + BEARING) % 360, a = b < 0 ? b + 360 : b; card.style.transform = `translate3d(${(-a * PX).toFixed(1)}px,0,0)`;
     if (toastLeft > 0 && (toastLeft -= dt) <= 0) toastEl.classList.remove('on');
     panels.time.tick(dt, panels.time.box.isConnected); if (panels.climate.box.isConnected) panels.climate.update(dt); if (sheet === 'map') map.update(); if (sheet === 'atlas') panels.atlas.update();
     if ((tick -= dt) > 0) return; tick = .1; where(); if (p.vehicle) body.classList.toggle('stuck', !p.vehicle.walk);
-    const n = sheet || dialog || leaving ? null : ctx.nearest(); if (!!n === prompt.hidden) prompt.hidden = !n; if (n) put(promptText, n.label); { const c = input.usingPad() ? 'A' : 'E'; if (cap.textContent !== c) cap.textContent = c; }
+    const n = sheet || dialog || leaving || talk.open ? null : ctx.nearest(); if (!!n === prompt.hidden) prompt.hidden = !n; if (n) put(promptText, n.label); { const c = input.usingPad() ? 'A' : 'E'; if (cap.textContent !== c) cap.textContent = c; }
     const dark = ctx.env.night > .5; if (dark !== wasNight) { wasNight = dark; body.classList.toggle('night', dark); }
   }
   // A gentle word if this machine is struggling, once.
@@ -255,9 +264,11 @@ export function createUI(ctx) {
   if (ctx.shot) { title.hidden = true; body.classList.remove('opening'); }
   window.LINE_UI = { travel, open: openSheet, dock: openDock, enter };
   return {
-    progress(f, text) { put($('load'), f > 0 ? `${text} ${Math.round(f * 100)}%` : text); built.style.transform = `scaleX(${clamp(f, 0, 1)})`; if (f > .5) preview(); },
-    ready() { isReady = true; settle(); fov(); $('load').hidden = true; $('enter').hidden = false; built.style.transform = 'scaleX(1)'; body.classList.add('seen', 'ready'); if (ctx.shot) enter(); },
-    toast, choose, trip, update, travel, openPlace: id => travel({ place: id }), get entered() { return entered; },
+    progress(f, text) { put($('load'), f > 0 ? `${text} ${Math.round(f * 100)}%` : text); country?.load(clamp(f, 0, 1)); if (f > .5) preview(); },
+    ready() { isReady = true; settle(); fov(); $('load').hidden = true; $('enter').hidden = false; built.style.transform = 'scaleX(1)'; country?.size(); country?.load(1); body.classList.add('seen', 'ready'); if (ctx.shot) enter(); },
+    toast, choose, trip, update, travel, talk, openPlace: id => travel({ place: id }), get entered() { return entered; },
+    /** nothing lies over the view, so somebody in it may speak to the visitor */
+    get free() { return entered && !sheet && !dialog && !leaving && !talk.open && !body.classList.contains('photo'); },
   };
 }
 

@@ -13,6 +13,6 @@ export function tex(path, { srgb = false, repeat = true, aniso = 8 } = {}) {
   const t = tl.load(base + path, done, undefined, e => { console.error('texture', path); done(); });
   if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; textures.set(key, t); return t;
 }
-export const glb = path => { if (!models.has(path)) models.set(path, track(gl.loadAsync(base + path))); return models.get(path); };
+export const glb = path => { if (!models.has(path)) models.set(path, track(gl.loadAsync(base + path).catch(e => { models.delete(path); throw e; }))); return models.get(path); };      // what failed may be asked for again
 export const idle = async () => { while (pending.size) await Promise.all([...pending].map(p => p.catch(() => {}))); };
 export const asset = path => base + path;

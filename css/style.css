@@ -30,15 +30,20 @@ ul{list-style:none}
 #view.dragging{cursor:grabbing}
 
 /* The whole building in elevation, at true proportion: 500 m by 170 100 m */
-#scale{position:fixed;left:0;right:0;top:54vh;height:calc(100vw * 500 / 170100);min-height:2px;background:#ffffff38;transition:top 1.5s cubic-bezier(.6,0,.2,1),opacity .6s;pointer-events:none;z-index:3}
+#scale{position:fixed;left:0;right:0;top:calc(100vh - max(2px,100vw * 500 / 170100));top:calc(100dvh - max(2px,100vw * 500 / 170100));height:calc(100vw * 500 / 170100);min-height:2px;background:#ffffff38;transition:opacity 1.2s;pointer-events:none;z-index:3}
+.opening #scale{opacity:0}
 #built{position:absolute;inset:0;background:var(--on);transform:scaleX(0);transform-origin:0 0;transition:transform .35s,opacity 1.5s}
 #here{position:absolute;bottom:100%;width:2px;height:12px;margin-left:-1px;background:var(--on);box-shadow:0 0 0 1px #10181a59;opacity:0;transition:opacity 1s 1s}
-.in #scale{top:calc(100vh - max(2px,100vw * 500 / 170100));top:calc(100dvh - max(2px,100vw * 500 / 170100))}
 .in #built{opacity:.62}
 .in #here{opacity:1}
 
 /* Opening title */
-#title{position:fixed;inset:0;z-index:2;transition:opacity .8s;overflow:hidden auto;background:linear-gradient(#141c1e1f,#141c1e38 30%,#141c1e66 52%,#141c1e9e 62%,#141c1eb3)}
+#title{position:fixed;inset:0;z-index:2;transition:opacity 1.4s;overflow:hidden auto;background:linear-gradient(#182224b3,#182224ba 30%,#172022c4 52%,#151d1fcc 62%,#141b1dd6)}
+#country,#country canvas,#country .names{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#country .names{opacity:0;color:#dfe6e4;font-size:16px;line-height:1}
+#country .names.on{animation:names 2s ease both}
+@keyframes names{from{opacity:0}to{opacity:1}}
+#country .names span{position:absolute;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--turn,0deg))}
 .in #title{opacity:0;pointer-events:none}
 #title h1{position:absolute;left:var(--edge);right:var(--edge);bottom:calc(46vh - .232em);font-weight:200;font-size:clamp(72px,17vw,248px);line-height:1;letter-spacing:-.035em;display:flex;justify-content:space-between;align-items:baseline;white-space:nowrap}
 #title h1 span{font-size:.62em;letter-spacing:0;opacity:.82}
@@ -52,7 +57,6 @@ ul{list-style:none}
 #enter:active{transform:translateY(1px)}
 .text{min-height:44px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;color:#dfe6e4}
 .text:hover{color:#fff}
-.toscale{justify-self:end;padding-top:14px;color:#c4cecb;font-size:16px;text-align:right;max-width:15rem}
 
 /* Heads-up display: drawn straight on the view */
 #ui{position:fixed;inset:0;z-index:4;pointer-events:none}
@@ -286,10 +290,52 @@ body:not(.photo) #photohint{display:none}
 .touch #toast{top:calc(112px + env(safe-area-inset-top))}
 .touch #foot{bottom:calc(30px + env(safe-area-inset-bottom));max-width:calc(100vw - 32px)}
 
+/* Talking to somebody (js/ui/talk.js) */
+/* his words in two columns, English to the left of him and Arabic to the right, so that he and his hands stay clear between them */
+#talk{position:relative;width:min(1080px,calc(100vw - 48px));display:grid;gap:8px;text-shadow:0 0 10px #000b,0 1px 2px #000a;pointer-events:auto}
+#talk::before{content:'';position:absolute;inset:-46px -90px -70px;z-index:-1;background:linear-gradient(90deg,transparent,#0d1415d0 14%,#0d1415c4 30%,#0d14151f 43%,#0d14151f 57%,#0d1415c4 70%,#0d1415d0 86%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 24%,#000 80%,transparent);mask-image:linear-gradient(transparent,#000 24%,#000 80%,transparent);pointer-events:none}
+/* while he speaks nothing is written lower down: his hand stays in the light */
+#talk.wait:not(.hail)::before{-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 30%,transparent 46%);mask-image:linear-gradient(transparent,#000 14%,#000 30%,transparent 46%)}
+#talk header{display:flex;align-items:baseline;gap:10px;font-size:17px;color:#dfe6e4}
+#talk header b{font-size:20px;color:var(--on)}
+#talk header b[lang=ar]{margin-left:auto}
+#talk .words{display:grid;grid-template-columns:minmax(0,38fr) 24fr minmax(0,38fr);align-items:start}
+#talk .words .en{grid-area:1/1}
+#talk .words .ar{grid-area:1/3}
+#talk li button span:not([lang]){max-width:42%}
+#talk .ar{font-size:23px;line-height:1.35;text-align:right}
+#talk .en{font-size:20px;line-height:1.3}
+#talk .words span{opacity:0;transition:opacity .18s}
+#talk .words span.on{opacity:1}
+#talk ul{display:grid}
+#talk li button{display:flex;align-items:center;gap:12px;width:calc(100% + 20px);margin:0 -10px;min-height:36px;padding:3px 10px 1px;text-align:left;font-size:18px;line-height:1.2;border-radius:2px;color:#e7eceb}
+#talk li button.at{background:linear-gradient(90deg,#f4f7f633,#f4f7f624 30%,transparent 42%,transparent 58%,#f4f7f624 70%,#f4f7f633);color:#fff}
+#talk li [lang=ar]{margin-left:auto;text-align:right;color:#c9d3d0}
+#talk li kbd{flex:none}
+#talk.wait ul{visibility:hidden}
+#talk footer{display:flex;align-items:center;gap:18px;font-size:16px;color:#dfe6e4}
+#talk .voice{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+#talk .voice input{accent-color:#58c79b;width:18px;height:18px}
+#talk .leave{margin-left:auto;min-height:36px;display:flex;align-items:center;gap:8px}
+#talk .leave:hover{text-decoration:underline;text-underline-offset:4px}
+#talk.hail{justify-items:center;pointer-events:none;transition:opacity .6s}
+#talk.hail header,#talk.hail footer{display:none}
+#talk.hail .words{display:block;text-align:center}
+#talk.hail::before{inset:-30px 20% -50px;background:radial-gradient(closest-side,#0d1415c0,#0d141590 55%,transparent);-webkit-mask-image:none;mask-image:none}
+@media (max-width:900px){#talk .words{display:block}#talk li button span:not([lang]){max-width:none}#talk::before{inset:-40px -40px -70px;background:#0d1415b8}}
+#talk.hail .ar{text-align:center}
+#talk.go{opacity:0}
+.aloud{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.touch #talk li button,.touch #talk .leave,.touch #talk .voice{min-height:44px}
+.touch #talk kbd{display:none}
+.talking #prompt,.talking #trip{display:none}
+@media (max-width:1960px){.talking #loc{opacity:0;visibility:hidden}}      /* the two would lie over one another */
+.touch.talking #touch,.touch.talking #stick{opacity:0;visibility:hidden}
+.touch.talking #foot{bottom:calc(14px + env(safe-area-inset-bottom))}
+
 @media (min-width:701px) and (max-width:1260px){body:not(.touch) #trip{width:min(560px,max(300px,100vw - 700px))}}
 @media (max-width:900px){
   .below{grid-template-columns:minmax(0,1fr);gap:18px}
-  .toscale{display:none}
   .go{grid-row:1;grid-template-columns:auto auto;gap:24px;align-items:center}
   .mapgrid{grid-template-columns:minmax(0,1fr);gap:16px}
   .mapgrid figure{order:2}
@@ -312,7 +358,6 @@ body:not(.photo) #photohint{display:none}
 }
 @media (max-height:520px){
   #title h1{font-size:min(17vw,34vh);bottom:calc(56vh - .232em)}
-  .opening #scale{top:44vh}
   .below{top:calc(44vh + 6px);padding-top:12px;grid-template-columns:minmax(0,1fr) auto;gap:32px}
   .go{grid-row:auto;grid-template-columns:auto;gap:0;padding-top:14px}
   .say .lead{font-size:18px}.say{gap:6px;font-size:16px}

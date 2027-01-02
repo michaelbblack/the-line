@@ -120,7 +120,7 @@ export async function create(ctx) {
   /* ---------- where one may stand ---------- */
   // Other systems may keep walkers out of a spot (keepOut: (bay, x in the bay, z, level) => true) and add
   // standing figures of their own each frame (guests: stand => { stand(X, y, z, yaw, id) ... }), such as a queue.
-  const keepOut = [], guests = [];
+  const keepOut = [], guests = [], posts = [];      // posts: { X, y, z, r, out }: a person on his feet whom walkers pass at r metres, on the side `out` (the sign of z)
   let published = false;          // true once some module supplies real floors
   /** Floor height if a person fits at (X, z) on `level`, else null. */
   function footing(X, z, level, y) {
@@ -475,6 +475,9 @@ export async function create(ctx) {
         if (along > 0 && along < SIGHT && Math.abs(lat) < SIGHT_HW && Math.abs(g) > .3) { steer = lat * g < 0 ? -1.2 : 1.2; quick = 1; reach = 3.6; }
       }
     }
+    for (const o of posts) {                                                // somebody who stays where he is: pass him on the open side, and whoever he talks to as well
+      if (a.axis || Math.abs(o.y - a.y) > 1.5) continue; const ahead = (o.X - a.X) * a.dir, side = (a.z - o.z) * o.out; if (ahead > -.9 && ahead < 5.5 && side > -1.6 && side < o.r) { steer = o.out * 1.4; quick = 1.1; reach = 3.6; }
+    }
     if (steer) a.offT = clamp(a.off + steer * .7, -reach, reach);
     if (a.area?.lane) a.offT = clamp(a.offT, a.area.z0 - a.gz, a.area.z1 - a.gz);      // a strip is all the room there is
     const ds = clamp(a.offT - a.off, -quick * dt, quick * dt); a.off += ds;
@@ -680,7 +683,7 @@ export async function create(ctx) {
   }
 
   return {
-    update, addArea, keepOut, guests,
+    update, addArea, keepOut, posts, guests,
     /** the rigged characters and their baked poses, for other modules that move people */
     chars, bones: chars[0].bones,
     /** everyone near the visitor, for tests; read only */

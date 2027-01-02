@@ -58,7 +58,7 @@ const SECTIONS = () => [
     [OUR, 'Ours is called the Lantern, and it is our own design: 130 m tall, with more of its weight near the top, so it swings a little faster, about once in 17 seconds. The 400 m gateway height is read off renderings. We put the marina at the coast end; trade press numbers its modules 45 to 47.'],
   ]],
   ['Credits', [
-    [null, 'People: ', L('Microsoft Rocketbox', 'https://github.com/microsoft/Microsoft-Rocketbox'), ', MIT licence, notice in assets/people.'],
+    [null, 'People: ', L('Microsoft Rocketbox', 'https://github.com/microsoft/Microsoft-Rocketbox'), ', MIT licence, notice in assets/people. The face of Yousef: ', L('MakeHuman', 'https://github.com/makehumancommunity/makehuman'), ', CC0.'],
     [null, 'Surfaces and foliage: ', L('ambientCG', 'https://ambientcg.com/'), ' and ', L('Poly Haven', 'https://polyhaven.com/'), ' (tree models by Rico Cilliers, Rob Tuytel, James Ray Cock and Jenelle van Heerden), CC0.'],
     [null, 'Engine: ', L('three.js', 'https://threejs.org/'), ', MIT licence. Typeface: ', L('Zain', 'https://github.com/googlefonts/zain'), ', SIL Open Font License.'],
     [null, 'Ground profile: contains modified Copernicus Sentinel data 2025, and Terrain Tiles hosted by AWS (', L('data credits', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'), ').'],
