@@ -282,7 +282,7 @@ export function roofHouse(lod) {
 
 /** lod 3: two storeys of blocks per half level, everything else is texture. */
 export function buildFar(L) {
-  const s = L.side, y = L.k * 100, m = W.mass;
+  if (!L.cells.length) return; const s = L.side, y = L.k * 100, m = W.mass;
   m.set(ID.SAND, 40); m.front(faceCanyon(s, -11, 11, y, 60), 0, 22, 0, 84, 0, .6, .5);
   for (const [x0, x1] of [[-70, -11], [11, 70]]) {
     const mean = (a, b) => { let t = 0, n = 0; for (const c of L.cells) if (!c.fixed && c.x0 >= x0 && c.x1 <= x1) { const h = Math.min(b, c.y1) - Math.max(a, c.y0); if (h > 0) { const k = h * (c.x1 - c.x0); t += Math.min(c.d, 62) * k; n += k; } } return n ? t / n : 40; };

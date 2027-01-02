@@ -80,6 +80,8 @@ vec3 lineSky(vec3 d){
 // With the sun low, half of what fills open shade is light passed on by the lit ground and the bright low sky, which a mean of the sky leaves out
 float lnDusk(){ return 1.+.75*smoothstep(.34,.14,uSunDir.y)*(1.-uNight); }
 // is a render-space point inside the building envelope?
+// 1 in Midway Park (bays 582 to 607, above 390 m): open sky, nothing but glass walls around
+float lnPark(vec3 p){ float X=p.x+uOriginX; return step(81412.,X)*step(X,85048.)*step(390.,p.y); }
 float lnInside(vec3 p){
   float X=p.x+uOriginX;
   return smoothstep(100.5,97.,abs(p.z))*smoothstep(520.,497.,p.y)*smoothstep(-72.,-40.,X)*smoothstep(170040.,170020.,X)*step(-12.,p.y); }
@@ -153,6 +155,7 @@ vec3 lnEnvR(vec3 p, vec3 r, float rough, vec3 skyc){
   wall+=lnArt(vec3(p.x,clamp(hy,0.,500.),60.))*vec3(1.,.66,.36)*mix(mix(.10,.045,uNight),.62*step(.80,h2),k);
   wall=mix(wall,lnGlow(0.)*vec3(.35,.45,.25)+lnArt(vec3(p.x,1.,30.))*vec3(.05,.045,.03),smoothstep(4.,-8.,hy));
   if(outward) wall=mix(wall,skyc*vec3(.5,.53,.55),smoothstep(56.,72.,az+4.));
+  wall=mix(wall,skyc*mix(vec3(.60,.64,.67),vec3(.30,.36,.26),smoothstep(3.,-1.,hy-404.)),lnPark(p));
   return mix(skyc, mix(wall,skyc,esc), ins); }
 vec3 lnCanyonEnv(vec3 p, vec3 r, vec3 skyc){ return lnEnvR(p,r,.15,skyc); }
 
@@ -166,7 +169,7 @@ float lnSunFar(vec3 p){
   // the west end is open: low evening sun runs down the canyon through the portal
   if(s.x<-.02&&slot<1.){ float a=(p.x+uOriginX+70.)/-s.x, w=5.+a*.03; vec3 e=p+s*a;
     slot=max(slot,step(0.,a)*smoothstep(57.+w,57.-w,abs(e.z))*smoothstep(410.+w,410.-w,e.y)*smoothstep(-w,w,e.y)); }
-  return mix(1.,min(slot,1.),ins); }
+  return mix(1.,min(slot,1.),ins*(1.-lnPark(p))); }
 float lnWallShade(vec3 p){
   vec3 s=uSunDir; float sg=p.z<0.?-1.:1.; if(s.z*sg>=-1e-4) return 1.;
   float t=max(abs(p.z)-100.,0.)/-(s.z*sg), y=p.y+s.y*t, X=p.x+s.x*t+uOriginX, e=1.+.0047*t;

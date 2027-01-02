@@ -22,7 +22,7 @@ const CRAGS = ['C', 'L', 'C', 'O', 'L', 'C', 'T', 'C', 'L', 'C', 'O', 'L'];
 const DUNES = ['E', 'D', 'E', 'T', 'D', 'E', 'D', 'E', 'T', 'D', 'E', 'D'];
 // The Seat: S broad quiet slabs of stone, one behind the other
 const OWN = { crags: CRAGS, dunes: DUNES, seat: ['S'] }, OTHER = { crags: ['C', 'L', 'C', 'O', 'T'], dunes: ['E', 'D', 'E', 'D', 'T'], seat: ['S', 'S', 'T'] }, PLAIN = ['V', 'H', 'V', 'O', 'T'];
-const characterOf = v => { const t = THEMES.find(q => q.id === themeOf(v)); return t ? OWN[t.id][(v - t.first) % OWN[t.id].length] : CHARACTER[v % CHARACTER.length]; };
+const characterOf = v => { const t = THEMES.find(q => q.id === themeOf(v)); return OWN[t?.id] ? OWN[t.id][(v - t.first) % OWN[t.id].length] : CHARACTER[v % CHARACTER.length]; };
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 function noise2(seed) {
@@ -84,6 +84,7 @@ function programme(c, r) {
 function level(v, side, k) {
   const r = rng(v, side + 5, k, 99), n = noise2(hash(v, side, k)), cells = [];
   const house = houseOf(v, side), seat = k === 2 && house, main = house && k > 2 ? 'T' : characterOf(v), other = () => seat ? 'S' : r.pick(OTHER[themeOf(v)] || PLAIN), turn = themeOf(v) ? r() : 0, soft = themeOf(v) === 'dunes';
+  if (k === 4 && themeOf(v) === 'midway') return { tops: [], soffits: [], sides: [], cells, solids: [], pods: [], side, k };      // the park lies here
   const portals = plan(v).portals.filter(p => p.level === k && p.side === side);
   const solids = [], pods = [], rocks = outcropsOf(v).filter(o => o.level === k && o.side === side);
   // behind and beside the core tower

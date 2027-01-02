@@ -57,7 +57,7 @@ export function createPipeline(renderer, scene, camera, q) {
     void main(){ vec3 P=vpos(vUv); float D=length(P); vec3 rd=normalize(mat3(uCW)*(P/D)), ro=cameraPosition; D=min(D,1500.);
       if(rd.y>0.) D=min(D,max(500.-ro.y,0.)/rd.y); float j=lnIGN(gl_FragCoord.xy+uFrame), mu=dot(rd,uSunDir), t0=0.; vec3 s=vec3(0.);
       float g=.55, ph=.045+.62*(1.-g*g)/(12.566*pow(1.+g*g-2.*g*mu,1.5));
-      for(int i=0;i<STEPS;i++){ float f=(float(i)+1.)/float(STEPS); float t1=D*f*f, dt=t1-t0, t=t0+dt*j; vec3 p=ro+rd*t; t0=t1; float I=lnInside(p); if(I<.01) continue;
+      for(int i=0;i<STEPS;i++){ float f=(float(i)+1.)/float(STEPS); float t1=D*f*f, dt=t1-t0, t=t0+dt*j; vec3 p=ro+rd*t; t0=t1; float I=lnInside(p)*(1.-.85*lnPark(p)); if(I<.01) continue;
         float b=(1./1500.+1./700.*exp(-max(p.y,0.)/26.)+uDust*uDust/260.)*(.75+.5*lnNoise(vec2(p.x*.021+uTime*.03,p.y*.03+p.z*.02)));
         float v=lnSunTap(p); if(v>0.) s+=v*lnGlassSun(p)*b*dt*exp(-t*(1./1300.+uDust*uDust/300.))*I*mix(.4,1.,smoothstep(40.,500.,t))*mix(1.,.4,smoothstep(40.,65.,abs(p.z))); }
       vec3 sc=mix(uSunColor,vec3(dot(uSunColor,vec3(.3,.6,.1))),.40*smoothstep(.40,.12,uSunDir.y)); // looking straight into a low sun the raw phase function would white out the frame; the eye and a print hold it back

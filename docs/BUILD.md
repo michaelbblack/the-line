@@ -137,3 +137,13 @@ Sourced from how Saudi cities are run: a governor under the emirate and the Inte
 municipality on its own track, courts and the Friday mosque beside the ruler's seat, and authorities set up for single cities or
 zones. Invented: the split of offices between houses, the zone authority's remit here, the operations centre and the reserve. No
 state emblem or real person appears; the golden line on green is made up.
+
+## Midway Park: the central park (bays 582 to 607, level 4)
+
+`js/world/midway-plan.js` is the whole shape in numbers: the height of the ground, water, paths, paving, and every plant. One
+function, `spot(s, z)`, feeds the drawn ground, the floor under the visitor and the planting, so they cannot disagree.
+`js/world/midway.js` draws ground, water and buildings; `greenery.js` draws the plants with its own distances and pictures.
+`cutFor` in `js/layout.js` takes the city away above 384 m in these bays, and keeps the shuttle, the lift doors and the trees.
+The ground between |z| 24 and 46 stays level at 400 m, because the crowd, the shuttle and the lifts stand on it. `lnPark` in
+`js/core/shared.js` tells the light there is nothing but glass walls around. After Central Park (mall, terrace, lake, bowed bridge,
+great lawn, wild woods) and Ueno Park (cherry walk, lotus pond with a pavilion); nothing is a copy, and the name is invented.

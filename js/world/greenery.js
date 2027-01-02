@@ -8,6 +8,7 @@ import { U, patch } from '../core/shared.js';
 import { glb } from '../core/assets.js';
 import { rng, hash } from '../core/rng.js';
 import { plan, variantOf, themeOf } from '../layout.js';
+import { PARK, plantsOf } from './midway-plan.js';
 import { BAY, BAYS, EDGE, bayAt, kindOf } from '../config.js';
 import { makeAtlas, makeIvy } from './greenery-atlas.js';
 import { SPECIES, tree, tuft, sprigs, vine } from './greenery-plants.js';
@@ -53,7 +54,7 @@ const SWAY = /* glsl */`
   #endif
 }`;
 // full sun and the grade both push greens: leaves start out a little greyer than they were painted
-const SOBER = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), .26 * vLeaf);';
+const SOBER = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), .26 * vLeaf);  if (vColor.b > 2.4 * vColor.r) { float cl = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(vec3(.13, .085, .068), vec3(.80, .46, .56) * min(.30 + cl * 1.5, 1.25), vLeaf); }';    // a strong blue tint asks for cherry blossom (midway-plan.js)
 // Light through the leaf when the sun is behind it; directLight already carries the shadow. A crown also passes
 // light on from leaf to leaf, so its shaded side still glows: `crown` ignores what the plant itself blocks.
 const THROUGH = /* glsl */`{
@@ -193,7 +194,7 @@ export async function create(ctx) {
     const tint = base => { const k = r.range(1.05, 1.6), h = r.range(-.13, .13); base ||= [1, 1, 1]; return [base[0] * k * (1 + h), base[1] * k, base[2] * k * (1 - 1.2 * h)]; };   // olive to blue-green
     const add = (s, x, y, z, k, level, o = {}) => { items.push({ p: s, x, y, z, yaw: o.yaw ?? r() * 6.283, k, sy: o.sy ?? 1, col: o.col || tint(o.tint), level, w: o.w ?? r(), pin: o.pin }); };
     const clearOfCore = (x, z, radius) => Math.abs(z) + radius < 36 || Math.abs(x) - radius > 11;
-    const crag = themeOf(v) === 'crags', dune = themeOf(v) === 'dunes', SAGE = [1.35, 1.22, 1.08], tors = crag ? torsOf(v) : dune ? windTowersOf(v).map(t => ({ ...t, r: t.r * 2 })) : [];          // High Crags: juniper, maple, olive and moss in place of ficus and magenta
+    const park = themeOf(v) === 'midway', crag = themeOf(v) === 'crags', dune = themeOf(v) === 'dunes', SAGE = [1.35, 1.22, 1.08], tors = crag ? torsOf(v) : dune ? windTowersOf(v).map(t => ({ ...t, r: t.r * 2 })) : [];          // High Crags: juniper, maple, olive and moss in place of ficus and magenta
     const levels = mass.massing ? mass.massing(v).levels : [];
     /** lowest thing hanging over a crown at floor level */
     const headroom = (x, z, rad) => { let h = 82; const L = levels.find(l => l.k === 0 && l.side === (z < 0 ? -1 : 1)); if (L) for (const c of L.cells) if (c.x1 > x - rad && c.x0 < x + rad && c.d < Math.abs(z) + rad * .8 && c.y0 > 10) h = Math.min(h, c.y0); return h; };
@@ -315,11 +316,12 @@ export async function create(ctx) {
     };
     for (const b of p.bridges) for (const e of [-1, 1]) spill(b.x + e * (b.w / 2 + .1), b.level * 100 - .15, -23, [0, 1], [e, 0], 46, b.level, b.kind === 'slim' ? 3.4 : 5, 9, v + e * .37 + b.level * 1.7, .5);
     // deck fascias, in drifts with bare stretches between
-    for (let k = 1; k <= 5; k++) for (const side of [-1, 1]) for (const [x0, x1] of [[-70, -13.5], [13.5, 70]]) {
+    for (let k = 1; k <= (park ? 3 : 5); k++) for (const side of [-1, 1]) for (const [x0, x1] of [[-70, -13.5], [13.5, 70]]) {
       let a = x0; const cuts = p.bridges.filter(b => b.level === k && b.x + b.w / 2 > x0 && b.x - b.w / 2 < x1).sort((q, w) => q.x - w.x).map(b => [b.x - b.w / 2 - 1.4, b.x + b.w / 2 + 1.4]);
       for (const [c0, c1] of [...cuts, [x1, x1]]) { if (c0 - a > 2) spill(a, k * 100 - .2, side * (EDGE - .2), [1, 0], [0, -side], c0 - a, k, 4.6, 11, v * 1.3 + k * 2.1 + side * .7 + (x0 > 0 ? 0 : 5) + a * .01, .5); a = Math.max(a, c1); }
     }
 
+    if (park) for (const q of plantsOf(v - PARK.first)) add(q.p, q.x, q.y, q.z, q.k, 4, { sy: q.sy, tint: q.tint, w: q.w });
     // building terraces become small parks; ledges spill
     const get = fn => { try { return fn ? fn(v) || [] : []; } catch { return []; } };
     for (const t of get(bld.terraces)) {

@@ -3,7 +3,7 @@
 // the visitor walks or turns. Shaders cross-fade the tiers by distance, so nothing pops.
 import * as THREE from 'three';
 import { BAY, BAYS, kindOf } from '../config.js';
-import { variantOf, heroOf, cutOf, HERO_REPLACES } from '../layout.js';
+import { variantOf, heroOf, cutFor, HERO_REPLACES } from '../layout.js';
 import { EYE } from './greenery-impostor.js';
 
 const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e3 = new THREE.Euler(), p3 = new THREE.Vector3(), s3 = new THREE.Vector3();
@@ -41,7 +41,7 @@ export function createNear(ctx, site, tiersOf, proto, size) {
     const c0 = Math.max(0, Math.round((X - reach) / BAY)), c1 = Math.min(BAYS - 1, Math.round((X + reach) / BAY));
     for (let i = c0; i <= c1; i++) {
       if (bare(i)) continue;
-      const cut = cutOf(i), ox = i * BAY - X, sh = i * BAY - anchor;
+      const cut = cutFor(i, 'greenery'), ox = i * BAY - X, sh = i * BAY - anchor;
       for (const t of site(variantOf(i), kindOf(i)).items) {
         if (cut && t.y + 2.4 * size(t) > cut) continue;      // under the stadium only what fits below its deck
         const dy = t.y - y, dz = t.z - z, dx = t.x + ox; if (dy > reach || dy < -reach || dx > reach || dx < -reach || ctx.noTrees?.(i, t, size(t) > 1.3)) continue;

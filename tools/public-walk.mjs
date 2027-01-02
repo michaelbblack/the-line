@@ -8,7 +8,7 @@ register('data:text/javascript,' + encodeURIComponent(`export async function res
 const el = () => ({ addEventListener() {}, removeEventListener() {}, getContext: () => new Proxy({}, { get: (t, k) => k in t ? t[k] : (t[k] = () => ({ width: 10, addColorStop() {}, data: [] })), set: (t, k, v) => (t[k] = v, true) }), style: {} });
 globalThis.document = { createElement: el, createElementNS: el }; globalThis.window = globalThis;
 const warn = console.warn; console.warn = () => {}; console.error = () => {};
-const pub = await import(url('js/world/public.js')), { plan, variantOf, VARIANTS, THEMES } = await import(url('js/layout.js')), { BAYS, kindOf } = await import(url('js/config.js'));
+const pub = await import(url('js/world/public.js')), { plan, variantOf, VARIANTS, THEMES, themeOf } = await import(url('js/layout.js')), { BAYS, kindOf } = await import(url('js/config.js'));
 const extra = [], arg = process.argv.find(a => a.startsWith('--with='));
 if (arg) for (const n of arg.slice(7).split(',')) { const m = await import(url(`js/world/${n}.js`)); extra.push(m.buildVariant ? m : await m.create({ q: { density: 1, lod: [1, 4, 14, 58] }, chunks: { extraGround: [], extraSolid: [] }, on() {}, U: {}, systems: {} })); }
 console.warn = warn;
@@ -34,6 +34,7 @@ function flood(bays, k, x0, z0) {
 }
 let bad = 0; const need = (ok, what) => { if (!ok) { bad++; if (bad < 40) console.log('  FAIL', what); } };
 function check(bays, k, name) {
+  if (k > 3 && bays.some(b => themeOf(b.v) === 'midway')) return 0;      // open park up there: world/midway.js lays its own floor
   const f = flood(bays, k, -69.5, 36.5); if (!f) return need(false, name + ' no start'), 0;
   bays.forEach(({ v, kind }, b) => { const p = plan(v);
     for (const s of [-1, 1]) { for (const x of [-69.5, -40, 0, 40, 69.5]) need(f.reached(b, x, s * 36.8), `${name} bay+${b} boulevard x=${x} side ${s}`); need(f.reached(b, 0, s * 42.5, 1.5), `${name} bay+${b} lift lobby ${s}`);

@@ -8,7 +8,8 @@ export const VARIANTS = 12;             // variants 0..11 are ordinary bays
 /** Stretches of the line with designs of their own: bays from..to are built from variants first..first + count - 1. Everything
  *  that follows from a variant number (buildings, bridges, galleries, beds, lifts, shuttle stops) is new there by itself. */
 export const THEMES = [{ id: 'crags', from: 608, to: 807, first: 12, count: 12 }, { id: 'dunes', from: 915, to: 1129, first: 24, count: 12 },
-  { id: 'seat', from: 566, to: 581, first: 36, count: 16, each: true }];      // each: one design for every bay, in order
+  { id: 'seat', from: 566, to: 581, first: 36, count: 16, each: true },
+  { id: 'midway', from: 582, to: 607, first: 52, count: 26, each: true }];      // each: one design for every bay, in order
 export const themeAt = i => THEMES.find(t => i >= t.from && i <= t.to)?.id ?? null;
 export const themeOf = v => THEMES.find(t => v >= t.first && v < t.first + t.count)?.id ?? null;
 
@@ -52,8 +53,9 @@ export function plan(v) {
   const own = themeOf(v) === 'seat' ? v - THEMES.find(t => t.id === 'seat').first : -1;
   if (own >= 0) for (let k = portals.length - 1; k >= 0; k--) if (portals[k].level === 2) portals.splice(k, 1);            // the houses of government stand there unbroken
   if (own === 7 || own === 8) { for (let k = bridges.length - 1; k >= 0; k--) if (bridges[k].level === 2) bridges.splice(k, 1); bridges.push({ level: 2, x: own === 7 ? 47.9 : -47.9, w: 44, kind: 'plaza' }); }      // the two halves of the square
+  if (themeOf(v) === 'midway') for (const a of [bridges, portals]) for (let k = a.length - 1; k >= 0; k--) if (a[k].level > 3) a.splice(k, 1);
   const footbridges = [{ x: r.range(-55, -15), w: 5 }, { x: r.range(15, 55), w: 5 }];
-  const p = { v, bridges, portals, footbridges, beds: beds(v, bridges, footbridges, r) };
+  const p = { v, bridges, portals, footbridges, beds: beds(v, bridges, footbridges, r).filter(b => b.level < 4 || themeOf(v) !== 'midway') };
   cache.set(v, p);
   return p;
 }
@@ -95,7 +97,11 @@ export const HEROES = [
 ];
 /** The stadium (world/stadium.js) takes the place of everything above `cut` metres in these bays; the city below it stays as it is. */
 export const STADIUM = { bays: [15, 16, 17], cut: 411 };
-export const cutOf = i => STADIUM.bays.includes(i) ? STADIUM.cut : 0;
+const MIDWAY = THEMES.find(t => t.id === 'midway');
+export const isMidway = i => i >= MIDWAY.from && i <= MIDWAY.to;      // the mega park (world/midway.js): no city above 384 m
+export const cutOf = i => STADIUM.bays.includes(i) ? STADIUM.cut : isMidway(i) ? 384 : 0;
+/** The same for one builder: the park keeps its trees, the shuttle over its walks and the lift doors. */
+export const cutFor = (i, name) => name === 'exterior' ? 0 : isMidway(i) ? name === 'shuttles' || name === 'greenery' || name === 'midway' ? 0 : name === 'lifts' ? 404.6 : 384 : cutOf(i);
 /** Where a part of the city is left open for the stadium's steps, in bay-local metres, both sides of the canyon. */
 export const gapOf = i => i === STADIUM.bays[0] ? { x0: -71, x1: -64.8, y0: 400.06, y1: 403.6, z0: 25.6, z1: 33 } : i === STADIUM.bays[2] ? { x0: 64.8, x1: 71, y0: 400.06, y1: 403.6, z0: 25.6, z1: 33 } : null;
 export const HERO_REPLACES = ['buildings', 'public', 'greenery'];
