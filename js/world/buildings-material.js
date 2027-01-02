@@ -287,7 +287,7 @@ void bWindow(vec3 V, vec3 N, vec3 T, float sd, float paint, float ao, float f1, 
   float bays = kind > .5 && kind < 1.5 ? 3. : kind > 3.5 && kind < 4.5 ? 4. : kind > 4.5 ? max(1., floor(dim.x / 2.6)) : 2.; if (wood) bays = 1.;
   float fr = max(bLine(a.x, fw * 1.6, f), bLine(a.y, fw * 1.6, f)); fr = max(fr, bLine(abs(fract(q.x * bays + .5) - .5) * dim.x / bays, fw * .7, f));
   float tr = kind > 2.5 && kind < 3.5 ? .5 : kind < .5 ? .0 : dim.y > 4.5 ? .62 : .24; if (wood) tr = 0.; if (tr > 0.) fr = max(fr, bLine(abs(q.y - tr) * dim.y, fw * .7, f));
-  col = vec3(.075, .088, .095); if (wood) col = vec3(.115) * (1. - .68 * uNight);      // by day it mirrors the wall opposite, after dark one looks in
+  col = vec3(.075, .088, .095); if (wood) col = vec3(.050, .058, .056) * (1. - .45 * uNight);      // a faint mirror: by day too one looks in at the trees
   bRough = .045 + .02 * h; bMetal = 1.; bGlass = 1.; bBump.xy = (vec2(h, fract(h * 9.1)) - .5) * .012;
   bEmit = rm * vec3(.86, .92, .90) * (1. - .75 * pow(1. - clamp(r.z, 0., 1.), 4.));
   if (paint > .5) {
@@ -300,6 +300,7 @@ void bWindow(vec3 V, vec3 N, vec3 T, float sd, float paint, float ao, float f1, 
     float shade = 1. - .55 * smoothstep(.65, .95, q.y) * (1. - s); bEmit = bEmit * (1. - s) * shade + bPane * s; bGlass = max(1. - s, s * bGh);
     col = mix(col * shade, cc, s); bRough = mix(gR, bRough, s); bMetal = mix(1., bMetal, s); fr *= 1. - s;
   }
+  if (rg == 4) bGlass = 0.;                                                         // the dark glass mirrors smoothly, not in squares
   col = mix(col, vec3(.055, .052, .05), fr); bEmit *= 1. - fr; bRough = mix(bRough, .42, fr); }
 `;
 const color = /* glsl */`

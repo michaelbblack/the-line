@@ -42,7 +42,7 @@ vec3 bGarden(vec2 w, vec3 r, float f){
   float yd = mod(w.y, 100.) - 14., lv = floor(w.y / 100.), fl = floor(yd / 14.), y0 = yd - fl * 14., rz = max(r.z, .06), far = smoothstep(.25, 1.1, f);
   float sz = vWP.z < 0. ? 3. : 59., hb = lnHash(vec2(floor((w.x + 70.) / 28.) + mod(vBay, 97.) * 5., fl + lv * 7. + sz));
   float art = lnArt(vWP), sky = dot(uSkyAmb * .9 + uSunColor * .05, vec3(.3, .5, .2)) * lnSkyVis(vWP), on = mix(mix(.22, .04, uNight), 1., step(mix(.44, .60, uNight), hb)) * (.5 + .5 * fract(hb * 9.));
-  vec3 day = vec3(.86, .96, .88) * sky * .50, lamp = mix(vec3(1., .70, .38), vec3(.92, 1., .70), step(.78, fract(hb * 23.))) * art * on;
+  vec3 day = vec3(.86, .96, .88) * sky * 1.55, lamp = mix(vec3(1., .70, .38), vec3(.92, 1., .70), step(.78, fract(hb * 23.))) * art * on;
   float tb = 13. / rz, tv = r.y > 0. ? (13.7 - y0) / max(r.y, 1e-3) : max(y0 - .3, 0.) / max(-r.y, 1e-3), t = min(tb, tv); vec3 p = vec3(w.x, y0, 0.) + r * t, c;
   if (tv < tb) c = r.y > 0. ? vec3(.012, .015, .014) * day : mix(vec3(.030, .052, .018), vec3(.085, .12, .045), lnNoise(p.xz * 1.3)) * (day * .8 + lamp * .30 * (.3 + .7 * lnNoise(p.xz * .5 + hb * 9.)));
   else c = vec3(.022, .034, .028) * (day + lamp * .30 * exp(-p.y / 4.)) * (.6 + .8 * lnNoise(p.xy * vec2(.35, .2) + hb * 31.));
@@ -62,7 +62,7 @@ void bSheet(vec2 w, float f, out vec3 col){
   vec2 pl = vec2(4.6667, 7.), o = vec2(w.x + 70., mod(w.y, 100.) - 14.), c = floor(o / pl), q = (o / pl - c) * pl; float h = bH(c + floor(w.y / 100.) * 17., vWP.z < 0. ? 5. : 11.);
   float jn = max(bLine(min(q.x, pl.x - q.x), .03, f), bLine(min(q.y, pl.y - q.y), .03, f)); vec3 V = normalize(vWP - cameraPosition), A = abs(vWN.x) > .5 ? vec3(0., 0., vWP.z < 0. ? -1. : 1.) : vec3(1., 0., 0.);
   vec3 r = vec3(dot(V, A), V.y, max(-dot(V, vWN), .02)); bPane = bGarden(w, r, f) * (1. - .8 * pow(1. - clamp(r.z, 0., 1.), 4.)) * (1. - jn);
-  col = mix(vec3(.125, .130, .130) * (1. - .68 * uNight), vec3(.030, .032, .032), jn); bBump.xy = (vec2(h, fract(h * 9.1)) - .5) * .03; bRough = mix(.05 + .03 * h, .45, jn); bMetal = 1.; bGh = 1. - jn; }
+  col = mix(vec3(.046, .053, .051) * (1. - .40 * uNight), vec3(.030, .032, .032), jn); bBump.xy = (vec2(h, fract(h * 9.1)) - .5) * .03; bRough = mix(.05 + .03 * h, .45, jn); bMetal = 1.; bGh = 0.; }
 
 void bRegion(int rg, float id, float sd, vec2 m, float f, vec2 dx, vec2 dy, float lit, out vec3 col){
   float t = fract(sd * .6180339), u = fract(sd * .7548777), X = mod(vBay * 140., 1400.), fine = 1. - smoothstep(.05, .22, f); vec2 w = bAlong(m), g = vec2(0.);
