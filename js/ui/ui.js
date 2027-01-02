@@ -2,6 +2,7 @@
 // subject, so everything here is drawn straight on the view or on one plain sheet of paper.
 // API used by other modules: progress, ready, toast, choose, trip, update (see BUILD.md);
 // also travel(), openPlace(id), and ctx 'enter' is emitted when the visitor walks in.
+import { titleMap } from './title-map.js';
 import { h, clamp, whole, clock } from './dom.js';
 import { settings, unpark } from './settings.js';
 import { createInput } from './input.js';
@@ -196,7 +197,7 @@ export function createUI(ctx) {
   });
   let drift = 0, zoom = 1, prevDrift = 0, framed = false;      // framed: the lens a place asked for, until you move
   function enter() {
-    if (!isReady || entered) return; closeSheet(); entered = true; p.yaw -= prevDrift; prevDrift = 0; body.classList.remove('opening'); body.classList.add('in', 'free'); $('enter').blur(); setTimeout(() => { title.hidden = true; }, 900);
+    if (!isReady || entered) return; closeSheet(); entered = true; p.yaw -= prevDrift; prevDrift = 0; body.classList.remove('opening'); body.classList.add('in', 'free'); $('enter').blur(); setTimeout(() => { title.hidden = true; country?.stop(); }, 1500);
     input.lock(); try { ctx.systems.audio?.start?.(); ctx.systems.audio?.resume?.(); } catch {} apply('volume'); ctx.emit('enter');
     if (p.mode === 'drone') ctx.emit('mode', 'drone');
     toast(input.isTouch() ? 'Left thumb walks, right thumb looks. Lifts and shuttles take you up, down and along.' : 'W A S D to walk, mouse to look, E to use lifts and shuttles, M for the map, Esc for the menu', 9);
@@ -222,7 +223,8 @@ export function createUI(ctx) {
   ctx.on('ready', () => panels.places.fill());      // world modules have added their own viewpoints by now
 
   // ================================================================ per frame
-  let slow = 0, warned = false, tick = 0, wasNight = null; const built = $('built'), hereEl = $('here');
+  let slow = 0, warned = false, tick = 0, wasNight = null; const built = $('built'), country = ctx.shot ? null : titleMap(document.querySelector('#country canvas'), document.querySelector('#country .names'), [...document.querySelectorAll('#title .say, #title .go')], settings.still || matchMedia('(prefers-reduced-motion:reduce)').matches);
+  const hereEl = $('here');
   const RIDES = { lift: 'In a lift', shuttle: 'On the shuttle', train: 'On the train', escalator: 'On the escalator', 'chandelier lift': 'In the Lantern, the hanging tower', 'water taxi': 'On the water taxi' };
   function where() {
     const X = p.X, y = p.y, z = p.z, along = X > X_WEST && X < X_EAST, inside = along && Math.abs(z) <= HALF + 1 && y < 540, fly = p.mode === 'drone', side = z < 0 ? 'north' : 'south';
@@ -255,8 +257,8 @@ export function createUI(ctx) {
   if (ctx.shot) { title.hidden = true; body.classList.remove('opening'); }
   window.LINE_UI = { travel, open: openSheet, dock: openDock, enter };
   return {
-    progress(f, text) { put($('load'), f > 0 ? `${text} ${Math.round(f * 100)}%` : text); built.style.transform = `scaleX(${clamp(f, 0, 1)})`; if (f > .5) preview(); },
-    ready() { isReady = true; settle(); fov(); $('load').hidden = true; $('enter').hidden = false; built.style.transform = 'scaleX(1)'; body.classList.add('seen', 'ready'); if (ctx.shot) enter(); },
+    progress(f, text) { put($('load'), f > 0 ? `${text} ${Math.round(f * 100)}%` : text); country?.load(clamp(f, 0, 1)); if (f > .5) preview(); },
+    ready() { isReady = true; settle(); fov(); $('load').hidden = true; $('enter').hidden = false; built.style.transform = 'scaleX(1)'; country?.size(); country?.load(1); body.classList.add('seen', 'ready'); if (ctx.shot) enter(); },
     toast, choose, trip, update, travel, openPlace: id => travel({ place: id }), get entered() { return entered; },
   };
 }

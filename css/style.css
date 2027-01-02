@@ -30,15 +30,20 @@ ul{list-style:none}
 #view.dragging{cursor:grabbing}
 
 /* The whole building in elevation, at true proportion: 500 m by 170 100 m */
-#scale{position:fixed;left:0;right:0;top:54vh;height:calc(100vw * 500 / 170100);min-height:2px;background:#ffffff38;transition:top 1.5s cubic-bezier(.6,0,.2,1),opacity .6s;pointer-events:none;z-index:3}
+#scale{position:fixed;left:0;right:0;top:calc(100vh - max(2px,100vw * 500 / 170100));top:calc(100dvh - max(2px,100vw * 500 / 170100));height:calc(100vw * 500 / 170100);min-height:2px;background:#ffffff38;transition:opacity 1.2s;pointer-events:none;z-index:3}
+.opening #scale{opacity:0}
 #built{position:absolute;inset:0;background:var(--on);transform:scaleX(0);transform-origin:0 0;transition:transform .35s,opacity 1.5s}
 #here{position:absolute;bottom:100%;width:2px;height:12px;margin-left:-1px;background:var(--on);box-shadow:0 0 0 1px #10181a59;opacity:0;transition:opacity 1s 1s}
-.in #scale{top:calc(100vh - max(2px,100vw * 500 / 170100));top:calc(100dvh - max(2px,100vw * 500 / 170100))}
 .in #built{opacity:.62}
 .in #here{opacity:1}
 
 /* Opening title */
-#title{position:fixed;inset:0;z-index:2;transition:opacity .8s;overflow:hidden auto;background:linear-gradient(#141c1e1f,#141c1e38 30%,#141c1e66 52%,#141c1e9e 62%,#141c1eb3)}
+#title{position:fixed;inset:0;z-index:2;transition:opacity 1.4s;overflow:hidden auto;background:linear-gradient(#182224b3,#182224ba 30%,#172022c4 52%,#151d1fcc 62%,#141b1dd6)}
+#country,#country canvas,#country .names{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#country .names{opacity:0;color:#dfe6e4;font-size:16px;line-height:1}
+#country .names.on{animation:names 2s ease both}
+@keyframes names{from{opacity:0}to{opacity:1}}
+#country .names span{position:absolute;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--turn,0deg))}
 .in #title{opacity:0;pointer-events:none}
 #title h1{position:absolute;left:var(--edge);right:var(--edge);bottom:calc(46vh - .232em);font-weight:200;font-size:clamp(72px,17vw,248px);line-height:1;letter-spacing:-.035em;display:flex;justify-content:space-between;align-items:baseline;white-space:nowrap}
 #title h1 span{font-size:.62em;letter-spacing:0;opacity:.82}
@@ -52,7 +57,6 @@ ul{list-style:none}
 #enter:active{transform:translateY(1px)}
 .text{min-height:44px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;color:#dfe6e4}
 .text:hover{color:#fff}
-.toscale{justify-self:end;padding-top:14px;color:#c4cecb;font-size:16px;text-align:right;max-width:15rem}
 
 /* Heads-up display: drawn straight on the view */
 #ui{position:fixed;inset:0;z-index:4;pointer-events:none}
@@ -289,7 +293,6 @@ body:not(.photo) #photohint{display:none}
 @media (min-width:701px) and (max-width:1260px){body:not(.touch) #trip{width:min(560px,max(300px,100vw - 700px))}}
 @media (max-width:900px){
   .below{grid-template-columns:minmax(0,1fr);gap:18px}
-  .toscale{display:none}
   .go{grid-row:1;grid-template-columns:auto auto;gap:24px;align-items:center}
   .mapgrid{grid-template-columns:minmax(0,1fr);gap:16px}
   .mapgrid figure{order:2}
@@ -312,7 +315,6 @@ body:not(.photo) #photohint{display:none}
 }
 @media (max-height:520px){
   #title h1{font-size:min(17vw,34vh);bottom:calc(56vh - .232em)}
-  .opening #scale{top:44vh}
   .below{top:calc(44vh + 6px);padding-top:12px;grid-template-columns:minmax(0,1fr) auto;gap:32px}
   .go{grid-row:auto;grid-template-columns:auto;gap:0;padding-top:14px}
   .say .lead{font-size:18px}.say{gap:6px;font-size:16px}

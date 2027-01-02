@@ -12,6 +12,7 @@
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/jsm/"}}</script>
 <link rel="modulepreload" href="vendor/three/three.module.min.js">
 <link rel="modulepreload" href="vendor/three/three.core.min.js">
+<link rel="modulepreload" href="js/ui/title-map-data.js">
 <link rel="modulepreload" href="js/main.js">
 <link rel="modulepreload" href="js/core/shared.js">
 <link rel="modulepreload" href="js/materials.js">
@@ -19,11 +20,13 @@
 <body class="opening">
 <canvas id="view" tabindex="-1" aria-label="Live view of The Line"></canvas>
 
-<!-- The building in elevation at true scale: 500 m high by 170 km long. It fills while
-     the city loads, then settles at the foot of the screen and shows where you are. -->
+<!-- The building in elevation at true scale, 500 m high by 170 km long: at the foot of the
+     screen once inside, where it shows how far along you are. -->
 <div id="scale" aria-hidden="true"><i id="built"></i><b id="here"></b></div>
 
 <main id="title">
+  <!-- js/ui/title-map.js: the building, and the corner of the country it stands in -->
+  <div id="country" aria-hidden="true"><canvas></canvas><div class="names"><span data-at="aqaba" style="--turn:-76deg">Gulf of Aqaba</span><span data-at="sea">Red Sea</span><span data-at="saudi">Saudi Arabia</span></div></div>
   <h1>The Line <span lang="ar" dir="rtl">ذا لاين</span></h1>
   <div class="below">
     <div class="say">
@@ -34,7 +37,6 @@
       <p id="load" role="status">Loading</p>
       <button id="enter" type="button" hidden>Walk in</button>
     </div>
-    <p class="toscale">The strip above is the whole building, drawn to scale.</p>
   </div>
 </main>
 <div id="ui"></div>

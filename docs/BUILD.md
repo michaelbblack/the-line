@@ -75,6 +75,7 @@ Do not commit, stash, reset or switch git branches: several engineers share this
 - `buildVariant(v, lod, kind)` / `buildBay(i, lod)` → Part (see chunks.js). Geometry is cached per variant and shared by all bays with that variant, so per-bay differences must come from the shader (hash of world position + uOriginX) or `buildBay`.
 - `update(dt, ctx)`, `interactables(player)` → `[{X,y,z,r,label,act()}]` (press E), and anything others should call.
 - ctx: scene, camera, renderer, U (shared uniforms), q (quality: name, density 0..1), player, chunks, env (hour, night, elevation), sky, ui, systems, on/emit, rx(), nearest(), setHour().
+- Title: js/ui/title-map.js draws the building and the coast round it in a worker (`load(0..1)`, `size()`, `stop()`); the outline is js/ui/title-map-data.js, made by tools/title-map.mjs. The route's west end is fitted to the shape of the bay, good to a few kilometres.
 - Riding: `player.mount({name, step(dt,p), pose(), walk, eject()})`, `player.dismount(X,y,z)`; `ctx.ui.choose({title, options:[{label,sub,value,disabled}]})` → Promise(value|null); `ctx.ui.trip({title, detail, progress, actions:[{label,act}]} | null)`; `ctx.ui.toast(text)`.
 - `chunks.extraGround.push((X,z,ymax)=>height|null)` and `extraSolid.push((X,y,z,r,h)=>bool)` for floors and walls that are not part of a bay.
 - climate exposes `ctx.climate = { wind, gust, dust, readout() }` (may be missing: use `?.`).
