@@ -6,12 +6,14 @@
 import * as THREE from 'three';
 import { patch } from '../core/shared.js';
 import { glb } from '../core/assets.js';
-import { loadWardrobe, wearUniforms, fabric, WEAR_VP, WEAR_V, WEAR_FP, GREY } from './wardrobe.js';
+import { KEFFIYEH, loadWardrobe, wearUniforms, fabric, WEAR_VP, WEAR_V, WEAR_FP, GREY } from './wardrobe.js';
 
 // [file, sex, share of the crowd, length of step (1 = as captured)]; what they wear is in wardrobe-data.js
 const CAST = [
   ['Female_Adult_02', 'f', 1.2], ['Female_Adult_06', 'f', 1.5], ['Female_Adult_10', 'f', .9, .62],   // abaya: short steps
   ['Female_Adult_11', 'f', 1.1], ['Male_Adult_02', 'm', 1.3], ['Male_Adult_08', 'm', 1.4], ['Male_Adult_12', 'm', .9], ['Male_Adult_15', 'm', 1], ['Male_Adult_19', 'm', 1],
+  ['Business_Male_02', 'm', .9], ['Business_Male_05', 'm', .9], ['Male_Adult_03', 'm', .9], ['Male_Adult_04', 'm', 1.1], ['Male_Adult_21', 'm', 1.1],
+  ['Business_Female_01', 'f', .8], ['Business_Female_03', 'f', .6, .8], ['Female_Adult_09', 'f', .9], ['Female_Adult_15', 'f', .9],
 ];
 export const WALK_FRAMES = 32, IDLE_FRAMES = 64;
 export const PHONE_FRAMES = 16;
@@ -130,7 +132,7 @@ function dress(name, d, meshes, bones, inverses, unit) {
   const sum = new Map(), n = d.cloth.length; for (let i = 0; i < n; i++) if (d.quad[i]) { const k = island(i), s = sum.get(k) || [0, 0, 0]; s[0] += d.uv[i * 2] * 2 % 1; s[1] += d.uv[i * 2 + 1] * 2 % 1; s[2]++; sum.set(k, s); }
   for (let i = 0; i < n; i++) { const q = d.quad[i]; if (!q) continue; const s = sum.get(island(i)), u = s[0] / s[2], v = s[1] / s[2];
     if (name === 'Female_Adult_06') d.cloth[i] = q > 1 || !(Math.hypot(u - .5, v - .35) < .12 || (u < .36 && v > .62)) ? 4 : 0;
-    else if (name === 'Male_Adult_19') d.cloth[i] = q > 1 && v > .24 ? 5 : 0; }
+    else if (KEFFIYEH.test(name)) d.cloth[i] = q > 1 && v > .24 ? 5 : 0; }
   const neck = at('Bip01 Neck').y; let low = 9; for (let i = 0; i < n; i++) if (d.cloth[i] === 1 && Math.abs(pos[i * 3]) < .3 && !/Foot|Toe/.test(bones[d.bone[i * 4]].name)) low = Math.min(low, pos[i * 3 + 1]);
   return { marks: [neck, neck - .27, Math.abs(at('Bip01 L Hand').x), low], grip: { i: has('Bip01 R Hand'), p: raw('Bip01 R Hand').addScaledVector(raw('Bip01 R Hand').sub(raw('Bip01 R Forearm')).normalize(), .085 / unit).toArray() }, back: { i: has('Bip01 Spine2'), p: raw('Bip01 Spine2').toArray() } };
 }
@@ -210,7 +212,7 @@ function footLevel(d, data, row0, frames = WALK_FRAMES) {
 
 /* ---------- sprite atlas ---------- */
 
-export const SPRITE = { cols: 32, rows: 14, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
+export const SPRITE = { cols: 32, rows: 27, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
 
 function sprites(renderer, chars, bonesTex) {
   const { cols, rows, poses, angles, w, h, cw, ch } = SPRITE;
@@ -222,7 +224,8 @@ function sprites(renderer, chars, bonesTex) {
   const old = renderer.getRenderTarget(), col = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), auto = renderer.autoClear;
   renderer.setClearColor(0x000000, 0); renderer.autoClear = false;
   rt.scissorTest = false; renderer.setRenderTarget(rt); renderer.clear();
-  [0, 1].forEach(pick => { renderer.setRenderTarget(pick ? pt : rt); renderer.clear(); chars.forEach((c, ci) => {
+  [0, 1].forEach(pick => { const sheet = pick ? pt : rt; renderer.setRenderTarget(sheet); renderer.clear(); sheet.texture.generateMipmaps = false;      // three would make the smaller copies anew after every cell: once, after the last, will do
+    chars.forEach((c, ci) => {
     const geo = c.near.clone();
     const anim = new Float32Array(4);
     geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(anim, 4)); geo.setAttribute('iFit', new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
@@ -233,7 +236,7 @@ function sprites(renderer, chars, bonesTex) {
       anim[0] = anim[1] = c.row + (p < 4 ? CLIP.walk + p * WALK_FRAMES / 4 : p < 5 ? CLIP.idle : CLIP.sit); anim[2] = 0; anim[3] = 1; geo.attributes.iAnim.needsUpdate = true;
       // angle a: the viewer is a*45 degrees round from the figure's front, towards its left
       mesh.rotation.y = -a * Math.PI / 4; mesh.setMatrixAt(0, lift.makeTranslation(0, p < 5 ? -c.foot : -c.seat, 0)); mesh.instanceMatrix.needsUpdate = true; mesh.updateMatrixWorld();
-      const t = pick ? pt : rt; t.viewport.set(x, y, cw, ch); t.scissor.set(x, y, cw, ch); t.scissorTest = true; renderer.setRenderTarget(t); renderer.render(scene, cam);
+      const t = pick ? pt : rt; t.viewport.set(x, y, cw, ch); t.scissor.set(x, y, cw, ch); t.scissorTest = true; if (cell === chars.length * poses * angles - 1) t.texture.generateMipmaps = true; renderer.setRenderTarget(t); renderer.render(scene, cam);
     }
     scene.remove(mesh); mat.dispose(); geo.dispose();
   }); });

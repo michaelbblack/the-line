@@ -148,17 +148,16 @@ export async function create(ctx) {
   }
 
   /* ---------- the near population ---------- */
-  const total = chars.reduce((s, c) => s + c.share, 0);
-  const pickChar = () => { let u = r() * total; for (let i = 0; i < chars.length; i++) if ((u -= chars[i].share) <= 0) return i; return 0; };
+  /** A figure that has something of class `cls` to wear: suits among the offices, hoods and shirts in the street. */
+  const casts = Object.fromEntries(['quiet', 'loud', 'office', 'street', 'staff'].map(k => { const l = chars.map((c, i) => [i, c.wear[k].length ? c.share * Math.min(1, c.wear[k].length / 3) : 0]).filter(c => c[1]); return [k, { l, sum: l.reduce((s, c) => s + c[1], 0) }]; }));
+  const pickChar = cls => { const { l, sum } = casts[cls]; let u = r() * sum; for (const [i, w] of l) if ((u -= w) <= 0) return i; return l[0][0]; };
   const make = () => ({ on: false, kind: '', wait: 0, gx: 0, gz: 0, path: 0, X: 0, y: 0, z: 0, level: 0, yaw: 0, face: 0, type: 'walk', axis: 0, dir: 1, lane: 0, laneT: 0, off: 0, offT: 0, v: 0, vmax: 1, phase: 0, scale: 1, c: 0, tint: null, fade: 0, clip: 0, blend: 1, x0: 0, x1: 0, hx: 0, hz: 0, hop: 0, area: null });
   const near = Array.from({ length: NEAR_MAX + AREA_MAX }, make);
-  /** What somebody wears who is met at X on `level`, by the kind of street it is (wear-mix.js). */
-  const dressFor = (c, X, level, z) => { const l = chars[c].wear[classAt(X, level, z < 0 ? -1 : 1, r())]; return r.pick(l.length ? l : chars[c].tints); };
   /** Dress slot `a` for a place: nobody within 16 m wears the same, nor has the same face within 3.5 m. */
   const person = (a, X, z, level) => {
-    let c = 0, tint = null;
+    let c = 0, tint = null, cls = classAt(X, level, z < 0 ? -1 : 1, r());      // what kind of street it is decides who is met there (wear-mix.js)
     for (let t = 0; t < 16; t++) {
-      c = pickChar(); tint = dressFor(c, X, level, z); let twin = false;
+      c = pickChar(cls); tint = r.pick(chars[c].wear[cls]); let twin = false;
       for (const o of near) if (o.on && o.c === c && o.level === level) { const d = Math.hypot(o.X - X, o.z - z); if (d < 3.5 || (d < 16 && alike(o.tint, tint, d))) { twin = true; break; } }
       if (!twin) break;
     }
@@ -296,8 +295,8 @@ export async function create(ctx) {
     if (!fill) dx = Math.sign(dx || 1) * r.range(FAR_X * .65, FAR_X);
     const X = p.X + dx, i = bayAt(X), kind = kindOf(i);
     if (X < X_WEST + 2 || X > X_EAST - 2 || kind === 'gate' || heroOf(i) || level === 5 && cutOf(i)) return false;      // the districts drawn in detail bring their own
-    const s = r.chance(.5) ? 1 : -1, c = pickChar(), speed = chars[c].stride / 1.1667 * r.range(.9, 1.15);
-    f.level = level; f.y = level * DECK_PITCH; f.c = c; f.tint = dressFor(c, X, level, s); f.scale = r.range(.94, 1.045); f.phase = r(); f.vx = f.vz = f.path = 0; f.X = X;
+    const s = r.chance(.5) ? 1 : -1, cls = classAt(X, level, s, r()), c = pickChar(cls), speed = chars[c].stride / 1.1667 * r.range(.9, 1.15);
+    f.level = level; f.y = level * DECK_PITCH; f.c = c; f.tint = r.pick(chars[c].wear[cls]); f.scale = r.range(.94, 1.045); f.phase = r(); f.vx = f.vz = f.path = 0; f.X = X;
     const u = r(), list = planOf(i).bridges.filter(b => b.level === level);
     if (u < .12 && list.length && !(level === 0)) {
       const b = r.pick(list); f.X = i * BAY + b.x + bridgeOffset(b, r.range(-.5, .5)); f.z = r.range(-26, 26); f.vz = speed * s; f.z0 = -28; f.z1 = 28;
@@ -327,7 +326,7 @@ export async function create(ctx) {
     const a = { ...o, live: false }; areas.push(a);
     return { remove() { areas.splice(areas.indexOf(a), 1); for (const q of near) if (q.area === a) q.on = false; } };
   }
-  const twoChars = () => { const a = pickChar(); let b = a; for (let t = 0; t < 20 && b === a; t++) b = pickChar(); return [a, b]; };
+  const twoChars = () => { const a = pickChar('street'); let b = a; for (let t = 0; t < 20 && b === a; t++) b = pickChar('street'); return [a, b]; };
   function fillAreas() {
     const p = ctx.player; let used = near.reduce((n, a) => n + (a.on && a.area ? 1 : 0), 0);
     for (const ar of areas) {

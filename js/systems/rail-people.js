@@ -7,7 +7,8 @@ import { mat } from './rail-materials.js';
 import { dressOf, castIndex, wardrobe } from './people-rig.js';
 import { wearUniforms } from './wardrobe.js';
 
-const CAST = [['Female_Adult_02', 'f'], ['Female_Adult_10', 'f'], ['Female_Adult_11', 'f'], ['Male_Adult_08', 'm'], ['Male_Adult_15', 'm'], ['Male_Adult_19', 'm']];
+const CAST = [['Female_Adult_02', 'f'], ['Female_Adult_10', 'f'], ['Female_Adult_11', 'f'], ['Male_Adult_08', 'm'], ['Male_Adult_15', 'm'], ['Male_Adult_19', 'm'],
+  ['Business_Male_05', 'm'], ['Business_Female_01', 'f'], ['Female_Adult_09', 'f'], ['Male_Adult_04', 'm']];
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qr = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 function turn(root, bones, name, axis, angle) {
   const b = bones.find(x => x.name === name || x.name === name.replace(/ /g, '_')); if (!b) return;

@@ -50,6 +50,15 @@ export const CLOTH = {
   Male_Adult_12: [[0.0425, 0.0356, 0.0437, 0.0545], [0.1174, 0.0887, 0.1248, 0.1559], [0.4508, 0.4508, 0.4508, 0.4508]],
   Male_Adult_15: [[0.6205, 0.6584, 0.6172, 0.5271], [0.4083, 0.4452, 0.402, 0.3372], [0.0415, 0.0529, 0.0382, 0.0262]],
   Male_Adult_19: [[0.5422, 0.552, 0.5457, 0.5271], null, [0.0394, 0.0545, 0.0343, 0.0252]],
+  Business_Male_02: [[0.0258, 0.0242, 0.0252, 0.0343], [0.0169, 0.0152, 0.0168, 0.0222], [0.0088, 0.0086, 0.0091, 0.0075]],
+  Business_Male_05: [[0.0151, 0.016, 0.0152, 0.0123], [0.0094, 0.0097, 0.0091, 0.008], [0.0142, 0.0152, 0.0144, 0.0137]],
+  Male_Adult_03: [[0.0642, 0.0742, 0.063, 0.0482], [0.0086, 0.0086, 0.0086, 0.008], [0.0377, 0.0395, 0.0382, 0.0331]],
+  Male_Adult_04: [[0.0162, 0.016, 0.0168, 0.013], [0.0329, 0.0423, 0.0319, 0.0185], [0.2518, 0.2623, 0.2502, 0.2423]],
+  Male_Adult_21: [[0.5725, 0.5841, 0.5711, 0.5457], null, [0.0168, 0.0168, 0.0168, 0.0168]],
+  Business_Female_01: [[0.011, 0.011, 0.011, 0.011], [0.0073, 0.007, 0.0075, 0.0086], [0.0054, 0.0065, 0.0052, 0.004]],
+  Business_Female_03: [[0.1013, 0.1356, 0.0908, 0.0685], [0.058, 0.0782, 0.0513, 0.0382], [0.0367, 0.0437, 0.0343, 0.0284]],
+  Female_Adult_09: [[0.0748, 0.0931, 0.0704, 0.0467], [0.0071, 0.007, 0.0075, 0.0056], [0.0604, 0.063, 0.0578, 0.0437]],
+  Female_Adult_15: [[0.0722, 0.0595, 0.0685, 0.1329], [0.0054, 0.006, 0.0056, 0.0048], [0.0124, 0.0137, 0.0116, 0.011]],
 };
 
 const NAVY = 0x222a3c, CAMEL = 0xa08868, IVORY = 0xece5d6, COAL = 0x3a3b40, STONE = 0xbdb3a2, OLIVE = 0x5a5b41, WINE = 0x5a2530, SLATE = 0x50607a, COCOA = 0x4b3428, SAGE = 0x8c967c;
@@ -108,6 +117,50 @@ export const FITS = {
     ['quiet', null, null, { scarf: WHITE }], ['quiet', IVORY, null, { scarf: WHITE, silk: 1, bag: ['case', COCOA] }], ['quiet', 0xcfc6b2, null, {}], ['quiet', 0x8d8a84, null, { scarf: WHITE }], ['quiet', 0x34435c, null, { bag: ['case', TAN] }],
     ['loud', 0x6a5a48, null, { scarf: WHITE, silk: 1, bag: ['paper', 0, 'l_vellerin'] }], ['office', null, null, { scarf: WHITE, trim: ['badge', TEAL], bag: ['case', BLACK] }],
     ['street', null, null, {}], ['street', IVORY, null, {}], ['street', null, null, { scarf: WHITE, bag: ['paper', 0, 'l_quarrendon'] }], ['street', 0xd9d4c6, null, {}]],
+  Business_Male_02: [      // suit, shirt and tie: jacket and trousers of one cloth
+    ['quiet', null, null, { bag: ['case', COCOA] }], ['quiet', 0x2b2c31, 0x2b2c31, {}], ['quiet', 'glen', 0x3a3a3f, { bag: ['case', BLACK] }], ['quiet', STONE, STONE, {}],
+    ['loud', 'brocade', BLACK, { silk: 1 }], ['loud', WINE, WINE, { silk: 1, bag: ['paper', 0, 'l_corvanza'] }], ['loud', CAMEL, IVORY, { bag: ['paper', 0, 'l_ostrevel'] }],
+    ['office', null, null, { trim: ['badge', TEAL], bag: ['case', BLACK] }], ['office', SLATE, SLATE, { trim: ['badge', NAVY] }], ['office', 0x565a63, 0x565a63, { bag: ['pack', BLACK] }], ['office', COAL, COAL, { trim: ['badge', RUST] }], ['office', 0x1e2a33, 0x1e2a33, { bag: ['tote', BLACK, 'l_lindqvard'] }],
+    ['street', 0x5d6168, 0x5d6168, {}], ['staff', FOREST, BLACK, { trim: ['badge', CAMEL] }]],
+  Business_Male_05: [
+    ['quiet', null, null, { bag: ['case', TAN] }], ['quiet', NAVY, NAVY, {}], ['quiet', 'glen', COAL, { bag: ['case', COCOA] }], ['quiet', CAMEL, COCOA, {}],
+    ['loud', 'm_fv', BLACK, { silk: 1, bag: ['paper', 0, 'l_fioravane'] }], ['loud', 0x28485a, 0x28485a, { silk: 1 }], ['loud', 0xb8ab96, COCOA, { bag: ['paper', 0, 'l_vellerin'] }],
+    ['office', null, null, { trim: ['badge', CORAL] }], ['office', 0x4a4d55, 0x4a4d55, { bag: ['case', BLACK] }], ['office', 0x2c3a5a, 0x2c3a5a, { trim: ['badge', TEAL], bag: ['pack', COAL] }], ['office', COCOA, COCOA, { bag: ['tote', 0, 'l_kestelund'] }],
+    ['street', OLIVE, OLIVE, {}], ['staff', WINE, BLACK, { trim: ['badge', MUSTARD] }]],
+  Male_Adult_03: [         // an older figure, sports jacket over an open shirt
+    ['quiet', null, null, {}], ['quiet', CAMEL, NAVY, { bag: ['case', TAN] }], ['quiet', NAVY, STONE, {}], ['quiet', OLIVE, CAMEL, { bag: ['tote', IVORY, 'l_aumerle'] }], ['quiet', IVORY, COAL, {}],
+    ['loud', 'brocade', BLACK, { bag: ['paper', 0, 'l_marrowick'] }], ['loud', 'm_c', COCOA, {}],
+    ['office', COAL, COAL, { trim: ['badge', NAVY], bag: ['case', COCOA] }], ['office', SLATE, COAL, { bag: ['case', BLACK] }],
+    ['street', null, SLATE, { bag: ['tote', 0, 'stitch'] }], ['street', COCOA, STONE, {}], ['street', SAGE, COCOA, { bag: ['paper', 0, 'l_aumerle'] }], ['street', FOREST, OLIVE, {}]],
+  Male_Adult_04: [         // hooded jacket, zipped: graphics go on the back
+    ['street', null, null, {}], ['street', OLIVE, NAVY, { bag: ['pack', BLACK] }], ['street', 'wind', COAL, { back: ['wind', .34] }], ['street', RUST, COCOA, {}], ['street', SLATE, 0x8a7a62, { bag: ['pack', MUSTARD] }], ['street', 'hours', NAVY, { back: ['hours', .34] }], ['street', TEAL, BLACK, { bag: ['tote', 0, 'rings'] }], ['street', MUSTARD, COAL, {}],
+    ['loud', 'pieces', BLACK, { back: ['pieces', .36], bag: ['paper', 0, 'l_ostrevel'] }], ['loud', 'seven', 0x7d7466, { back: ['seven', .34] }], ['loud', 'm_os', BLACK, { bag: ['pack', BLACK, 'm_os'] }], ['loud', 'l_corvanza', CAMEL, { back: ['l_corvanza', .32] }], ['loud', 'tape', COCOA, { silk: 1, bag: ['paper', 0, 'l_orsavanne'] }],
+    ['quiet', CAMEL, COAL, {}], ['quiet', NAVY, NAVY, { bag: ['pack', COCOA] }], ['office', COAL, NAVY, { trim: ['badge', CORAL], bag: ['pack', SLATE] }], ['staff', 0x2d5d78, BLACK, { trim: ['bands', 0xd5d8d2] }]],
+  Male_Adult_21: [         // thobe and keffiyeh, younger
+    ['quiet', null, null, { bag: ['case', BLACK] }], ['quiet', 0xe4dccb, null, { scarf: WHITE, silk: 1 }], ['quiet', 0x4c5058, null, { scarf: WHITE, bag: ['case', COCOA] }],
+    ['loud', 0x4e3d31, null, { scarf: WHITE, silk: 1, bag: ['paper', 0, 'l_lindqvard'] }], ['loud', 0x27324a, null, { scarf: WHITE, silk: 1, bag: ['paper', 0, 'l_marrowick'] }],
+    ['office', null, null, { trim: ['badge', NAVY], bag: ['pack', BLACK] }], ['office', 0xe9e9e6, null, { scarf: WHITE, trim: ['badge', WINE], bag: ['case', TAN] }],
+    ['street', null, null, {}], ['street', 0xc9c2b0, null, { bag: ['tote', 0, 'flax'] }], ['street', 0xb9c3c9, null, {}], ['street', 0x75695a, null, {}], ['street', WHITE, null, { scarf: WHITE, bag: ['pack', OLIVE] }]],
+  Business_Female_01: [    // trouser suit
+    ['quiet', null, null, { bag: ['hand', COCOA] }], ['quiet', IVORY, IVORY, { bag: ['hand', CAMEL] }], ['quiet', CAMEL, CAMEL, { bag: ['hand', BLACK] }], ['quiet', NAVY, NAVY, {}],
+    ['loud', 'm_os', BLACK, { bag: ['hand', WINE, 'm_os'] }], ['loud', 0x8c2f39, 0x8c2f39, { bag: ['paper', 0, 'l_orsavanne'] }], ['loud', MUSTARD, IVORY, { bag: ['hand', BLACK, 'm_fv'] }],
+    ['office', null, null, { trim: ['badge', CORAL], bag: ['tote', BLACK, 'l_quarrendon'] }], ['office', SLATE, SLATE, { bag: ['case', BLACK] }], ['office', 'glen', COAL, { trim: ['badge', TEAL] }], ['office', 0x35524a, 0x35524a, { bag: ['tote', IVORY, 'l_vellerin'] }], ['office', BLUSH, COAL, { trim: ['badge', NAVY] }],
+    ['street', SAGE, COAL, {}], ['staff', NAVY, NAVY, { trim: ['badge', MUSTARD] }]],
+  Business_Female_03: [    // skirt suit
+    ['quiet', null, null, { bag: ['hand', WINE] }], ['quiet', 'glen', BLACK, { bag: ['hand', BLACK] }], ['quiet', IVORY, NAVY, { bag: ['hand', NAVY] }], ['quiet', 0x6c7a86, 0x6c7a86, {}],
+    ['loud', 'brocade', BLACK, { silk: 1, bag: ['hand', MUSTARD] }], ['loud', ROSE, ROSE, { bag: ['paper', 0, 'l_fioravane'] }],
+    ['office', COAL, COAL, { trim: ['badge', RUST], bag: ['case', COCOA] }], ['office', FOREST, BLACK, { bag: ['tote', 0, 'l_kestelund'] }], ['office', NAVY, STONE, { trim: ['badge', TEAL] }],
+    ['street', OLIVE, COCOA, { bag: ['tote', 0, 'thread'] }], ['staff', WINE, BLACK, { trim: ['badge', CAMEL] }]],
+  Female_Adult_09: [       // long cardigan
+    ['quiet', IVORY, 0x8a7a66, { bag: ['hand', TAN] }], ['quiet', CAMEL, COCOA, { bag: ['tote', BLACK, 'l_ostrevel'] }], ['quiet', COAL, BLACK, {}],
+    ['loud', 'brushed', BLACK, { bag: ['paper', 0, 'l_lindqvard'] }], ['loud', 'iris', NAVY, { silk: 1, bag: ['hand', RUST] }], ['loud', 'm_c', COCOA, { bag: ['hand', COCOA, 'm_c'] }],
+    ['office', NAVY, COAL, { trim: ['badge', CORAL], bag: ['tote', 0, 'l_kestelund'] }], ['office', 0x7b8794, BLACK, { bag: ['pack', NAVY] }],
+    ['street', null, null, {}], ['street', RUST, null, { bag: ['tote', 0, 'hours'] }], ['street', TEAL, COAL, {}], ['street', 'breton', NAVY, { bag: ['tote', 0, 'flax'] }], ['street', MUSTARD, COCOA, {}], ['street', 'fennel', OLIVE, { bag: ['pack', TAN] }], ['street', LILAC, COAL, {}]],
+  Female_Adult_15: [       // shirt, skirt and boots, long hair
+    ['quiet', WHITE, CAMEL, { bag: ['hand', CAMEL] }], ['quiet', 'pinstripe', NAVY, { bag: ['hand', NAVY] }], ['quiet', IVORY, BLACK, { silk: 1 }],
+    ['loud', 'orbit', BLACK, { silk: 1, bag: ['paper', 0, 'l_quarrendon'] }], ['loud', 'ribbon', WINE, { silk: 1, bag: ['hand', WINE] }], ['loud', 'm_fv', BLACK, { silk: 1, bag: ['hand', BLACK, 'm_fv'] }],
+    ['office', SKY, COAL, { trim: ['badge', NAVY], bag: ['tote', BLACK, 'l_ostrevel'] }], ['office', 'check', NAVY, { bag: ['case', COCOA] }],
+    ['street', null, null, {}], ['street', 'sardine', NAVY, { bag: ['tote', 0, 'slowly'] }], ['street', CORAL, COAL, {}], ['street', FOREST, CAMEL, { bag: ['pack', COCOA] }], ['street', 'namestripe', IVORY, {}], ['street', ROSE, WINE, { bag: ['tote', 0, 'stitch'] }], ['staff', BLACK, BLACK, { trim: ['apron', WINE] }]],
 };
 /** Staff of the better shops: all in black, or nearly. */
-for (const n in FITS) FITS[n].push(['house', n === 'Male_Adult_19' ? COAL : BLACK, BLACK, n === 'Male_Adult_19' ? { scarf: WHITE } : n === 'Female_Adult_06' ? { scarf: 0x55504c } : {}]);
+for (const n in FITS) FITS[n].push(['house', /_(19|21)$/.test(n) ? COAL : BLACK, BLACK, /_(19|21)$/.test(n) ? { scarf: WHITE } : n === 'Female_Adult_06' ? { scarf: 0x55504c } : {}]);
