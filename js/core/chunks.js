@@ -2,7 +2,7 @@
 // of detail; this file caches it, places it, and answers walking queries.
 import * as THREE from 'three';
 import { BAY, BAYS, X_WEST, X_EAST, HALF, EDGE, FACE, GATE_BAYS, bayAt, kindOf } from '../config.js';
-import { variantOf, heroOf, cutOf, gapOf, HERO_REPLACES, VARIANTS } from '../layout.js';
+import { variantOf, heroOf, cutOf, gapOf, HERO_REPLACES, designsAt } from '../layout.js';
 import { cutPart } from './cut.js';
 
 /*
@@ -200,7 +200,7 @@ export function createChunks(ctx) {
     for (const i of [c + (RANGE[1] + 1) * way, c - (RANGE[1] + 1) * way]) list.push([i, 1]);
     const one = needsOf => { for (const [b, key, make] of needsOf) if (!PACED.has(b.name) && !empty.has(key) && !cache.has(key)) { part(b, key, make); clockMs = performance.now(); return true; } return false; };
     for (const [i, lod] of list) if (i >= 0 && i < BAYS && one(needs(i, lod))) return;
-    for (const lod of [0, 1, 2]) for (let v = 0; v < VARIANTS; v++) if (one(builders.filter(b => b.buildVariant).map(b => [b, `${b.name}|std|${v}|${lod}`, () => b.buildVariant(v, lod, 'std')]))) return;
+    const [first, count] = designsAt(c); for (const lod of [0, 1, 2]) for (let v = first; v < first + count; v++) if (one(builders.filter(b => b.buildVariant).map(b => [b, `${b.name}|std|${v}|${lod}`, () => b.buildVariant(v, lod, 'std')]))) return;
     spareDone = c;
   }
   let lastX = NaN, way = 1, doneC = -1, doneOff = -9, doneReach = 0;

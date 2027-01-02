@@ -24,8 +24,19 @@ float bLine(float d, float w, float f){ return (1. - smoothstep(w - f * .5, w + 
 float ph0(float k){ return fract(k * .37); }
 vec3 bPane;                                    // window light found by bClad where it draws a glazed cuboid
 ${mediaPars}float bSeam(float x, float p, float w, float f){ return bLine(abs(fract(x / p + .5) - .5) * p, w, f); }
+// High Crags (bays 608 to 807): the same six finishes in slate, schist, rusted copper, granite, dark concrete and charred larch
+bool bCrag(){ return vBay > 607.5 && vBay < 807.5; }
+vec3 bCragPalette(float id, float t, float u){
+  if (id < .5) return mix(vec3(.25, .27, .285), vec3(.40, .42, .435), t);
+  if (id < 1.5) return mix(vec3(.15, .175, .19), vec3(.27, .31, .33), u);
+  if (id < 2.5) return t < .62 ? mix(vec3(.36, .19, .105), vec3(.50, .29, .17), u) : mix(vec3(.20, .30, .27), vec3(.33, .44, .39), u);
+  if (id < 3.5) return t < .7 ? mix(vec3(.50, .45, .42), vec3(.68, .61, .57), u) : mix(vec3(.38, .385, .385), vec3(.50, .50, .49), u);
+  if (id < 4.5) return mix(vec3(.30, .285, .27), vec3(.43, .405, .38), t);
+  if (id < 5.5) return t < .55 ? mix(vec3(.085, .075, .07), vec3(.15, .13, .12), u) : mix(vec3(.38, .25, .155), vec3(.50, .345, .22), u);
+  return vec3(.45); }
 vec3 bPalette(float id, float sd){
   float t = fract(sd * .6180339), u = fract(sd * .7548777);
+  if (bCrag()) return bCragPalette(id, t, u) * (.88 + .24 * u);
   vec3 c = vec3(.50, .54, .59);                                              // pale steel
   if (id < .5) c = mix(vec3(.64, .67, .69), vec3(.84, .845, .84), t);
   else if (id < 1.5) c = t < .64 ? mix(vec3(.46, .50, .535), vec3(.62, .65, .67), u) : mix(vec3(.17, .195, .22), vec3(.31, .345, .38), u);  // blued steel, two in five of it dark
@@ -84,6 +95,13 @@ void bClad(float id, float sd, vec2 m, float f, vec2 dx, vec2 dy, float up, out 
     bRough = .33 + .20 * own + .10 * blot; bMetal = id < .5 ? .40 : .50;
     if (id > 1.5) { float ox = smoothstep(.40, .70, blot + .25 * streak); col = mix(col, vec3(.29, .20, .14), ox * .3); col = mix(col, vec3(.17, .20, .18), smoothstep(.66, .92, blot * .8 + ph * .35) * .4); bRough = .40 + .22 * ox; bMetal = .48 - .2 * ox; }
     col *= 1. - .68 * max(seam, mz);
+  } else if (id < 3.5 && bCrag()) {
+    // granite left rough from the quarry: blocks of uneven size, crystals up close, lichen and dark runs of water from afar
+    vec2 pl = vec2(2.7, 1.75), pq = m / pl; pq.x += .5 * mod(floor(pq.y), 2.); vec2 pc = floor(pq); float ph = bH(pc, sd), seam = max(bSeam(pq.x * pl.x, pl.x, .014, f), bSeam(m.y, pl.y, .014, f));
+    float n1 = lnNoise(m * 1.9 + ph * 31.), n2 = lnNoise(m * 7.3 + sd), cry = lnHash(floor(m * 42.)) * (1. - smoothstep(.008, .03, f));
+    col *= .84 + .30 * ph; col *= .78 + .30 * n1 + .16 * n2; col *= .93 + .22 * cry; col = mix(col, vec3(.045, .043, .042), step(.86, cry) * .55 * (1. - smoothstep(.008, .03, f)));
+    col = mix(col, vec3(.36, .37, .22), smoothstep(.60, .78, blot) * smoothstep(.45, .7, n2 * .5 + n1 * .5) * .45); col *= 1. - .42 * smoothstep(.52, .8, streak); col *= 1. - .62 * seam;
+    bBump.xy += (vec2(fract(ph * 17.), fract(ph * 7.3)) - .5) * .16 + (vec2(n1, n2) - .5) * .30 * (1. - smoothstep(.1, .5, f)); bRough = .86; bMetal = 0.;
   } else if (id < 3.5) {
     vec2 pl = vec2(3.6, 6.3); float ph = bH(floor(m / pl), sd), seam = max(bSeam(m.x, pl.x, .012, f), bSeam(m.y, pl.y, .012, f));
     col *= .55 + .45 * textureGrad(tStone, m * .23 + ph, dx * .23, dy * .23).rgb / vec3(.62, .55, .47); col *= .96 + .06 * ph; col *= .84 + .24 * streak; col *= 1. - .5 * seam; bRough = .62; bMetal = 0.;

@@ -5,6 +5,11 @@ import { BAYS, kindOf } from './config.js';
 import { hash, rng } from './core/rng.js';
 
 export const VARIANTS = 12;             // variants 0..11 are ordinary bays
+/** Stretches of the line with designs of their own: bays from..to are built from variants first..first + count - 1. Everything
+ *  that follows from a variant number (buildings, bridges, galleries, beds, lifts, shuttle stops) is new there by itself. */
+export const THEMES = [{ id: 'crags', from: 608, to: 807, first: 12, count: 12 }];
+export const themeAt = i => THEMES.find(t => i >= t.from && i <= t.to)?.id ?? null;
+export const themeOf = v => THEMES.find(t => v >= t.first && v < t.first + t.count)?.id ?? null;
 
 const seq = [];
 for (let i = 0; i < BAYS; i++) {        // no variant repeats within four bays
@@ -12,7 +17,12 @@ for (let i = 0; i < BAYS; i++) {        // no variant repeats within four bays
   while (seq.slice(-4).includes(v)) v = (v + 1) % VARIANTS;
   seq.push(v);
 }
+for (const t of THEMES) for (let i = t.from; i <= t.to; i++) {
+  let v = hash(i, 78) % t.count; while (seq.slice(i - 4, i).includes(t.first + v)) v = (v + 1) % t.count; seq[i] = t.first + v;
+}
 export const variantOf = i => seq[i];
+/** The designs in use around bay i, as [first, count]. */
+export const designsAt = i => { const t = THEMES.find(q => i >= q.from && i <= q.to); return t ? [t.first, t.count] : [0, VARIANTS]; };
 
 const cache = new Map();
 /**
@@ -25,11 +35,11 @@ const cache = new Map();
 export function plan(v) {
   if (cache.has(v)) return cache.get(v);
   const r = rng(v, 4242);
-  const bridges = [], portals = [];
+  const bridges = [], portals = [], crag = themeOf(v) === 'crags';
   for (let level = 1; level <= 5; level++) {
     const s = r.chance(.5) ? 1 : -1;
     const roll = r();
-    const kind = level === 5 ? 'slim' : roll < .24 ? 'plaza' : roll < .6 ? 'garden' : 'slim';
+    const kind = level === 5 ? 'slim' : roll < (crag ? .14 : .24) ? 'plaza' : roll < (crag ? .66 : .6) ? 'garden' : 'slim';
     const w = kind === 'plaza' ? r.range(34, 44) : kind === 'garden' ? r.range(14, 20) : r.range(6, 9);
     bridges.push({ level, x: s * r.range(16 + w / 2, 66 - w / 2), w, kind });
     if (kind !== 'plaza' && r.chance(.55)) { const w2 = r.range(6, 9); bridges.push({ level, x: -s * r.range(20, 62), w: w2, kind: 'slim' }); }

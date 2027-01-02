@@ -8,7 +8,7 @@ register('data:text/javascript,' + encodeURIComponent(`export async function res
 const el = () => ({ addEventListener() {}, removeEventListener() {}, getContext: () => new Proxy({}, { get: (t, k) => k in t ? t[k] : (t[k] = () => ({ width: 10, addColorStop() {}, data: [] })), set: (t, k, v) => (t[k] = v, true) }), style: {} });
 globalThis.document = { createElement: el, createElementNS: el }; globalThis.window = globalThis;
 const warn = console.warn; console.warn = () => {}; console.error = () => {};
-const pub = await import(url('js/world/public.js')), { plan, variantOf, VARIANTS } = await import(url('js/layout.js')), { BAYS, kindOf } = await import(url('js/config.js'));
+const pub = await import(url('js/world/public.js')), { plan, variantOf, VARIANTS, THEMES } = await import(url('js/layout.js')), { BAYS, kindOf } = await import(url('js/config.js'));
 const extra = [], arg = process.argv.find(a => a.startsWith('--with='));
 if (arg) for (const n of arg.slice(7).split(',')) { const m = await import(url(`js/world/${n}.js`)); extra.push(m.buildVariant ? m : await m.create({ q: { density: 1, lod: [1, 4, 14, 58] }, chunks: { extraGround: [], extraSolid: [] }, on() {}, U: {}, systems: {} })); }
 console.warn = warn;
@@ -43,7 +43,8 @@ function check(bays, k, name) {
     if (!k && kind === 'std') { for (const q of p.footbridges) need(f.reached(b, q.x, 0, .4), `${name} footbridge`); for (const s of [-1, 1]) for (const x of [-60, -30, 30, 60]) need(f.reached(b, x, s * pub.pathAt(v, s, x), 1), `${name} garden path`); } });
   return f.area;
 }
-for (const kind of ['std', 'harbour']) for (let v = 0; v < VARIANTS; v++) { const a = []; for (let k = kind === 'harbour' ? 1 : 0; k <= 5; k++) a.push(Math.round(check([{ v, kind }], k, `${kind} v${v} L${k}`))); if (kind === 'std') console.log(`variant ${String(v).padStart(2)}: reachable m2 per ground ${a.join(' ')}`); }
+const DESIGNS = [...Array(VARIANTS).keys(), ...THEMES.flatMap(t => Array.from({ length: t.count }, (_, k) => t.first + k))];
+for (const kind of ['std', 'harbour']) for (const v of DESIGNS) { if (kind === 'harbour' && v >= VARIANTS) continue; const a = []; for (let k = kind === 'harbour' ? 1 : 0; k <= 5; k++) a.push(Math.round(check([{ v, kind }], k, `${kind} v${v} L${k}`))); if (kind === 'std') console.log(`variant ${String(v).padStart(2)}: reachable m2 per ground ${a.join(' ')}`); }
 let pairs = 0; const done = new Set(); for (let i = 3; i < BAYS - 1; i++) { const a = { v: variantOf(i), kind: kindOf(i) }, b = { v: variantOf(i + 1), kind: kindOf(i + 1) }, id = JSON.stringify([a, b]); if (done.has(id)) continue; done.add(id); }
 for (const id of done) { const bays = JSON.parse(id); pairs++; for (let k = bays.some(b => b.kind === 'harbour') ? 1 : 0; k <= 5; k++) { if (process.argv.includes('--quick') && pairs % 9) continue; const seam = [0, 1].map(b => bays[b]); check(seam, k, `pair v${bays[0].v}-v${bays[1].v} L${k}`); } }
 console.log(`${done.size} distinct neighbouring pairs along ${BAYS - 3} bays; ${bad ? bad + ' failures' : 'all grounds, bridges, galleries and seams connect'}`);

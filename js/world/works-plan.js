@@ -8,6 +8,7 @@ import { hash, rng } from '../core/rng.js';
 import { LUXURY } from '../districts.js';
 import { massing, USE } from './buildings-layout.js';
 import { stripsOf, wallsOf } from './strip-plan.js';
+import { overRock } from './crags-plan.js';
 
 export const STAGE = { CLOSING: 0, STRIPPED: 1, SCAFFOLD: 2, HOARDING: 3, OPENING: 4, PAVING: 5, WRAP: 6 }, FACE_Z = -44, EDGE_Z = -38.9;
 const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('week') : null;
@@ -33,6 +34,7 @@ export function worksOf(i) {
     } else if (r() < .05) { const x = r.pick([-42, -28, 28, 42, 56, -56]); out.push({ bay: i, level, side, stage: STAGE.PAVING, x0: x - 6, x1: x + 6, brand, seed, slots: [x] }); }
     if (level && hash(i, level, side, Math.floor((WEEK + i) / 9), 43) % 19 === 0) { const w = wallsOf(v, { level, side }, 2)[seed % 2] ?? wallsOf(v, { level, side }, 1)[0]; if (w) out.push({ bay: i, level, side, stage: STAGE.WRAP, x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1, d: w.d, brand, seed, slots: [] }); }
   }
+  for (let k = out.length - 1; k >= 0; k--) { const s = out[k]; if (s.stage !== STAGE.PAVING && overRock(v, s.level, s.side, s.x0, s.x1, s.stage === STAGE.WRAP)) out.splice(k, 1); }
   return out;
 }
 /** The first site at some stage, going inland from the harbour quarter: for the views. */

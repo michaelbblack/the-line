@@ -7,7 +7,7 @@ import { ID, ROOM, FRONT, SIDES, BOTTOM } from './buildings-geo.js';
 import { USE } from './buildings-layout.js';
 
 /** Grain of a cell's cuboids, also read by the shader: 1 upright, 2 lying. */
-export const upright = c => c.style === 'V' || (c.style !== 'H' && c.style !== 'T' && c.r >> 3 & 1) ? 1 : 2;
+export const upright = c => c.style === 'V' || c.style === 'C' || (c.style !== 'H' && c.style !== 'T' && c.style !== 'L' && c.r >> 3 & 1) ? 1 : 2;
 const clampLen = (x, a, b) => Math.min(b, Math.max(a, x));
 
 function cut(q, wa, wb, ha, hb, r, out) {

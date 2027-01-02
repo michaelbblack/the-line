@@ -105,6 +105,8 @@ float pbLine(float d, float w){ float a=pbW(d); return (1.-smoothstep(w,w+a,abs(
     if(lv<4.5){ float near=(1.-smoothstep(.0,3.4,abs(az-33.4)))*smoothstep(.42,.75,n1*.55+n2*.55); vec2 g=p/.13, i=floor(g), f=fract(g)-.5; float u=pbHash(i), a=u*6.28; f+=(vec2(fract(u*17.),fract(u*31.))-.5)*.5; f=mat2(cos(a),sin(a),-sin(a),cos(a))*f;
       float leaf=(1.-smoothstep(.16,.22,length(f*vec2(1.,2.2))))*step(1.-near*.75,fract(u*7.7))*(1.-smoothstep(.03,.09,fwidth(p.x)+fwidth(p.y)));
       c=mix(c,mix(vec3(.36,.17,.045),vec3(.20,.19,.055),fract(u*5.)),leaf); ro=mix(ro,.8,leaf); }
+    if(bay>607.5&&bay<807.5){ float L=dot(c,vec3(.3,.55,.15)), u=fract(r*3.71);                       // High Crags: slate, schist and a little pink granite
+      c=L*(u>.86?vec3(1.18,1.0,.94):u>.5?vec3(.86,.93,.98):vec3(.74,.80,.84))*(oak>.5?vec3(.62,.58,.54):vec3(.92)); brass=vec3(.36,.17,.085); }
     c*=1.-.55*j; ro=mix(ro,.8,j*.7); c*=1.-.28*wet;
     inlay=clamp(inlay,0.,1.); c=mix(c,brass,inlay); mt=inlay*.8; ro=mix(ro,.3,inlay);
     c*=.92; pbGloss=max((1.-smoothstep(.14,.6,ro))*step(35.3,az),oak*.30); pbTilt=(vec2(fract(r*13.),fract(r*37.))-.5)*.016*(1.-.7*oak)+(vec2(n2,n1)-.5)*.02*(1.-wet); pbRough=ro; pbMetal=mt;
@@ -133,6 +135,7 @@ const ground = patch(S({ color: 0xffffff, roughness: .95 }), 'pb-ground', {
     float az=abs(p.y);
     vec3 st=mix(vec3(.41,.335,.26),vec3(.53,.455,.37),fract(r0*5.3))*(.60+.36*r0)*(.6+1.1*texture2D(tStoneB,p/2.5+r0).g); if(r0>.92) st*=vec3(.72,.52,.42);
     float bx=1.-smoothstep(.22,.22+pbW(p.x),abs(fract(p.x/7.+.5)-.5)*7.), ln=1.-smoothstep(.25,.25+pbW(p.y),min(abs(az-32.3),abs(az-38.3)));
+    float bay=floor((vWP.x+uOriginX+70.)/140.); if(bay>607.5&&bay<807.5){ st=dot(st,vec3(.3,.55,.15))*(r0>.86?vec3(1.15,.98,.92):vec3(.80,.86,.90)); gr=dot(gr,vec3(.3,.55,.15))*vec3(.80,.80,.79); }
     st=mix(st,vec3(.20,.185,.165),.85*max(bx*step(32.,az),ln)); st*=(1.-.5*j)*(.84+.3*n2);
     vec3 c=mix(g,so,smoothstep(.0,1.1,bed)*.85);
     float w=pbW(vEx.x);
@@ -171,6 +174,7 @@ const soffit = patch(S({ color: 0xffffff, roughness: .5, metalness: .6 }), 'pb-s
     vec2 cell=vec2(3.5,1.75), id=floor(p/cell); float r=pbHash(id+lv*7.), zone=pbHash(floor(p/vec2(14.,7.))+lv*3.);
     float n=lnFbm(vec2(X,p.y)*vec2(.12,.31)+lv), streak=lnNoise(vec2(p.x*.6,p.y*7.));
     vec3 c=mix(vec3(.40,.245,.155),vec3(.20,.128,.088),smoothstep(.35,.7,n))*(.80+.40*r)*(.88+.24*streak);
+    if(X>85050.&&X<113050.) c=mix(vec3(.17,.165,.16),vec3(.34,.19,.115),smoothstep(.5,.72,n))*(.8+.4*r);
     c=mix(c,vec3(.10,.115,.10),smoothstep(.66,.85,n)*.5); pbMetal=.62; pbRough=.34+.22*n+.08*r;
     float j=pbJoint(p,cell,.022);
     if(zone>.66){ float s=abs(fract(p.x/.2)-.5)*.2, a=fwidth(p.x), g=smoothstep(.07,.07+max(a,.004),s)*(1.-smoothstep(.05,.25,a));
