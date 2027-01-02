@@ -6,21 +6,12 @@
 import * as THREE from 'three';
 import { patch } from '../core/shared.js';
 import { glb } from '../core/assets.js';
+import { loadWardrobe, wearUniforms, fabric, WEAR_VP, WEAR_V, WEAR_FP, GREY } from './wardrobe.js';
 
-// [file, sex, share of the crowd, garment tints, length of step (1 = as captured)]
-const WHITE = [1, 1, 1];
-// multiplied into dark photographed cloth, so mostly above 1; the shader caps the result at white cotton
-const BLUE = [.8, 1.05, 1.6], SAND = [1.7, 1.42, 1.05], ROSE = [1.75, 1.05, .9], SAGE = [1.05, 1.35, .95], SLATE = [.62, .66, .75], TEAL = [.7, 1.55, 1.5], PALE = [2.3, 2.25, 2.1];
+// [file, sex, share of the crowd, length of step (1 = as captured)]; what they wear is in wardrobe-data.js
 const CAST = [
-  ['Female_Adult_02', 'f', 1.2, [WHITE, BLUE, SAND, SLATE, TEAL, PALE]],
-  ['Female_Adult_06', 'f', 1.5, [WHITE, BLUE, ROSE, SAND, SAGE, PALE]],
-  ['Female_Adult_10', 'f', .7, [WHITE, [2.6, 1.3, 1.5], [1.3, 1.9, 2.8], [2.2, 1.9, 1.4], [3.4, 3.2, 2.9], [1.6, 2.2, 1.7]], .62],   // abaya: short steps
-  ['Female_Adult_11', 'f', 1.3, [WHITE, BLUE, ROSE, SAGE, PALE, TEAL]],
-  ['Male_Adult_02', 'm', 1.3, [WHITE, BLUE, SAGE, SLATE, SAND, PALE]],
-  ['Male_Adult_08', 'm', 1.4, [WHITE, ROSE, SLATE, TEAL, PALE]],
-  ['Male_Adult_12', 'm', 1, [WHITE, SLATE, SAND, BLUE, PALE]],
-  ['Male_Adult_15', 'm', 1.1, [WHITE, [.82, .86, .95], [.95, .9, .8]]],
-  ['Male_Adult_19', 'm', .75, [WHITE, [.94, .92, .86], [.82, .85, .92], [.8, .72, .6]]],
+  ['Female_Adult_02', 'f', 1.2], ['Female_Adult_06', 'f', 1.5], ['Female_Adult_10', 'f', .9, .62],   // abaya: short steps
+  ['Female_Adult_11', 'f', 1.1], ['Male_Adult_02', 'm', 1.3], ['Male_Adult_08', 'm', 1.4], ['Male_Adult_12', 'm', .9], ['Male_Adult_15', 'm', 1], ['Male_Adult_19', 'm', 1],
 ];
 export const WALK_FRAMES = 32, IDLE_FRAMES = 64;
 export const PHONE_FRAMES = 16;
@@ -33,9 +24,8 @@ const BONES = 80, TEXW = BONES * 3;
 const SKIN_PARS = /* glsl */`
 attribute vec4 aBone, aWeight; attribute float aCloth;
 attribute vec4 iAnim;    // frame row A, frame row B, blend, fade
-attribute vec3 iTint;
 uniform highp sampler2D tBones;
-varying float vFade; varying vec3 vTint;
+varying float vFade;
 vec4 lnR0, lnR1, lnR2;
 void lnAdd(float bone, float w, float row){
   if(w<=0.) return; ivec2 p=ivec2(int(bone)*3, int(row));
@@ -44,19 +34,19 @@ void lnSkin(){
   lnR0=vec4(0.); lnR1=vec4(0.); lnR2=vec4(0.);
   float wb=iAnim.z;
   for(int i=0;i<4;i++){ lnAdd(aBone[i], aWeight[i]*(1.-wb), iAnim.x); lnAdd(aBone[i], aWeight[i]*wb, iAnim.y); }
-  vFade=iAnim.w; vTint=mix(vec3(1.),iTint,aCloth); }
+  vFade=iAnim.w; }
 `;
 const DITHER = /* glsl */`
   if(vFade<.999 && vFade <= fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;`;
 const POSITION = /* glsl */`
   { vec4 p4=vec4(transformed,1.); transformed=vec3(dot(lnR0,p4),dot(lnR1,p4),dot(lnR2,p4)); }`;
 
-function skinned(mat, key, uniforms, lit) {
+function skinned(mat, key, uniforms, lit, wear = '') {
   patch(mat, key, {
-    uniforms, vPars: SKIN_PARS,
-    vertex: (lit ? '' : 'lnSkin();') + POSITION,
-    fPars: 'varying float vFade; varying vec3 vTint;',
-    color: 'diffuseColor.rgb = min(diffuseColor.rgb * vTint, max(diffuseColor.rgb, vec3(.78)));' + DITHER,
+    uniforms, vPars: SKIN_PARS + (wear ? WEAR_VP : ''),
+    vertex: (wear ? WEAR_V : '') + (lit ? '' : 'lnSkin();') + POSITION,
+    fPars: 'varying float vFade;' + (wear ? WEAR_FP + GREY + 'uniform float uPick;' : ''),
+    color: wear + DITHER, rough: lit && wear ? 'roughnessFactor = mix(roughnessFactor, .52, lnSilk);' : '',
     // the lamps of the shops behind the boulevards (world/shop-rooms.js), and after dark the glow of the street
     emissive: `{ float az = abs(vWP.z), shop = smoothstep(44.1, 44.8, az) * (1. - smoothstep(55.2, 56., az)) * step(mod(vWP.y + .3, 100.), 4.6), up = inverseTransformDirection(normal, viewMatrix).y; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .85) * (shop * (.52 + .22 * up) + .13 * uNight * lnInside(vWP) * (.8 + .3 * up)); }`,
   });
@@ -83,7 +73,6 @@ function atlasOf(meshes) {
 function merge(meshes, bones) {
   let nv = 0, ni = 0; for (const m of meshes) { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), bone = new Uint8Array(nv * 4), wgt = new Float32Array(nv * 4), cloth = new Float32Array(nv), quad = new Uint8Array(nv), idx = new Uint32Array(ni);
-  const bare = /Head|Neck|Hand|Finger|Eye|Jaw|Lip|Mouth|Cheek|Nose|brow|Masseter|Caninus|Tongue|Toe|Foot/;
   const v = new THREE.Vector3(), n3 = new THREE.Matrix3();
   let o = 0, oi = 0;
   meshes.forEach((m, q) => {
@@ -94,13 +83,11 @@ function merge(meshes, bones) {
       v.fromBufferAttribute(a.normal, i).applyMatrix3(n3).normalize().toArray(nor, k * 3);
       const u = a.uv.getX(i), w = a.uv.getY(i), wrap = x => x < 0 || x > 1 ? x - Math.floor(x) : x;
       uv[k * 2] = (wrap(u) * .996 + .002 + (q % 2)) / 2; uv[k * 2 + 1] = (wrap(w) * .996 + .002 + (q >> 1)) / 2; quad[k] = q;
-      let top = 0, tw = -1;
       for (let j = 0; j < 4; j++) {
         const b = bones.indexOf(m.skeleton.bones[a.skinIndex.getComponent(i, j)]), x = a.skinWeight.getComponent(i, j);
-        bone[k * 4 + j] = Math.max(0, b); wgt[k * 4 + j] = x; if (x > tw) { tw = x; top = Math.max(0, b); }
+        bone[k * 4 + j] = Math.max(0, b); wgt[k * 4 + j] = x;
       }
-      // tint only the clothes: not the head texture, not hands, feet or face
-      cloth[k] = q === 0 && !bare.test(bones[top].name) ? 1 : 0;
+      cloth[k] = q === 0 ? 1 : 0;      // the sheet of the body, where regions.png tells cloth from skin; scarves are marked in dress()
     }
     const src = g.index; for (let i = 0; i < src.count; i++) idx[oi + i] = o + src.getX(i);
     o += count; oi += src.count;
@@ -111,7 +98,7 @@ function merge(meshes, bones) {
 function geometryOf(d) {
   const g = new THREE.BufferGeometry(), A = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(a, s));
   A('position', d.pos, 3); A('normal', d.nor, 3); A('uv', d.uv, 2); A('aBone', d.bone, 4); A('aWeight', d.wgt, 4); A('aCloth', d.cloth, 1);
-  g.setIndex(new THREE.BufferAttribute(d.idx, 1)); return g;
+  if (d.fab) A('aFab', d.fab, 4); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); return g;
 }
 
 /** Vertex clustering: cells of side `cell`, never merging across bones, textures or distant uv. */
@@ -128,7 +115,24 @@ function decimate(d, cell, group, tex = 10) {
   const pos = new Float32Array(rep.length * 3); sum.forEach((s, k) => pos.set([s[0] / s[3], s[1] / s[3], s[2] / s[3]], k * 3));
   const idx = [];
   for (let t = 0; t < d.idx.length; t += 3) { const a = remap[d.idx[t]], b = remap[d.idx[t + 1]], c = remap[d.idx[t + 2]]; if (a !== b && b !== c && a !== c) idx.push(a, b, c); }
-  return { pos, nor: pick(d.nor, 3), uv: pick(d.uv, 2), bone: pick(d.bone, 4), wgt: pick(d.wgt, 4), cloth: pick(d.cloth, 1), quad: pick(d.quad, 1), idx: new Uint32Array(idx) };
+  return { pos, nor: pick(d.nor, 3), uv: pick(d.uv, 2), bone: pick(d.bone, 4), wgt: pick(d.wgt, 4), cloth: pick(d.cloth, 1), quad: pick(d.quad, 1), fab: d.fab && pick(d.fab, 4), idx: new Uint32Array(idx) };
+}
+
+/**
+ * Everything the wardrobe needs to know about a figure at rest: metres of cloth at each corner (fab), which corners are body
+ * sheet (cloth 1), headscarf (4) or keffiyeh (5), and its marks: heights of neck and chest, reach of the cuffs, hem.
+ */
+function dress(name, d, meshes, bones, inverses, unit) {
+  // the files hold the figure at rest lying on its back (z up the body, -y to the front), in units of their own: here in metres, standing, facing +z
+  const has = n => bones.findIndex(b => b.name === n || b.name === n.replace(/ /g, '_')), raw = n => new THREE.Vector3().setFromMatrixPosition(inverses[has(n)].clone().invert()), at = n => { const p = raw(n); return new THREE.Vector3(p.x, p.z, -p.y).multiplyScalar(unit); };
+  const pos = new Float32Array(d.pos.length), nor = new Float32Array(d.pos.length); for (let i = 0; i < pos.length; i += 3) { pos.set([d.pos[i] * unit, d.pos[i + 2] * unit, -d.pos[i + 1] * unit], i); nor.set([d.nor[i], d.nor[i + 2], -d.nor[i + 1]], i); }
+  const arm = s => at(`Bip01 ${s} Hand`).sub(at(`Bip01 ${s} UpperArm`)).normalize().toArray(), { fab, island } = fabric({ ...d, pos, nor }, bones.map(b => b.name), arm); d.fab = new Float32Array(pos.length / 3 * 4); for (let i = 0; i < pos.length / 3; i++) d.fab.set([fab[i * 2], fab[i * 2 + 1], pos[i * 3], pos[i * 3 + 1]], i * 4);
+  const sum = new Map(), n = d.cloth.length; for (let i = 0; i < n; i++) if (d.quad[i]) { const k = island(i), s = sum.get(k) || [0, 0, 0]; s[0] += d.uv[i * 2] * 2 % 1; s[1] += d.uv[i * 2 + 1] * 2 % 1; s[2]++; sum.set(k, s); }
+  for (let i = 0; i < n; i++) { const q = d.quad[i]; if (!q) continue; const s = sum.get(island(i)), u = s[0] / s[2], v = s[1] / s[2];
+    if (name === 'Female_Adult_06') d.cloth[i] = q > 1 || !(Math.hypot(u - .5, v - .35) < .12 || (u < .36 && v > .62)) ? 4 : 0;
+    else if (name === 'Male_Adult_19') d.cloth[i] = q > 1 && v > .24 ? 5 : 0; }
+  const neck = at('Bip01 Neck').y; let low = 9; for (let i = 0; i < n; i++) if (d.cloth[i] === 1 && Math.abs(pos[i * 3]) < .3 && !/Foot|Toe/.test(bones[d.bone[i * 4]].name)) low = Math.min(low, pos[i * 3 + 1]);
+  return { marks: [neck, neck - .27, Math.abs(at('Bip01 L Hand').x), low], grip: { i: has('Bip01 R Hand'), p: raw('Bip01 R Hand').addScaledVector(raw('Bip01 R Hand').sub(raw('Bip01 R Forearm')).normalize(), .085 / unit).toArray() }, back: { i: has('Bip01 Spine2'), p: raw('Bip01 Spine2').toArray() } };
 }
 
 /* ---------- animation baking ---------- */
@@ -189,6 +193,9 @@ function bake(scene, clips, sex, bones, inverses, data, row0, step) {
   return hands;
 }
 
+/** Metres to one unit of the file, from a baked pose. */
+const unitOf = (data, row) => Math.hypot(...[0, 1, 2].map(r => data[(row * TEXW + r) * 4]));
+
 /** Height of the lowest point of the figure over `frames` rows, to stand feet on the floor. */
 function footLevel(d, data, row0, frames = WALK_FRAMES) {
   let low = 1e9; const n = d.pos.length / 3;
@@ -209,56 +216,68 @@ function sprites(renderer, chars, bonesTex) {
   const { cols, rows, poses, angles, w, h, cw, ch } = SPRITE;
   const rt = new THREE.WebGLRenderTarget(cols * cw, rows * ch, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   rt.texture.colorSpace = THREE.SRGBColorSpace; rt.texture.generateMipmaps = true; rt.texture.anisotropy = 4;
+  const pt = new THREE.WebGLRenderTarget(cols * cw, rows * ch, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });      // which garment is where
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, .1, 20);
   const tilt = .12; cam.position.set(0, h / 2 - .05 + Math.sin(tilt) * 6, Math.cos(tilt) * 6); cam.lookAt(0, h / 2 - .05, 0);
   const old = renderer.getRenderTarget(), col = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), auto = renderer.autoClear;
   renderer.setClearColor(0x000000, 0); renderer.autoClear = false;
   rt.scissorTest = false; renderer.setRenderTarget(rt); renderer.clear();
-  chars.forEach((c, ci) => {
+  [0, 1].forEach(pick => { renderer.setRenderTarget(pick ? pt : rt); renderer.clear(); chars.forEach((c, ci) => {
     const geo = c.near.clone();
-    const anim = new Float32Array(4), tint = new Float32Array([1, 1, 1]);
-    geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(anim, 4)); geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(tint, 3));
-    const mat = skinned(new THREE.MeshBasicMaterial({ map: c.map, alphaTest: .35, side: THREE.DoubleSide, fog: false }), 'ppl-sprite', { tBones: { value: bonesTex } }, false);
+    const anim = new Float32Array(4);
+    geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(anim, 4)); geo.setAttribute('iFit', new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
+    const mat = skinned(new THREE.MeshBasicMaterial({ map: c.map, alphaTest: .35, side: THREE.DoubleSide, fog: false }), 'ppl-sprite', { tBones: { value: bonesTex }, uPick: { value: pick }, ...c.wearing }, false, 'diffuseColor.rgb = lnGrey(diffuseColor.rgb, vMapUv, uPick);');
     const mesh = new THREE.InstancedMesh(geo, mat, 1); mesh.frustumCulled = false; const lift = new THREE.Matrix4(); scene.add(mesh);
     for (let p = 0; p < poses; p++) for (let a = 0; a < angles; a++) {
       const cell = ci * poses * angles + p * angles + a, x = (cell % cols) * cw, y = Math.floor(cell / cols) * ch;
       anim[0] = anim[1] = c.row + (p < 4 ? CLIP.walk + p * WALK_FRAMES / 4 : p < 5 ? CLIP.idle : CLIP.sit); anim[2] = 0; anim[3] = 1; geo.attributes.iAnim.needsUpdate = true;
       // angle a: the viewer is a*45 degrees round from the figure's front, towards its left
       mesh.rotation.y = -a * Math.PI / 4; mesh.setMatrixAt(0, lift.makeTranslation(0, p < 5 ? -c.foot : -c.seat, 0)); mesh.instanceMatrix.needsUpdate = true; mesh.updateMatrixWorld();
-      rt.viewport.set(x, y, cw, ch); rt.scissor.set(x, y, cw, ch); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(scene, cam);
+      const t = pick ? pt : rt; t.viewport.set(x, y, cw, ch); t.scissor.set(x, y, cw, ch); t.scissorTest = true; renderer.setRenderTarget(t); renderer.render(scene, cam);
     }
     scene.remove(mesh); mat.dispose(); geo.dispose();
-  });
-  rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height);
+  }); });
+  for (const t of [rt, pt]) { t.scissorTest = false; t.viewport.set(0, 0, t.width, t.height); }
   renderer.setRenderTarget(old); renderer.setClearColor(col, alpha); renderer.autoClear = auto;
-  return rt.texture;
+  return [rt.texture, pt.texture];
 }
 
 /* ---------- public ---------- */
 
 export async function loadCast(ctx) {
-  const [anims, ...files] = await Promise.all([glb('people/anims.glb'), ...CAST.map(c => glb(`people/${c[0]}.glb`))]);
+  const [wear, anims, ...files] = await Promise.all([loadWardrobe(CAST.map(c => c[0])), glb('people/anims.glb'), ...CAST.map(c => glb(`people/${c[0]}.glb`))]);
   const data = new Float32Array(TEXW * ROWS * CAST.length * 4);
-  const chars = CAST.map(([name, sex, share, tints, step = 1], ci) => {
+  const chars = CAST.map(([name, sex, share, step = 1], ci) => {
     const scene = files[ci].scene, meshes = [];
     scene.updateMatrixWorld(true); scene.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
     const skel = meshes[0].skeleton, bones = skel.bones.slice(0, BONES);
-    const data2 = merge(meshes, bones), row = ci * ROWS;
+    let body; const data2 = merge(meshes, bones), row = ci * ROWS, w = wear.of[ci], fits = k => w[k].map(i => wear.outfits[i]);
     const hands = bake(scene, anims.animations, sex, bones, skel.boneInverses, data, row, step);
+    body = dress(name, data2, meshes, bones, skel.boneInverses, unitOf(data, row));
     const map = atlasOf(meshes);
     for (const m of meshes) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
     // fingers move with the hand and face bones with the head at this distance
     const group = bones.map((b, i) => { let n = b; while (/Finger|Nub|Eye|Jaw|Lip|Mouth|Cheek|Nose|brow|Masseter|Caninus|Tongue|Toe/.test(n.name) && n.parent?.isBone) n = n.parent; return bones.indexOf(n) < 0 ? i : bones.indexOf(n); });
     const mid = decimate(data2, .034, group), low = decimate(data2, .085, group, 5);
-    return { hands, name, sex, share, tints, row, map, stride: STRIDE[sex] * step, idle: IDLE_TIME[sex], foot: footLevel(data2, data, row), seat: footLevel(data2, data, row + CLIP.sit, 1), near: geometryOf(data2), mid: geometryOf(mid), low: geometryOf(low), caster: geometryOf(low), tris: [data2, mid, low].map(d => d.idx.length / 3) };
+    return { hands, name, sex, share, tints: fits('all'), wear: Object.fromEntries(['quiet', 'loud', 'office', 'street', 'staff', 'house'].map(k => [k, fits(k)])), wearing: wearUniforms(wear, ci, name, body.marks), grip: body.grip, back: body.back, pose: data, row, map, stride: STRIDE[sex] * step, idle: IDLE_TIME[sex], foot: footLevel(data2, data, row), seat: footLevel(data2, data, row + CLIP.sit, 1), near: geometryOf(data2), mid: geometryOf(mid), low: geometryOf(low), caster: geometryOf(low), tris: [data2, mid, low].map(d => d.idx.length / 3) };
   });
   const bonesTex = new THREE.DataTexture(data, TEXW, ROWS * CAST.length, THREE.RGBAFormat, THREE.FloatType);
   bonesTex.needsUpdate = true;
   const uniforms = { tBones: { value: bonesTex } };
   for (const c of chars) {
     c.bones = bonesTex;
-    c.material = skinned(new THREE.MeshStandardMaterial({ map: c.map, roughness: .82, metalness: 0, alphaTest: .35, side: THREE.DoubleSide }), 'ppl-skin', uniforms, true);
+    c.material = skinned(new THREE.MeshStandardMaterial({ map: c.map, roughness: .82, metalness: 0, alphaTest: .35, side: THREE.DoubleSide }), 'ppl-skin', { ...uniforms, ...c.wearing }, true, 'diffuseColor.rgb = lnWear(diffuseColor.rgb, vMapUv);');
     c.depth = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: c.map, alphaTest: .35 }), 'ppl-depth', uniforms, false);
   }
-  return { chars, sprite: sprites(ctx.renderer, chars, bonesTex) };
+  const [sprite, garments] = sprites(ctx.renderer, chars, bonesTex); return { chars, sprite, garments, wear };
 }
+
+/** For figures posed elsewhere (the railway's seated travellers): corner for corner, in the order of the meshes, what the wardrobe needs. */
+const dressed = new Map();
+export function dressOf(name, meshes) {
+  const e = meshes[0].skeleton, m = new THREE.Matrix4().multiplyMatrices(e.bones[0].matrixWorld, e.boneInverses[0]), unit = m.getMaxScaleOnAxis();
+  if (!dressed.has(name)) { const skel = meshes[0].skeleton, bones = skel.bones.slice(0, BONES), d = merge(meshes, bones), { marks } = dress(name, d, meshes, bones, skel.boneInverses, unit); dressed.set(name, { ...d, marks }); }
+  return dressed.get(name);
+}
+export const castIndex = name => CAST.findIndex(c => c[0] === name);
+export const wardrobe = () => loadWardrobe(CAST.map(c => c[0]));

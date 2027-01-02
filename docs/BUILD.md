@@ -58,7 +58,8 @@ tower |x|<9, 44<|z|<62, full height, lift doors on the canyon face at |z|=44.
 | marina | world/marina.js |
 | lifts, shuttles | systems/lifts.js, systems/shuttles.js |
 | rail | systems/rail.js (stations, trains, riding, seats); rail-flow.js moves the people at the doors within about 25 m of the visitor, timed from each track's clock; rail-people.js draws everyone who stands or sits still |
-| people | systems/people.js |
+| people | systems/people.js (who goes where), people-rig.js (the figures, made ready for instancing) |
+| clothes and bags | systems/wardrobe-data.js (every outfit of every figure, by class: quiet, loud, office, street, staff, house), wardrobe.js (the shader that dresses a figure: recolours each garment, lays patterns on it in real metres, sets graphics on chest or back, badges, aprons, hi-vis bands), wear-mix.js (which classes one meets on which street), people-bags.js (five kinds of bag, hung from the hand or back of whoever is within 36 m). Artwork: assets/people/cloth.webp, 36 tiles, the client's own labels; assets/people/regions.png says which part of each figure's flat pattern is top, bottom or shoes. Anything that draws the crowd's figures sets the instanced attribute `iFit` to an outfit's id (`chars[c].tints`, `chars[c].wear[class]`). Neighbours never wear the same print: `alike` in people.js |
 | ui | ui/*, css/*, index.html, places.js |
 | climate, audio | systems/climate.js, systems/audio.js |
 | architect (main session) | config.js, layout.js, main.js, modules.js, core/chunks.js, core/player.js, core/assets.js, tools/ |

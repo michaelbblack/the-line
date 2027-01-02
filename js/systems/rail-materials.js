@@ -4,6 +4,7 @@
 // Polished surfaces trace a small distance field of the hall for reflections.
 import * as THREE from 'three';
 import { tex } from '../core/assets.js';
+import { WEAR_VP, WEAR_V, WEAR_FP } from './wardrobe.js';
 
 export const RU = {
   uStn: { value: 0 },                                   // render x of the nearest station's centre
@@ -111,7 +112,11 @@ vec3 shaftIrr(vec3 p, vec3 n){ float d=48.-p.y, s=fract(p.x/3.5+.5)-.5;
 `;
 
 const VS = /* glsl */`
-attribute vec3 color; varying vec3 vP,vS,vN,vL,vC; varying vec2 vUv; uniform float uStn, uTime;
+attribute vec3 color; varying vec3 vP,vS,vN,vL,vC;
+#ifdef SWAY
+  attribute float aCloth, aRestN; ${WEAR_VP}
+#endif
+ varying vec2 vUv; uniform float uStn, uTime;
 void main(){ vec4 p=vec4(position,1.); vec3 n=normal; vC=color; vUv=uv+uv.yx*vec2(1e-4,-1e-4);   // never exactly aligned with the screen: some drivers fail on zero derivatives
   #ifdef USE_INSTANCING
     p=instanceMatrix*p; n=mat3(instanceMatrix)*n;
@@ -120,6 +125,7 @@ void main(){ vec4 p=vec4(position,1.); vec3 n=normal; vC=color; vUv=uv+uv.yx*vec
     vC*=instanceColor;
   #endif
   #ifdef SWAY
+    ${WEAR_V.replace('-normal.y', 'aRestN')}
     { float a=float(gl_InstanceID)*2.4; p.xz+=vec2(sin(uTime*.7+a),cos(uTime*.53+a*1.7))*.012*max(position.y-.5,0.); }
   #endif
   vL=p.xyz; vec4 w=modelMatrix*p; vN=mat3(modelMatrix)*n; vP=w.xyz; vS=vec3(w.x-uStn,w.y+48.,w.z); gl_Position=projectionMatrix*viewMatrix*w; }`;
@@ -201,7 +207,7 @@ const BODY = {
   glow: 'put(vC*uSignGain/1.5);',
   fabric: /* glsl */`vec3 n=normalize(vN); float w=.86+.28*hash(floor(vUv*260.)); w=mix(w,1.,smoothstep(.002,.01,fwidth(vUv.x))); vec3 V=normalize(cameraPosition-vP); float fz=pow(1.-max(dot(n,V),0.),3.); put(vC*w*irr(n)*(1.+.7*fz));`,
   sign: 'vec4 t=texture2D(tA,vUv); vec3 V=normalize(cameraPosition-vP),n=normalize(vN); vec3 r=reflect(-V,n); put(t.rgb*vC*uSignGain+irr(n)*.012+env(r,.3)*(.03+.5*pow(1.-max(dot(n,V),0.),5.)));',
-  person: /* glsl */`vec4 t=texture2D(tA,vUv); if(t.a<.4) discard; vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; put(t.rgb*vC*irr(n)*1.25);`,
+  person: /* glsl */`vec4 t=texture2D(tA,vUv); t.rgb=lnWear(t.rgb,vUv); if(t.a<.4) discard; vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; put(t.rgb*vC*irr(n)*1.25);`,
 };
 const GLASS = /* glsl */`vec3 n=normalize(vN); vec3 V=normalize(cameraPosition-vP); if(dot(n,V)<0.) n=-n; float f=.035+.6*pow(1.-max(dot(n,V),0.),5.); vec3 r=reflect(-V,n);
   float a=clamp(f+vC.r,0.,1.); 
@@ -219,11 +225,11 @@ const textures = () => T ??= {
 };
 const cache = new Map();
 /** Shared material: kind is a BODY key or 'glass'; zone 0 hall, 1 car, 2 shaft; map for 'sign' and 'person'. */
-export function mat(kind, zone = 0, map = null, o = {}) {
+export function mat(kind, zone = 0, map = null, { wear = null, ...o } = {}) {
   const key = kind + zone + (map ? map.uuid : ''); if (cache.has(key)) return cache.get(key);
   const t = textures(), tA = map || { floor: t.cream, lantern: t.cream, metal: t.brushed, timber: t.timber }[kind] || t.brushed;
-  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: HEAD + ZONE + `void main(){ ${zone === 2 ? 'if(!lnPortal()) discard;' : ''} ${kind === 'glass' ? GLASS : BODY[kind]} }`, defines: kind === 'person' ? { ZONE: zone, SWAY: 1 } : zone === 2 ? { ZONE: 2, REV: RU.reversed ? 1 : 0, DOORX: DOOR.x.toFixed(2), DOORZ: `vec2(${DOOR.z0.toFixed(2)},${DOOR.z1.toFixed(2)})`, DOORY: `vec2(${DOOR.y0.toFixed(2)},${DOOR.y1.toFixed(2)})` } : { ZONE: zone },
-    uniforms: { ...uniformsOnly(), tA: { value: tA }, tB: { value: t.banded } }, ...o });
+  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: HEAD + ZONE + (kind === 'person' ? WEAR_FP : '') + `void main(){ ${zone === 2 ? 'if(!lnPortal()) discard;' : ''} ${kind === 'glass' ? GLASS : BODY[kind]} }`, defines: kind === 'person' ? { ZONE: zone, SWAY: 1 } : zone === 2 ? { ZONE: 2, REV: RU.reversed ? 1 : 0, DOORX: DOOR.x.toFixed(2), DOORZ: `vec2(${DOOR.z0.toFixed(2)},${DOOR.z1.toFixed(2)})`, DOORY: `vec2(${DOOR.y0.toFixed(2)},${DOOR.y1.toFixed(2)})` } : { ZONE: zone },
+    uniforms: { ...uniformsOnly(), tA: { value: tA }, tB: { value: t.banded }, ...wear }, ...o });
   if (kind === 'glass') Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide });
   if (kind === 'person') m.side = THREE.DoubleSide;
   m.onBeforeCompile = () => {}; cache.set(key, m); return m;
@@ -231,17 +237,17 @@ export function mat(kind, zone = 0, map = null, o = {}) {
 
 /** People in motion at the train doors: posed from the baked bone texture of people-rig.js, lit by the hall and, once aboard, by the car. */
 const WALK_VS = /* glsl */`
-attribute vec4 aBone,aWeight,iAnim; attribute float aCloth; attribute vec3 iTint; uniform highp sampler2D tBones; uniform float uStn;
+attribute vec4 aBone,aWeight,iAnim; attribute float aCloth; ${WEAR_VP} uniform highp sampler2D tBones; uniform float uStn;
 varying vec3 vP,vS,vN,vL,vC; varying vec2 vUv; varying float vFade; vec4 r0,r1,r2;
 void take(float b,float w,float row){ if(w<=0.) return; ivec2 p=ivec2(int(b)*3,int(row)); r0+=w*texelFetch(tBones,p,0); r1+=w*texelFetch(tBones,p+ivec2(1,0),0); r2+=w*texelFetch(tBones,p+ivec2(2,0),0); }
 void main(){ r0=r1=r2=vec4(0.); for(int i=0;i<4;i++){ take(aBone[i],aWeight[i]*(1.-iAnim.z),iAnim.x); take(aBone[i],aWeight[i]*iAnim.z,iAnim.y); }
   vec4 q=vec4(position,1.), p=instanceMatrix*vec4(dot(r0,q),dot(r1,q),dot(r2,q),1.); vec3 n=mat3(instanceMatrix)*vec3(dot(r0.xyz,normal),dot(r1.xyz,normal),dot(r2.xyz,normal));
-  vC=mix(vec3(1.),iTint,aCloth); vUv=uv+uv.yx*vec2(1e-4,-1e-4); vFade=iAnim.w; vL=p.xyz; vec4 w=modelMatrix*p; vN=mat3(modelMatrix)*n; vP=w.xyz; vS=vec3(w.x-uStn,w.y+48.,w.z); gl_Position=projectionMatrix*viewMatrix*w; }`;
-export function walkerMat(map, bones) {
-  const key = 'walker' + map.uuid; if (cache.has(key)) return cache.get(key);
-  const m = new THREE.ShaderMaterial({ vertexShader: WALK_VS, defines: { ZONE: 0 }, side: THREE.DoubleSide, uniforms: { ...uniformsOnly(), tA: { value: map }, tB: { value: map }, tBones: { value: bones } },
-    fragmentShader: HEAD + ZONE + `varying float vFade; void main(){ vec4 t=texture2D(tA,vUv); if(t.a<.4) discard; if(vFade<.999&&vFade<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
-      vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; float az=abs(vS.z), dz=az-(az<12.5?3.6:21.4), inn=dstep(1.4,2.,abs(dz))*step(0.,vS.y); vec3 a=min(t.rgb*vC,max(t.rgb,vec3(.78)));
+  vC=vec3(1.); ${WEAR_V} vUv=uv+uv.yx*vec2(1e-4,-1e-4); vFade=iAnim.w; vL=p.xyz; vec4 w=modelMatrix*p; vN=mat3(modelMatrix)*n; vP=w.xyz; vS=vec3(w.x-uStn,w.y+48.,w.z); gl_Position=projectionMatrix*viewMatrix*w; }`;
+export function walkerMat(c) {
+  const { map, bones } = c, key = 'walker' + map.uuid; if (cache.has(key)) return cache.get(key);
+  const m = new THREE.ShaderMaterial({ vertexShader: WALK_VS, defines: { ZONE: 0 }, side: THREE.DoubleSide, uniforms: { ...uniformsOnly(), tA: { value: map }, tB: { value: map }, tBones: { value: bones }, ...c.wearing },
+    fragmentShader: HEAD + ZONE + WEAR_FP + `varying float vFade; void main(){ vec4 t=texture2D(tA,vUv); t.rgb=lnWear(t.rgb,vUv); if(t.a<.4) discard; if(vFade<.999&&vFade<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
+      vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; float az=abs(vS.z), dz=az-(az<12.5?3.6:21.4), inn=dstep(1.4,2.,abs(dz))*step(0.,vS.y); vec3 a=t.rgb;
       put(a*mix(irr(n),cabIrr(vec3(0.,vS.y,dz),n),inn)*1.25); }` });
   cache.set(key, m); return m;
 }

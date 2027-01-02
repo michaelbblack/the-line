@@ -203,11 +203,11 @@ export function pool(geometry, material, max, { cast = false, receive = true, or
  * add(x, y, z, heading, id): render-space position, heading as player yaw, any integer to choose the person.
  */
 export function createRiders(ctx, max) {
-  let mesh = null, cell, tint, n = 0, wait = 0; const TINT = [[1, 1, 1], [.7, .78, .9], [.95, .86, .74], [.62, .66, .62], [.9, .72, .66], [.45, .48, .55]];
+  let mesh = null, cell, fit, chars, n = 0, wait = 0;
   function find() {
-    const src = ctx.scene.children.find(o => o.isInstancedMesh && o.geometry.attributes.iCell && o.geometry.attributes.iTint); if (!src) return;
+    chars = ctx.systems.people?.chars; const src = chars && ctx.scene.children.find(o => o.isInstancedMesh && o.geometry.attributes.iCell && o.geometry.attributes.iFit); if (!src) return;
     const g = new THREE.BufferGeometry(), I = (k, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
-    for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, src.geometry.attributes[k]); g.setIndex(src.geometry.index); cell = I('iCell', 1); tint = I('iTint', 3);
+    for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, src.geometry.attributes[k]); g.setIndex(src.geometry.index); cell = I('iCell', 1); fit = I('iFit', 1);
     mesh = pool(g, src.material, max); mesh.name = 'lift-riders'; ctx.scene.add(mesh);
   }
   return {
@@ -215,8 +215,8 @@ export function createRiders(ctx, max) {
     add(x, y, z, heading, id) {
       if (!mesh || n >= max) return; const cx = ctx.camera.position.x - x, cz = ctx.camera.position.z - z, fx = Math.cos(heading), fz = Math.sin(heading), a = Math.round(Math.atan2(cx * fz - cz * fx, cx * fx + cz * fz) / (Math.PI / 4)) & 7;
       // 48 cells a character (6 poses x 8 angles); 32 is the standing pose
-      cell.array[n] = (id >>> 3) % 9 * 48 + 32 + a; const t = TINT[id % 6]; tint.array.set(t, n * 3); put(mesh.instanceMatrix.array, n++, x, y, z);
+      const c = (id >>> 3) % 9, t = chars[c].tints; cell.array[n] = c * 48 + 32 + a; fit.array[n] = t[(id % 6 + (id >>> 7) * 6) % t.length].id; put(mesh.instanceMatrix.array, n++, x, y, z);
     },
-    end() { if (!mesh) return; mesh.count = n; mesh.instanceMatrix.needsUpdate = cell.needsUpdate = tint.needsUpdate = true; },
+    end() { if (!mesh) return; mesh.count = n; mesh.instanceMatrix.needsUpdate = cell.needsUpdate = fit.needsUpdate = true; },
   };
 }

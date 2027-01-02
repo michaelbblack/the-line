@@ -24,9 +24,9 @@ export function createFlow(ctx, station) {
   function prepare() {
     chars = ctx.systems.people?.chars; if (!chars) return false;
     sets = chars.map(c => [c.near, c.mid, c.low].map((src, l) => {
-      const cap = l ? 64 : 8, g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'aBone', 'aWeight', 'aCloth']) g.setAttribute(n, src.attributes[n]); g.setIndex(src.index);
-      for (const [n, s] of [['iAnim', 4], ['iTint', 3]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); }
-      const o = new THREE.InstancedMesh(g, walkerMat(c.map, ctx.systems.people.bones), cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.raycast = () => {}; o.count = 0; o.visible = false; group.add(o); return o;
+      const cap = l ? 64 : 8, g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'aBone', 'aWeight', 'aCloth', 'aFab']) g.setAttribute(n, src.attributes[n]); g.setIndex(src.index);
+      for (const [n, s] of [['iAnim', 4], ['iFit', 1]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); }
+      const o = new THREE.InstancedMesh(g, walkerMat(c), cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.raycast = () => {}; o.count = 0; o.visible = false; group.add(o); return o;
     }));
     return true;
   }
@@ -101,8 +101,8 @@ export function createFlow(ctx, station) {
     for (const e of queue) { const c = chars[e.p.c]; let l = k < T.near && e.d < 7 ? 0 : k < T.near + T.mid && e.d < 20 ? 1 : 2; k++; if (sets[e.p.c][l].count >= sets[e.p.c][l].instanceMatrix.count) l = 2; const o = sets[e.p.c][l], i = o.count; if (i >= o.instanceMatrix.count) continue; o.count++; drawn++;
       M.compose(V.set(e.x, e.y - c.foot * e.p.k, e.z), Q.setFromAxisAngle(UP, Math.PI / 2 - e.a), S.setScalar(e.p.k)); M.toArray(o.instanceMatrix.array, i * 16);
       const an = o.geometry.attributes.iAnim.array, wf = ((e.far / c.stride + e.p.ph) % 1 + 1) % 1 * WALK_FRAMES, id = ((e.now + e.p.ph) / c.idle % 1) * IDLE_FRAMES;
-      an[i * 4] = c.row + CLIP.walk + Math.floor(wf) % WALK_FRAMES; an[i * 4 + 1] = c.row + CLIP.idle + Math.floor(id) % IDLE_FRAMES; an[i * 4 + 2] = 1 - e.w; an[i * 4 + 3] = e.fade; o.geometry.attributes.iTint.array.set(e.p.tint, i * 3); }
-    for (const s of sets) for (const o of s) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = o.geometry.attributes.iAnim.needsUpdate = o.geometry.attributes.iTint.needsUpdate = true; } }
+      an[i * 4] = c.row + CLIP.walk + Math.floor(wf) % WALK_FRAMES; an[i * 4 + 1] = c.row + CLIP.idle + Math.floor(id) % IDLE_FRAMES; an[i * 4 + 2] = 1 - e.w; an[i * 4 + 3] = e.fade; o.geometry.attributes.iFit.array[i] = e.p.tint.id; }
+    for (const s of sets) for (const o of s) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = o.geometry.attributes.iAnim.needsUpdate = o.geometry.attributes.iFit.needsUpdate = true; } }
   }
 
   const muted = new Set();

@@ -4,6 +4,7 @@
 // Everything is in the room's metres: bay-local x and z, y from the deck. An angle is that of the direction a figure
 // faces: 0 looks to +x, a quarter turn to +z (the street).
 import * as THREE from 'three';
+import { WEAR_VP, WEAR_V, WEAR_FP } from '../systems/wardrobe.js';
 import { CLIP, WALK_FRAMES, IDLE_FRAMES } from '../systems/people-rig.js';
 import { foot } from '../systems/demand.js';
 import { rng } from '../core/rng.js';
@@ -55,13 +56,13 @@ function createWays(solid) {
   } };
 }
 
-const VS = /* glsl */`attribute vec4 aBone, aWeight, iAnim; attribute float aCloth; attribute vec3 iTint, iLit; uniform highp sampler2D tBones; varying vec3 vN, vC, vL; varying vec2 vUv; varying float vFade, vH; vec4 r0, r1, r2;
+const VS = /* glsl */`attribute vec4 aBone, aWeight, iAnim; attribute float aCloth; attribute vec3 iLit; ${WEAR_VP} uniform highp sampler2D tBones; varying vec3 vN, vC, vL; varying vec2 vUv; varying float vFade, vH; vec4 r0, r1, r2;
 void take(float b, float w, float row){ if (w <= 0.) return; ivec2 p = ivec2(int(b) * 3, int(row)); r0 += w * texelFetch(tBones, p, 0); r1 += w * texelFetch(tBones, p + ivec2(1, 0), 0); r2 += w * texelFetch(tBones, p + ivec2(2, 0), 0); }
 void main(){ r0 = r1 = r2 = vec4(0.); for (int i = 0; i < 4; i++) { take(aBone[i], aWeight[i] * (1. - iAnim.z), iAnim.x); take(aBone[i], aWeight[i] * iAnim.z, iAnim.y); }
-  vec4 q = vec4(position, 1.), p = vec4(dot(r0, q), dot(r1, q), dot(r2, q), 1.); vH = p.y; vN = mat3(instanceMatrix) * vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)); vC = mix(vec3(1.), iTint, aCloth); vUv = uv; vFade = iAnim.w; vL = iLit; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * p; }`;
-const FS = /* glsl */`uniform sampler2D tA; varying vec3 vN, vC, vL; varying vec2 vUv; varying float vFade, vH;
-void main(){ vec4 t = texture2D(tA, vUv); if (t.a < .4) discard; if (vFade < .999 && vFade <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
-  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 a = min(t.rgb * vC, max(t.rgb, vec3(.78)));
+  vec4 q = vec4(position, 1.), p = vec4(dot(r0, q), dot(r1, q), dot(r2, q), 1.); vH = p.y; vN = mat3(instanceMatrix) * vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)); vC = vec3(1.); ${WEAR_V} vUv = uv; vFade = iAnim.w; vL = iLit; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * p; }`;
+const FS = /* glsl */`uniform sampler2D tA; ${WEAR_FP} varying vec3 vN, vC, vL; varying vec2 vUv; varying float vFade, vH;
+void main(){ vec4 t = texture2D(tA, vUv); t.rgb = lnWear(t.rgb, vUv); if (t.a < .4) discard; if (vFade < .999 && vFade <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
+  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 a = t.rgb;
   float k = .40 + .34 * max(n.y, 0.) + .13 * n.z * n.z + .10 * n.x - .12 * max(-n.y, 0.); gl_FragColor = vec4(a * vL * k * (.72 + .28 * smoothstep(0., .9, vH)) * 1.25, 1.); }`;
 
 export function createShopPeople(ctx, solid) {
@@ -82,8 +83,8 @@ export function createShopPeople(ctx, solid) {
 
   function prepare() {
     const P = ctx.systems.people; chars = P?.chars; if (!chars) return false; ways = createWays(solid);
-    sets = chars.map(c => { const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, uniforms: { tA: { value: c.map }, tBones: { value: P.bones } } });
-      return [c.near, c.mid, c.low].map(src => { const cap = 12, g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'aBone', 'aWeight', 'aCloth']) g.setAttribute(n, src.attributes[n]); g.setIndex(src.index); for (const [n, s] of [['iAnim', 4], ['iTint', 3], ['iLit', 3]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); }
+    sets = chars.map(c => { const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, uniforms: { tA: { value: c.map }, tBones: { value: P.bones }, ...c.wearing } });
+      return [c.near, c.mid, c.low].map(src => { const cap = 12, g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'aBone', 'aWeight', 'aCloth', 'aFab']) g.setAttribute(n, src.attributes[n]); g.setIndex(src.index); for (const [n, s] of [['iAnim', 4], ['iFit', 1], ['iLit', 3]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); }
         const o = new THREE.InstancedMesh(g, m, cap); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.raycast = () => {}; o.count = 0; o.visible = false; group.add(o); return o; }); });
     const q = new THREE.PlaneGeometry(1, 1).rotateX(-H); blobs = new THREE.InstancedMesh(q, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vQ; void main(){ vQ = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vQ; void main(){ float d = dot(vQ, vQ); gl_FragColor = vec4(.05, .035, .025, .62 * exp(-d * 3.2) * (1. - smoothstep(.7, 1., d))); }' }), 40); blobs.frustumCulled = false; blobs.renderOrder = 1; blobs.count = 0; group.add(blobs); return true;
   }
@@ -91,7 +92,7 @@ export function createShopPeople(ctx, solid) {
   /* ---------- people ---------- */
   const outside = () => [DOOR.x + r.range(-.8, .8), -40.9], share = () => { let s = 0; for (const c of chars) s += c.share; let u = r() * s; for (let i = 0; i < chars.length; i++) if ((u -= chars[i].share) <= 0) return i; return 0; };
   const spot = (kinds, f = null) => { const l = SPOTS.filter(s => !taken.has(s) && kinds.includes(s[4]) && (f === null || s[3] === f)); return l.length ? r.pick(l) : null; };
-  function body(staff) { const c = share(), k = chars[c]; return { c, tint: staff ? [.34, .33, .34] : r.pick(k.tints), k: r.range(.96, 1.04), ph: r.range(0, 20), staff, x: 0, y: 0, z: 0, a: 0, w: 0, far: 0, fade: 0, v: 0, ox: 0, oz: 0, path: null, seg: 0, u: 0, rest: 0, sit: 0, at: null, left: 0, stuck: 0, pace: k.stride / 1.1667 * r.range(.9, 1.08) }; }
+  function body(staff) { const c = share(), k = chars[c]; return { c, tint: r.pick(staff ? k.wear.house : r() < .55 ? k.wear.quiet : k.tints), k: r.range(.96, 1.04), ph: r.range(0, 20), staff, x: 0, y: 0, z: 0, a: 0, w: 0, far: 0, fade: 0, v: 0, ox: 0, oz: 0, path: null, seg: 0, u: 0, rest: 0, sit: 0, at: null, left: 0, stuck: 0, pace: k.stride / 1.1667 * r.range(.9, 1.08) }; }
   function put(p, s) { p.at = s; p.x = s[0]; p.z = s[1]; p.y = FLOORS[s[3]]; p.a = s[2]; p.path = null; p.rest = r.range(3, 22); p.sit = s[4] === 'sit' ? 1 : 0; }
   function walk(p, to, s, then = null) { const f = p.y > G.y / 2 ? 1 : 0, w = p.z > -44.6 ? null : ways.way([p.x, p.z, f], to); p.path = p.z > -44.6 ? (() => { const a = [lerp(p.x, DOOR.x, .4), -45.3], q = ways.way([...a, 0], to); return q && [[p.x, 0, p.z], ...q]; })() : w; if (!p.path) { p.rest = 4; return false; } if (then) p.path = [...p.path, then]; if (p.at) taken.delete(p.at); p.at = s; if (s) taken.add(s); p.seg = 0; p.u = 0; return true; }
   function shopper(inside) {
@@ -135,9 +136,9 @@ export function createShopPeople(ctx, solid) {
       M.compose(V.set(x, p.y - lerp(c.foot, c.seat, e) * p.k, z), Q.setFromAxisAngle(UP, H - p.a), C.setScalar(p.k)); M.toArray(o.instanceMatrix.array, i * 16); const g = o.geometry.attributes, wf = ((p.far / c.stride + p.ph) % 1 + 1) % 1 * WALK_FRAMES, id = ((now + p.ph) / c.idle % 1) * IDLE_FRAMES, seated = e > 0;
       // between two frames of one movement, or from one movement to the other
       const W = k => c.row + CLIP.walk + (Math.floor(wf) + k) % WALK_FRAMES, I = k => c.row + CLIP.idle + (Math.floor(id) + k) % IDLE_FRAMES;
-      if (seated) g.iAnim.setXYZW(i, c.row + CLIP.sit, I(0), 1 - e, p.fade); else if (p.w > .99) g.iAnim.setXYZW(i, W(0), W(1), wf % 1, p.fade); else if (p.w < .01) g.iAnim.setXYZW(i, I(0), I(1), id % 1, p.fade); else g.iAnim.setXYZW(i, W(0), I(0), 1 - p.w, p.fade); g.iTint.array.set(p.tint, i * 3); g.iLit.array.set(lightAt(x, p.y, z, lamps), i * 3);
+      if (seated) g.iAnim.setXYZW(i, c.row + CLIP.sit, I(0), 1 - e, p.fade); else if (p.w > .99) g.iAnim.setXYZW(i, W(0), W(1), wf % 1, p.fade); else if (p.w < .01) g.iAnim.setXYZW(i, I(0), I(1), id % 1, p.fade); else g.iAnim.setXYZW(i, W(0), I(0), 1 - p.w, p.fade); g.iFit.array[i] = p.tint.id; g.iLit.array.set(lightAt(x, p.y, z, lamps), i * 3);
       if (b < 40 && (p.y < .01 || p.y > G.y - .01)) { M.makeScale(.95, 1, .95).setPosition(x, p.y + .022, z); M.toArray(blobs.instanceMatrix.array, b++ * 16); } }
-    for (const s of sets) for (const o of s) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = true; for (const n of ['iAnim', 'iTint', 'iLit']) o.geometry.attributes[n].needsUpdate = true; } } blobs.count = b; blobs.visible = b > 0; blobs.instanceMatrix.needsUpdate = true;
+    for (const s of sets) for (const o of s) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = true; for (const n of ['iAnim', 'iFit', 'iLit']) o.geometry.attributes[n].needsUpdate = true; } } blobs.count = b; blobs.visible = b > 0; blobs.instanceMatrix.needsUpdate = true;
   }
 
   /** vx, vy, vz: the visitor's feet. lamps: how far the lamps are up. outdoors: radiance of the street. */

@@ -15,3 +15,4 @@ export function tex(path, { srgb = false, repeat = true, aniso = 8 } = {}) {
 }
 export const glb = path => { if (!models.has(path)) models.set(path, track(gl.loadAsync(base + path))); return models.get(path); };
 export const idle = async () => { while (pending.size) await Promise.all([...pending].map(p => p.catch(() => {}))); };
+export const asset = path => base + path;

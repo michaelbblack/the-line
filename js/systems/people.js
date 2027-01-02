@@ -13,6 +13,8 @@ import { patch } from '../core/shared.js';
 import { rng } from '../core/rng.js';
 import { loadCast, SPRITE, CLIP, WALK_FRAMES, IDLE_FRAMES, PHONE_FRAMES } from './people-rig.js';
 import { createAir } from './people-air.js';
+import { createBags } from './people-bags.js';
+import { classAt } from './wear-mix.js';
 import { foot } from './demand.js';
 
 const NEAR_MAX = 350, FAR_MAX = 1300, AREA_MAX = 200;
@@ -50,7 +52,7 @@ const gardenPath = (X, side) => { const i = bayAt(X); return side * pathAt(varia
 const bridgeOffset = (b, u) => b.kind === 'plaza' ? (u < 0 ? -1 : 1) * (6.1 + Math.abs(u) * 3) : u * (b.kind === 'garden' ? 4.4 : b.w * .62);
 
 export async function create(ctx) {
-  const { chars, sprite } = await loadCast(ctx);
+  const { chars, sprite, garments, wear } = await loadCast(ctx);
   const r = rng(2030, 11);
   const air = createAir(ctx);
   let density = ctx.q.density ?? 1;
@@ -63,8 +65,8 @@ export async function create(ctx) {
   };
   const tier = TIER[ctx.q.name] ?? 1;
   const batch = (geo, mat, cap) => {
-    geo.setAttribute('iAnim', attr(cap, 4)); geo.setAttribute('iTint', attr(cap, 3));
-    return { mesh: instanced(geo, mat, cap), cap, anim: geo.attributes.iAnim, tint: geo.attributes.iTint, n: 0 };
+    geo.setAttribute('iAnim', attr(cap, 4)); geo.setAttribute('iFit', attr(cap, 1));
+    return { mesh: instanced(geo, mat, cap), cap, anim: geo.attributes.iAnim, tint: geo.attributes.iFit, n: 0 };
   };
   const lods = chars.map(c => [c.near, c.mid, c.low].map((geo, k) => batch(geo, c.material, LOD_CAP[k])));
   // every shadow comes from the coarse figure, and only in the first cascade: these
@@ -76,18 +78,20 @@ export async function create(ctx) {
     return b;
   });
 
+  const bags = createBags(ctx, chars, wear);
   const SPR = NEAR_MAX + FAR_MAX;
   const quad = new THREE.PlaneGeometry(SPRITE.w, SPRITE.h).translate(0, SPRITE.h / 2 - .05, 0);
-  quad.setAttribute('iCell', attr(SPR, 1)); quad.setAttribute('iTint', attr(SPR, 3));
+  quad.setAttribute('iCell', attr(SPR, 1)); quad.setAttribute('iFit', attr(SPR, 1));
   const sprMat = new THREE.MeshStandardMaterial({ map: sprite, roughness: .9, alphaTest: .42 });
   patch(sprMat, 'ppl-impostor', {
-    vPars: 'attribute float iCell; attribute vec3 iTint; varying vec3 vTint; varying vec2 vCellUv;',
+    uniforms: { tFits: { value: wear.fits }, tGarments: { value: garments } },
+    vPars: 'attribute float iCell, iFit; uniform highp sampler2D tFits; varying vec3 vTop, vBottom, vScarf;',
     vertex: `{ vec3 ip=instanceMatrix[3].xyz, tc=cameraPosition-ip;
       vec3 fw=normalize(vec3(tc.x,0.,tc.z)), rt=vec3(fw.z,0.,-fw.x), up=normalize(vec3(0.,1.,0.)-fw*clamp(tc.y/length(tc),-.6,.6));
       transformed=rt*position.x+up*position.y; }
-      vTint=iTint; vCellUv=uv;`,
-    fPars: 'varying vec3 vTint; varying vec2 vCellUv;',
-    color: 'diffuseColor.rgb = min(diffuseColor.rgb * mix(vTint, vec3(1.), step(.78, vCellUv.y)), max(diffuseColor.rgb, vec3(.78)));',
+      { int f=int(iFit+.5); vTop=texelFetch(tFits,ivec2(0,f),0).rgb; vBottom=texelFetch(tFits,ivec2(1,f),0).rgb; vScarf=texelFetch(tFits,ivec2(3,f),0).rgb; }`,
+    fPars: 'uniform sampler2D tGarments; varying vec3 vTop, vBottom, vScarf;',
+    color: '{ vec3 g = texture2D(tGarments, vMapUv).rgb; float s = min(1., g.r + g.g + g.b); diffuseColor.rgb = mix(diffuseColor.rgb, min(vec3(.8), diffuseColor.rgb * 2.5 * (vTop * g.r + vBottom * g.g + vScarf * g.b) / max(s, .01)), s); }',
   });
   { // cell lookup, and a rounded normal so the sprite takes the light like a body
     const base = sprMat.onBeforeCompile;
@@ -99,7 +103,7 @@ export async function create(ctx) {
           { vec3 tc=cameraPosition-instanceMatrix[3].xyz; vec3 fw=normalize(vec3(tc.x,0.,tc.z)); objectNormal=normalize(fw*.75+vec3(fw.z,0.,-fw.x)*position.x*1.6+vec3(0.,.3,0.)); }`);
     };
   }
-  const spr = { mesh: instanced(quad, sprMat, SPR), cell: quad.attributes.iCell, tint: quad.attributes.iTint, n: 0 };
+  const spr = { mesh: instanced(quad, sprMat, SPR), cell: quad.attributes.iCell, tint: quad.attributes.iFit, n: 0 };
 
   // soft contact shadow, for the shaded grounds where the sun casts none
   const blobTex = (() => {
@@ -148,17 +152,21 @@ export async function create(ctx) {
   const pickChar = () => { let u = r() * total; for (let i = 0; i < chars.length; i++) if ((u -= chars[i].share) <= 0) return i; return 0; };
   const make = () => ({ on: false, kind: '', wait: 0, gx: 0, gz: 0, path: 0, X: 0, y: 0, z: 0, level: 0, yaw: 0, face: 0, type: 'walk', axis: 0, dir: 1, lane: 0, laneT: 0, off: 0, offT: 0, v: 0, vmax: 1, phase: 0, scale: 1, c: 0, tint: null, fade: 0, clip: 0, blend: 1, x0: 0, x1: 0, hx: 0, hz: 0, hop: 0, area: null });
   const near = Array.from({ length: NEAR_MAX + AREA_MAX }, make);
-  /** Dress slot `a` for a place: nobody within 6 m wears the same, nor has the same face within 3.5 m. */
+  /** What somebody wears who is met at X on `level`, by the kind of street it is (wear-mix.js). */
+  const dressFor = (c, X, level, z) => { const l = chars[c].wear[classAt(X, level, z < 0 ? -1 : 1, r())]; return r.pick(l.length ? l : chars[c].tints); };
+  /** Dress slot `a` for a place: nobody within 16 m wears the same, nor has the same face within 3.5 m. */
   const person = (a, X, z, level) => {
     let c = 0, tint = null;
-    for (let t = 0; t < 7; t++) {
-      c = pickChar(); tint = r.pick(chars[c].tints); let twin = false;
-      for (const o of near) if (o.on && o.c === c && o.level === level) { const d = Math.hypot(o.X - X, o.z - z); if (d < 3.5 || (d < 6 && o.tint === tint)) { twin = true; break; } }
+    for (let t = 0; t < 16; t++) {
+      c = pickChar(); tint = dressFor(c, X, level, z); let twin = false;
+      for (const o of near) if (o.on && o.c === c && o.level === level) { const d = Math.hypot(o.X - X, o.z - z); if (d < 3.5 || (d < 16 && alike(o.tint, tint, d))) { twin = true; break; } }
       if (!twin) break;
     }
     a.c = c; a.tint = tint; a.scale = r.range(.94, 1.045); a.phase = r();
     a.vmax = chars[c].stride / 1.1667 * a.scale * r.range(.94, 1.18); a.off = a.offT = 0; a.v = 0; a.clip = 1; a.area = null; a.hop = Math.floor(r() * 16);
   };
+  /** Would the two look dressed alike side by side: the same outfit, the same print, the same plain colour close by, or the same bag? */
+  const alike = (a, b, d) => a === b || (a.look === b.look && (a.print || d < 7)) || (d < 8 && a.bag && b.bag && a.bag.tile >= 0 && a.bag.tile === b.bag.tile);
   const freeSlot = () => near.find(a => !a.on);
 
   /** Is there `gap` metres of room round (X, z)? */
@@ -289,7 +297,7 @@ export async function create(ctx) {
     const X = p.X + dx, i = bayAt(X), kind = kindOf(i);
     if (X < X_WEST + 2 || X > X_EAST - 2 || kind === 'gate' || heroOf(i) || level === 5 && cutOf(i)) return false;      // the districts drawn in detail bring their own
     const s = r.chance(.5) ? 1 : -1, c = pickChar(), speed = chars[c].stride / 1.1667 * r.range(.9, 1.15);
-    f.level = level; f.y = level * DECK_PITCH; f.c = c; f.tint = r.pick(chars[c].tints); f.scale = r.range(.94, 1.045); f.phase = r(); f.vx = f.vz = f.path = 0; f.X = X;
+    f.level = level; f.y = level * DECK_PITCH; f.c = c; f.tint = dressFor(c, X, level, s); f.scale = r.range(.94, 1.045); f.phase = r(); f.vx = f.vz = f.path = 0; f.X = X;
     const u = r(), list = planOf(i).bridges.filter(b => b.level === level);
     if (u < .12 && list.length && !(level === 0)) {
       const b = r.pick(list); f.X = i * BAY + b.x + bridgeOffset(b, r.range(-.5, .5)); f.z = r.range(-26, 26); f.vz = speed * s; f.z0 = -28; f.z1 = 28;
@@ -513,10 +521,10 @@ export async function create(ctx) {
     m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
     const an = l.anim.array, t = l.tint.array;
     an[n * 4] = rowA; an[n * 4 + 1] = rowB; an[n * 4 + 2] = blend; an[n * 4 + 3] = fade;
-    t[n * 3] = tint[0]; t[n * 3 + 1] = tint[1]; t[n * 3 + 2] = tint[2];
+    t[n] = tint.id;
   }
   /** Put one figure into the mesh or sprite list its distance calls for. */
-  function draw(X, y, z, yaw, c, scale, tint, fade, rowA, rowB, blend, moving, phase, cam, minLod, sitting, noShadow, guest, thrift) {
+  function draw(X, y, z, yaw, c, scale, tint, fade, rowA, rowB, blend, moving, phase, cam, minLod, sitting, noShadow, guest, thrift, posed = false) {
     const x = X - ctx.originX, dx = x - cam.x, dy = y - cam.y + 1, dz = z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (!inView(X, y, z, d < 30 ? 5 : 1.5)) return;
     const ch = chars[c], q = d / tier, flat = dx * dx + dz * dz;
@@ -534,6 +542,7 @@ export async function create(ctx) {
     if (lod < 3) {
       put(lods[c][lod], x, fy, z, cos, sin, scale, tint, fade, rowA, rowB, blend, tx, tz);
       if (!noShadow && d < CAST_R * tier && fade > .5 && casters[c].n < CAST_CAP) put(casters[c], x, fy, z, cos, sin, scale, tint, 1, rowA, rowB, blend, tx, tz);
+      if (tint.bag && !posed && d < bags.far * tier && fade > .5) bags.add(tint.bag, ch, x, fy, z, cos, sin, scale, rowA, rowB, blend, tx, tz, sitting || rowA === ch.row + CLIP.lean, y);
     } else if (spr.n < SPR && fade > .5) {
       const n = spr.n++, m = spr.mesh.instanceMatrix.array, o = n * 16;
       m[o] = scale; m[o + 1] = m[o + 2] = m[o + 3] = m[o + 4] = 0; m[o + 5] = scale; m[o + 6] = m[o + 7] = m[o + 8] = m[o + 9] = 0; m[o + 10] = scale; m[o + 11] = 0;
@@ -541,7 +550,7 @@ export async function create(ctx) {
       const a = ((Math.round((Math.atan2(cam.x - x, cam.z - z) - yaw) / (Math.PI / 4)) % 8) + 8) % 8;
       const pose = sitting ? 5 : moving ? Math.floor(phase * 4) & 3 : 4;
       spr.cell.array[n] = c * SPRITE.poses * SPRITE.angles + pose * SPRITE.angles + a;
-      const t = spr.tint.array; t[n * 3] = tint[0]; t[n * 3 + 1] = tint[1]; t[n * 3 + 2] = tint[2];
+      const t = spr.tint.array; t[n] = tint.id;
     }
     if (d < 40 && blobs.count < 300 && fade > .5 && !((guest || thrift) && blobs.count === 0)) {      // a guest's contact shadow joins the crowd's, it does not start the batch
       const m = blobs.instanceMatrix.array, o = blobs.count++ * 16;
@@ -560,15 +569,15 @@ export async function create(ctx) {
   const GUEST_TRIS = 26000, GUEST_NEW = 5;
   const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= 7500); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
   let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
-  function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1, pose = null, fade = 1) {      // walked: metres gone so far, for somebody on the move. pose 'selfie' or 'film': holds up a telephone; returns where it is
-    const N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
-    if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], fade, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, true); return; }
+  function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1, pose = null, fade = 1, wears = null) {      // walked: metres gone so far, for somebody on the move. pose 'selfie' or 'film': holds up a telephone; returns where it is
+    const dressed = l => l[(id >>> 8) % l.length], N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
+    if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, dressed(wears ? ch.wear[wears] : ch.tints), fade, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, true); return; }
     if (pose) {
       const u = it / IDLE_FRAMES * PHONE_FRAMES, r0 = ch.row + CLIP[pose], k = .95 + (id >>> 4) % 10 * .01, h = ch.hands[pose], s = Math.sin(yaw), e = Math.cos(yaw);
-      draw(X, y, z, yaw, c, k, ch.tints[(id >>> 8) % ch.tints.length], 1, r0 + Math.floor(u), r0 + (Math.floor(u) + 1) % PHONE_FRAMES, u % 1, false, 0, guestCam, minLod, false, true, true);
+      draw(X, y, z, yaw, c, k, dressed(wears ? ch.wear[wears] : ch.tints), 1, r0 + Math.floor(u), r0 + (Math.floor(u) + 1) % PHONE_FRAMES, u % 1, false, 0, guestCam, minLod, false, true, true, false, true);
       return [X + (h[0] * e + h[2] * s) * k, y + (h[1] - ch.foot) * k, z + (h[2] * e - h[0] * s) * k];
     }
-    draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, ch.tints[(id >>> 8) % ch.tints.length], 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, true);
+    draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, dressed(wears ? ch.wear[wears] : ch.tints), 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, true);
   }
 
   function send(a, from, len) { a.clearUpdateRanges(); a.addUpdateRange(from, len); a.needsUpdate = true; }
@@ -586,7 +595,7 @@ export async function create(ctx) {
     for (const b of casters) b.n = 0;
     // body lean in the wind on the roof: drag over weight, about v^2 / 1750, tops out at 14 degrees
     if (p.y > 380 && ctx.climate?.local) { ctx.climate.local(p.X, 501.2, 30, roofAir); const v = roofAir.speed || 0, k = -Math.min(.25, v * v / 1750) / (v || 1), e = 1 - Math.exp(-dt * 2.5); brace.x += (roofAir.x * k - brace.x) * e; brace.z += (roofAir.z * k - brace.z) * e; }
-    spr.n = 0; blobs.count = 0; active = 0; drawn = 0; areaNew = areaTris = 0;
+    bags.begin(); spr.n = 0; blobs.count = 0; active = 0; drawn = 0; areaNew = areaTris = 0;
     const outside = Math.abs(p.z) > 104 && p.y < 495;            // the mirror is opaque from the desert
 
     for (let i = 0; i < near.length; i++) {
@@ -638,13 +647,14 @@ export async function create(ctx) {
       draw(f.X, f.y, f.z, f.yaw, f.c, f.scale, f.tint, 1, rowA, rowA, 0, moving, f.phase, cam, 1, false);
     }
 
+    bags.end();
     for (const l of lods) for (const d of l) {
       d.mesh.count = d.n; d.mesh.visible = d.n > 0;
-      if (d.n) { send(d.mesh.instanceMatrix, 0, d.n * 16); send(d.anim, 0, d.n * 4); send(d.tint, 0, d.n * 3); }
+      if (d.n) { send(d.mesh.instanceMatrix, 0, d.n * 16); send(d.anim, 0, d.n * 4); send(d.tint, 0, d.n); }
     }
     for (const d of casters) { d.mesh.count = 0; d.mesh.visible = d.n > 0; if (d.n) { send(d.mesh.instanceMatrix, 0, d.n * 16); send(d.anim, 0, d.n * 4); } }
     spr.mesh.count = spr.n; spr.mesh.visible = spr.n > 0;
-    if (spr.n) { send(spr.mesh.instanceMatrix, 0, spr.n * 16); send(spr.cell, 0, spr.n); send(spr.tint, 0, spr.n * 3); }
+    if (spr.n) { send(spr.mesh.instanceMatrix, 0, spr.n * 16); send(spr.cell, 0, spr.n); send(spr.tint, 0, spr.n); }
     blobs.visible = blobs.count > 0; if (blobs.count) send(blobs.instanceMatrix, 0, blobs.count * 16);
   }
 
