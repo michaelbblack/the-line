@@ -36,8 +36,17 @@ export async function create(ctx) {
       o.g.position.set(ctx.rx(i * BAY + t * x), R.y + h, t * R.z); o.g.rotation.y = t > 0 ? 0 : Math.PI; o.b.rotation.x = 0; const w = Math.sin(T * 2.1), v = Math.sin(T * 3.3 + 1);
       if (climb) { o.u.rotation.set(-.5 + .12 * w, 0, .5 * v); o.f.rotation.set(-1.1 - .15 * w, 0, -.3 * v); } else { const d = busy ? .5 - .5 * Math.cos((T / 7 - hop - .385) * 20) : 0; o.u.rotation.set(0, 0, .9 + .25 * d); o.f.rotation.set(0, 0, 1.05 + .45 * d); } o.k.visible = climb && busy && Math.sin(T * 47) * Math.sin(T * 31) > -.1; o.k.scale.setScalar(.6 + 1.1 * Math.abs(Math.sin(T * 91))); });
   }
+  /** The builders of a site, by day: they stand at their work, or carry on to and fro along it with a pause at either end. */
+  function builders(stand) {
+    const p = ctx.player, h = ctx.env.hour, c = Math.round(p.X / BAY); if (h < 6 || h > 21.5) return; const list = [];
+    for (let i = c - 1; i <= c + 1; i++) for (const { s, t, crew } of info.get(i) || []) if (crew && Math.abs(p.y - s.level * 100) < 20) crew.forEach(([x, z, a, way, up = 0], k) => {
+      let far = -1, u = x; if (way) { const V = .95, go = 2 * way / V, rest = 5 + s.seed % 4, T = (time + s.seed % 50) % (2 * (go + rest)), half = T > go + rest ? 1 : 0, q = T - half * (go + rest), on = q < go, f = Math.min(1, q / go); u = x + way * (half ? 1 - 2 * f : 2 * f - 1); if (on) { far = q * V; a = half ? -Math.PI / 2 : Math.PI / 2; } }
+      const X = i * BAY + t * u, Z = t * z, d = Math.hypot(X - p.X, Z - p.z); if (d < 55 && d > .7) list.push([d, X, s.level * 100 + up, Z, a + (t > 0 ? 0 : Math.PI), (s.seed % 900) * 3 + k, far]);
+    });
+    list.sort((a, b) => a[0] - b[0]); for (const [d, X, y, Z, a, id, far] of list.slice(0, 5)) stand(X, y, Z, a, id, d < 4 ? 0 : d < 16 ? 1 : 2, 0, far, null, 1, 'builder');
+  }
   function guests(stand) {
-    const p = ctx.player, h = ctx.env.hour, c = Math.round(p.X / BAY); if (h > 1 && h < 7) return; let n = 0;
+    builders(stand); const p = ctx.player, h = ctx.env.hour, c = Math.round(p.X / BAY); if (h > 1 && h < 7) return; let n = 0;
     for (let i = c - 1; i <= c + 1; i++) for (const { s, t, guests: G } of info.get(i) || []) { const y = s.level * 100; if (Math.abs(p.y - y) > 20 || n > 9) continue; G.forEach(([x, z, a, pose], k) => { const j = hash(s.seed, k, 3); if (s.stage !== STAGE.OPENING && j % 5 < 2) return; const X = i * BAY + t * (x + (j % 97 / 48 - 1) * (s.stage === STAGE.OPENING ? .25 : 1.1)), Z = t * (z + (j % 89) / 89 * .5); a += (j % 83 / 41 - 1) * .3; const d = Math.hypot(X - p.X, Z - p.z); if (d > 60 || d < .7 && Math.abs(p.y - y) < 2) return; n++; stand(X, y, Z, a + (t > 0 ? 0 : Math.PI), hash(s.seed, k, 9) % 90000, d < 4 ? 0 : d < 16 ? 1 : 2, (s.seed + k * 3) % 11, -1, pose); }); }
   }
   const LIVE = [];

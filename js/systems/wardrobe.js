@@ -3,14 +3,16 @@
 // on it in real metres, along the limb (aFab); graphics are laid flat on the chest or the back of the figure at rest.
 import * as THREE from 'three';
 import { asset } from '../core/assets.js';
-import { TILES, CLOTH, FITS } from './wardrobe-data.js';
+import { TILES, CLOTH, FITS, TRADES } from './wardrobe-data.js';
 
 const N = 512, ROW = 6, W = 7, tile = Object.fromEntries(TILES.map(([n], i) => [n, i])), TRIM = { badge: 1, edge: 2, bands: 3, apron: 4, placket: 5 };
 /** Metres a tile covers, across and down. */
 const SIZE = { pinstripe: [.20, .20], iris: [.62, .62], orbit: [.62, .62], fennel: [.27, .27], sardine: [.29, .29], brocade: [.25, .19], tape: [.62, .62], ribbon: [.62, .62], namestripe: [.24, .24], brushed: [.25, .25], m_os: [.17, .17], m_c: [.19, .19], m_fv: [.18, .18], check: [.11, .11], breton: [.20, .20], glen: [.14, .14] };
 /** The figures in thobe and keffiyeh. */
 export const KEFFIYEH = /^Male_Adult_(19|21)$/;
-const lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+/** quiet to staff: who passes by (wear-mix.js). house: those who serve in a shop. The rest: trades with a uniform of their own. */
+export const CLASSES = ['quiet', 'loud', 'office', 'street', 'staff', 'house', ...new Set(Object.values(TRADES))];
+const BARE = [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]], lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
 export const tileOf = n => n ? tile[n] : -1, colourOf = h => lin(h), groundOf = n => TILES[tile[n]][1];
 
 const image = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
@@ -23,23 +25,24 @@ async function load(names) {
   const all = new Uint8Array(N * N * 4 * TILES.length); TILES.forEach((t, i) => all.set(pixels(sheet, i % ROW * N, Math.floor(i / ROW) * N, N, N), i * N * N * 4));
   const cloth = new THREE.DataArrayTexture(all, N, N, TILES.length); Object.assign(cloth, { format: THREE.RGBAFormat, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
   const rows = [], outfits = [], of = names.map(name => {
-    const was = CLOTH[name], wear = { all: [], quiet: [], loud: [], office: [], street: [], staff: [], house: [] };
-    for (const [cls, top, bottom, o] of FITS[name]) {
+    const was = CLOTH[name] || BARE, wear = Object.fromEntries(['all', ...CLASSES].map(k => [k, []]));
+    for (const [cls, top, bottom, o = {}] of FITS[name] || [[TRADES[name], null, null]]) {       // a uniform stays as photographed
       const id = outfits.length, g = o.front || o.back, paint = (v, old) => v == null ? [...(old ? old.slice(1) : [.05, .05, .05]), -2] : typeof v === 'string' ? [...groundOf(v), v in SIZE ? tile[v] : -1] : [...lin(v), -1];
       const t = paint(top, was[0]), b = paint(bottom, was[1]), s = o.bag?.[0] === 'pack' ? [...lin(o.bag[1]).map(v => v * .7), 1] : [0, 0, 0, 0], h = paint(o.scarf, KEFFIYEH.test(name) ? [0, .62, .34, .32] : [0, .75, .73, .70]);
       rows.push(...t, ...b, ...s, ...h, tileOf(o.front?.[0]), g?.[1] || 1, tileOf(o.back?.[0]), o.silk || 0, ...(o.trim ? [...lin(o.trim[1]), TRIM[o.trim[0]]] : [0, 0, 0, 0]), ...(SIZE[top] || [.2, .2]), ...(SIZE[o.scarf] || [.2, .2]));
       outfits.push({ id, cls, bag: o.bag ? { kind: o.bag[0], tile: tileOf(o.bag[2]), colour: o.bag[1] ? lin(o.bag[1]) : groundOf(o.bag[2]) } : null, print: !!g || typeof top === 'string', look: top ?? name });
-      wear[cls].push(id); if (cls !== 'staff' && cls !== 'house') wear.all.push(id);
+      wear[cls].push(id); if (CLASSES.indexOf(cls) < 4) wear.all.push(id);
     }
     return wear;
   });
   const fits = new THREE.DataTexture(new Float32Array(rows), W, outfits.length, THREE.RGBAFormat, THREE.FloatType); fits.needsUpdate = true;
-  const region = names.map(name => { const k = Object.keys(CLOTH).indexOf(name), t = new THREE.DataTexture(new Uint8Array(pixels(regions, k % 3 * N, Math.floor(k / 3) * N, N, N)), N, N, THREE.RGBAFormat); Object.assign(t, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, needsUpdate: true }); return t; });
+  const none = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); none.needsUpdate = true;
+  const region = names.map(name => { const k = Object.keys(CLOTH).indexOf(name); if (k < 0) return none; const t = new THREE.DataTexture(new Uint8Array(pixels(regions, k % 3 * N, Math.floor(k / 3) * N, N, N)), N, N, THREE.RGBAFormat); Object.assign(t, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, needsUpdate: true }); return t; });
   return { cloth, fits, region, of, outfits };
 }
 
 /** Uniforms for one figure. marks: heights of its neck and chest at rest, and how far out its cuffs are. */
-export const wearUniforms = (w, k, name, marks) => { const c = CLOTH[name], L = c.map(q => q ? q[0] : 1); return { tFits: { value: w.fits }, tCloth: { value: w.cloth }, tRegion: { value: w.region[k] }, uGain: { value: new THREE.Vector4(1 / L[0], 1 / L[1], 1 / L[2], KEFFIYEH.test(name) ? 1.9 : 1.35) }, uSoft: { value: new THREE.Vector3(...L.map(v => v < .03 ? .6 : .9)) }, uMarks: { value: new THREE.Vector4(...marks) } }; };
+export const wearUniforms = (w, k, name, marks) => { const c = CLOTH[name] || BARE, L = c.map(q => q ? q[0] : 1); return { tFits: { value: w.fits }, tCloth: { value: w.cloth }, tRegion: { value: w.region[k] }, uGain: { value: new THREE.Vector4(1 / L[0], 1 / L[1], 1 / L[2], KEFFIYEH.test(name) ? 1.9 : 1.35) }, uSoft: { value: new THREE.Vector3(...L.map(v => v < .03 ? .6 : .9)) }, uMarks: { value: new THREE.Vector4(...marks) } }; };
 export const WEAR_VP = 'attribute vec4 aFab; attribute float iFit; varying vec4 vRest, vFab;';
 export const WEAR_V = 'vRest = vec4(aFab.zw, 0., -normal.y); vFab = vec4(aFab.xy, aCloth, iFit);';
 export const WEAR_FP = /* glsl */`varying vec4 vRest, vFab; uniform highp sampler2D tFits; uniform mediump sampler2DArray tCloth; uniform sampler2D tRegion; uniform vec4 uGain, uMarks; uniform vec3 uSoft; float lnSilk;

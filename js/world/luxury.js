@@ -182,7 +182,7 @@ export async function create(ctx) {
     const ex = X - p.X, ez = z - p.z, d = Math.hypot(ex, ez); if (d < .95) { X = p.X + ex / (d || 1) * .95; z = p.z + (d ? ez / d : 1) * .95; } const yaw = Math.atan2(vx, vz) + (at.on ? 0 : .2 * Math.sin(t * .31 + s.id + k * 2)); stand(X, Y, z, yaw, s.id + k, 0, 0, at.on ? at.far : -1); } };
   const guests = stand => {
     const p = ctx.player; if (Math.abs(p.y - Y) > 40 || p.X < X0 - 260 || p.X > LUXURY.x1 + 260) return;
-    for (let k = 0; k < doors.length; k++) { const d = doors[k]; stand(d[0] - d[1] - .5, Y, -41.75, .25, 4001 + k * 62, 0, 0, -1, null, 1, 'house'); if (k % 3 === 0) stand(d[0] + d[1] + .5, Y, -41.75, -.25, 4530 + k * 62, 0); }   // odd and even ids: two different characters, in different cloth
+    for (let k = 0; k < doors.length; k++) { const d = doors[k]; stand(d[0] - d[1] - .5, Y, -41.75, .25, 4001 + k * 62 + (k >> 1) % 2, 0, 0, -1, null, 1, k % 2 ? 'guard' : 'house'); if (k % 3 === 0) stand(d[0] + d[1] + .5, Y, -41.75, -.25, 4530 + k * 62, 0); }   // odd and even ids: two different characters, in different cloth
     stroll(stand, p, ctx.U.uTime.value);
     stand(LUXURY.shuttleBay * BAY + 62.4, Y, POST_Z - .8, .6, 4903, 0);
   };

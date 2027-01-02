@@ -164,3 +164,7 @@ export const FITS = {
 };
 /** Staff of the better shops: all in black, or nearly. */
 for (const n in FITS) FITS[n].push(['house', /_(19|21)$/.test(n) ? COAL : BLACK, BLACK, /_(19|21)$/.test(n) ? { scarf: WHITE } : n === 'Female_Adult_06' ? { scarf: 0x55504c } : {}]);
+/** Figures in the uniform of a trade, who stand where it is practised: callers of stand() in people.js ask for the trade. */
+export const TRADES = {
+  Medical_Female_02: 'doctor', Medical_Male_01: 'doctor', Medical_Male_03: 'doctor', Chef_Female_01: 'chef', Police_01: 'police', Police_02: 'police', Guard_Male_01: 'guard', Guard_Female_01: 'guard', Construction_Male_03: 'builder', Construction_Male_08: 'builder', Construction_Male_07: 'builder',
+};

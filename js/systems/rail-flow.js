@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { walkerMat } from './rail-materials.js';
 import { TRACKS, BRIDGE_X, BRIDGE_W, BRIDGE_Y, LIFT_X, ESC, stationGround, stationSolid } from './rail-station.js';
-import { CLIP, WALK_FRAMES, IDLE_FRAMES } from './people-rig.js';
+import { CROWD, CLIP, WALK_FRAMES, IDLE_FRAMES } from './people-rig.js';
 import { rng } from '../core/rng.js';
 
 const PACE = 1.35, OFF_FROM = 3.6, OFF_EVERY = .5, OFF_MOST = 14, FADE = .45;
@@ -63,7 +63,7 @@ export function createFlow(ctx, station) {
   // moves: { s: start of its chain (not begun once the doors shut), t0, t1, a, b }
   const length = pts => { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]); return L; };
   function chain(moves, t, pts, pace) { const s = t; for (let i = 1; i < pts.length; i++) { const L = length([pts[i - 1], pts[i]]); if (L < .01) continue; moves.push({ s, t0: t, t1: t + L / pace, a: pts[i - 1], b: pts[i] }); t += L / pace; } return t; }
-  function person(r) { const c = r.int(0, chars.length - 1), k = chars[c]; return { c, tint: r.pick(k.tints), k: r.range(.95, 1.05), ph: r.range(0, 20) }; }
+  function person(r) { const c = r.int(0, CROWD - 1), k = chars[c]; return { c, tint: r.pick(k.tints), k: r.range(.95, 1.05), ph: r.range(0, 20) }; }
   /** n people in all, of whom `left` cannot board; carry: those who stayed behind last time. */
   function plan(f, n, left, build, carry, roomy) {
     const r = rng(f.id * 31 + 7, cyc[f.track] + 1), files = new Map(); for (const s of f.spots) { const k = s.c * 2 + (s.s > 0 ? 1 : 0); (files.get(k) || files.set(k, []).get(k)).push(s); }

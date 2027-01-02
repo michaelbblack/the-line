@@ -4,7 +4,7 @@ import { M as MAT } from '../materials.js';
 import { Skin } from './luxury-kit.js';
 import { createClearing } from './luxury-clear.js';
 import { createOpenings } from './shop-open.js';
-import { shopFolk } from './folk.js';
+import { shopFolk, UNIFORM } from './folk.js';
 import { Boards, boardMaterial } from './strip-ads.js';
 import { buildShop, shopGeometry, glassGeometry, shopMaterial, DEPTH, FRONT, WALL } from './shop-rooms.js';
 import './brand-rooms.js';
@@ -36,7 +36,7 @@ export async function create(ctx) {
     for (const s of list) {
       const south = s.side > 0, a = S.p.length, b = B.p.length, g = G.length, [id, , bg, ink] = BRANDS[s.n], r = buildShop(S, B, G, { id: 100 + s.n, trade: id, x0: s.x0, x1: s.x1, door: s.door, open: OPEN }, y, s.seed, [css(bg), css(ink)]); if (south) { turn(S.p, S.n, a); turn(B.p, B.n, b); } for (let k = g; k < G.length; k++) T.push(south);
       const put = q => ({ ...(south ? half(q) : q), room: true }), flip = ([x, z, t]) => south ? [-x, -z, t + Math.PI] : [x, z, t], own = r.solid.map(put); solid.push(...own); const f = put({ x0: s.x0 + WALL + .02, x1: s.x1 - WALL - .02, z0: FRONT - DEPTH + .1, z1: FRONT + .6 }); walk.push({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, y });
-      out.push({ y, side: s.side, id: 100 + s.n, x0: south ? -s.x1 : s.x0, x1: south ? -s.x0 : s.x1, door: south ? -s.door : s.door, staff: r.staff.map(flip), spots: r.spots.map(flip), solid: own, level });
+      out.push({ y, side: s.side, id: 100 + s.n, x0: south ? -s.x1 : s.x0, x1: south ? -s.x0 : s.x1, door: south ? -s.door : s.door, staff: r.staff.map(flip), spots: r.spots.map(flip), solid: own, level, wears: UNIFORM[BRANDS[s.n][0]] });
     }
     rooms.set(i, [...(rooms.get(i) || []).filter(q => q.level !== level), ...out]);
     const g = glassGeometry(G), p = g.attributes.position.array, n = g.attributes.normal.array; T.forEach((south, k) => { if (south) for (let j = k * 12; j < k * 12 + 12; j += 3) { p[j] = -p[j]; p[j + 2] = -p[j + 2]; n[j + 2] = -1; } }); g.computeBoundingSphere(); g.computeBoundingBox();

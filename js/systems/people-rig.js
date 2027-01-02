@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { patch } from '../core/shared.js';
 import { glb } from '../core/assets.js';
-import { KEFFIYEH, loadWardrobe, wearUniforms, fabric, WEAR_VP, WEAR_V, WEAR_FP, GREY } from './wardrobe.js';
+import { KEFFIYEH, CLASSES, loadWardrobe, wearUniforms, fabric, WEAR_VP, WEAR_V, WEAR_FP, GREY } from './wardrobe.js';
 
 // [file, sex, share of the crowd, length of step (1 = as captured)]; what they wear is in wardrobe-data.js
 const CAST = [
@@ -14,7 +14,11 @@ const CAST = [
   ['Female_Adult_11', 'f', 1.1], ['Male_Adult_02', 'm', 1.3], ['Male_Adult_08', 'm', 1.4], ['Male_Adult_12', 'm', .9], ['Male_Adult_15', 'm', 1], ['Male_Adult_19', 'm', 1],
   ['Business_Male_02', 'm', .9], ['Business_Male_05', 'm', .9], ['Male_Adult_03', 'm', .9], ['Male_Adult_04', 'm', 1.1], ['Male_Adult_21', 'm', 1.1],
   ['Business_Female_01', 'f', .8], ['Business_Female_03', 'f', .6, .8], ['Female_Adult_09', 'f', .9], ['Female_Adult_15', 'f', .9],
+  // at their work only (TRADES in wardrobe-data.js): never among the passers-by, so their share is none
+  ['Medical_Female_02', 'f', 0], ['Medical_Male_01', 'm', 0], ['Medical_Male_03', 'm', 0], ['Chef_Female_01', 'f', 0, .8], ['Police_01', 'm', 0], ['Police_02', 'm', 0], ['Guard_Male_01', 'm', 0], ['Guard_Female_01', 'f', 0], ['Construction_Male_03', 'm', 0], ['Construction_Male_08', 'm', 0], ['Construction_Male_07', 'm', 0],
 ];
+/** How many of the cast, from the front, are met in the street. */
+export const CROWD = CAST.filter(c => c[2]).length;
 export const WALK_FRAMES = 32, IDLE_FRAMES = 64;
 export const PHONE_FRAMES = 16;
 const ROWS = WALK_FRAMES + IDLE_FRAMES + 2 + 2 * PHONE_FRAMES;               // + leaning and sitting poses, and two ways to hold up a telephone
@@ -212,7 +216,7 @@ function footLevel(d, data, row0, frames = WALK_FRAMES) {
 
 /* ---------- sprite atlas ---------- */
 
-export const SPRITE = { cols: 32, rows: 27, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
+export const SPRITE = { cols: 32, rows: 44, poses: 6, angles: 8, w: 1.15, h: 2.1, cw: 64, ch: 128 };
 
 function sprites(renderer, chars, bonesTex) {
   const { cols, rows, poses, angles, w, h, cw, ch } = SPRITE;
@@ -262,7 +266,7 @@ export async function loadCast(ctx) {
     // fingers move with the hand and face bones with the head at this distance
     const group = bones.map((b, i) => { let n = b; while (/Finger|Nub|Eye|Jaw|Lip|Mouth|Cheek|Nose|brow|Masseter|Caninus|Tongue|Toe/.test(n.name) && n.parent?.isBone) n = n.parent; return bones.indexOf(n) < 0 ? i : bones.indexOf(n); });
     const mid = decimate(data2, .034, group), low = decimate(data2, .085, group, 5);
-    return { hands, name, sex, share, tints: fits('all'), wear: Object.fromEntries(['quiet', 'loud', 'office', 'street', 'staff', 'house'].map(k => [k, fits(k)])), wearing: wearUniforms(wear, ci, name, body.marks), grip: body.grip, back: body.back, pose: data, row, map, stride: STRIDE[sex] * step, idle: IDLE_TIME[sex], foot: footLevel(data2, data, row), seat: footLevel(data2, data, row + CLIP.sit, 1), near: geometryOf(data2), mid: geometryOf(mid), low: geometryOf(low), caster: geometryOf(low), tris: [data2, mid, low].map(d => d.idx.length / 3) };
+    return { hands, name, sex, share, tints: fits('all'), wear: Object.fromEntries(CLASSES.map(k => [k, fits(k)])), wearing: wearUniforms(wear, ci, name, body.marks), grip: body.grip, back: body.back, pose: data, row, map, stride: STRIDE[sex] * step, idle: IDLE_TIME[sex], foot: footLevel(data2, data, row), seat: footLevel(data2, data, row + CLIP.sit, 1), near: geometryOf(data2), mid: geometryOf(mid), low: geometryOf(low), caster: geometryOf(low), tris: [data2, mid, low].map(d => d.idx.length / 3) };
   });
   const bonesTex = new THREE.DataTexture(data, TEXW, ROWS * CAST.length, THREE.RGBAFormat, THREE.FloatType);
   bonesTex.needsUpdate = true;

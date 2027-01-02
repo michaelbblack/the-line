@@ -532,10 +532,10 @@ export async function create(ctx) {
     const cos = Math.cos(yaw), sin = Math.sin(yaw), fy = y - (sitting ? ch.seat : ch.foot) * scale, roof = y > 499 && !sitting; let tx = roof ? brace.x : 0, tz = roof ? brace.z : 0;
     // whoever holds one pose (seated, leaning, standing far off) still shifts their weight, each to their own slow rhythm
     if (!moving && rowA === rowB) { const w = now * (.31 + phase * .2) + phase * 90; tx += Math.sin(w) * .014; tz += Math.sin(w * .77 + 2) * .011; }
-    drawn++;
-    while (lod < 3 && (lods[c][lod].n >= lods[c][lod].cap || (guest && (guestTris + ch.tris[lod] > GUEST_TRIS || (lods[c][lod].n === 0 && guestNew >= GUEST_NEW))))) lod++;
+    drawn++; const duty = guest === 2 ? 3 : 0;      // those on duty have a little allowance of their own: customers must not crowd out the guard at the door
+    while (lod < 3 && (lods[c][lod].n >= lods[c][lod].cap || (guest && (guestTris + ch.tris[lod] > GUEST_TRIS + duty * 5000 || (lods[c][lod].n === 0 && guestNew >= GUEST_NEW + duty))))) lod++;
     if (guest) {      // a flat figure at arm's length is worse than none; the flat figures are one more batch if nobody else is far off
-      if (lod < 3) { guestTris += ch.tris[lod]; if (lods[c][lod].n === 0) guestNew++; } else if (d < 3 || (spr.n === 0 && guestNew >= GUEST_NEW)) return; else if (spr.n === 0) guestNew++;
+      if (lod < 3) { guestTris += ch.tris[lod]; if (lods[c][lod].n === 0) guestNew++; } else if (d < 3 || (spr.n === 0 && guestNew >= GUEST_NEW + duty)) return; else if (spr.n === 0) guestNew++;
     }
     if (thrift) { while (lod < 3 && ((lods[c][lod].n === 0 && areaNew >= AREA_NEW) || areaTris + ch.tris[lod] > AREA_TRIS)) lod++; if (lod < 3) { areaTris += ch.tris[lod]; if (lods[c][lod].n === 0) areaNew++; } }      // a thrifty area's people: see addArea
     if (lod < 3) {
@@ -564,19 +564,21 @@ export async function create(ctx) {
    * callers add the figures that matter most first. A party (a lobby, a cabin) is made of two characters in varied
    * clothes, so that one party never opens more than two batches at a level; they are taken from the characters light
    * enough for two to fit the allowance in full detail (a face a metre away needs it).
+   * wears: a class of clothes ('house') or a trade ('doctor', 'chef', 'police', 'guard', 'builder'), whose figures go by turns with the id.
    */
-  const GUEST_TRIS = 26000, GUEST_NEW = 5;
-  const guestCast = chars.map((c, i) => i).filter(i => chars[i].tris[0] <= 7500); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
+  const GUEST_TRIS = 26000, GUEST_NEW = 6;
+  const TRADE = {}; chars.forEach((c, i) => { if (!c.share) for (const k in c.wear) if (c.wear[k].length) (TRADE[k] ??= []).push(i); });      // who wears the uniform of a trade
+  const guestCast = chars.map((c, i) => i).filter(i => chars[i].share && chars[i].tris[0] <= 7500); if (guestCast.length < 2) guestCast.splice(0, guestCast.length, ...chars.map((c, i) => i));
   let guestT = 0, guestCam = null, now = 0, guestTris = 0, guestNew = 0, areaNew = 0, areaTris = 0; const AREA_NEW = 2, AREA_TRIS = 18000;
   function stand(X, y, z, yaw, id, minLod = 2, party = 0, walked = -1, pose = null, fade = 1, wears = null) {      // walked: metres gone so far, for somebody on the move. pose 'selfie' or 'film': holds up a telephone; returns where it is
-    const dressed = l => l[(id >>> 8) % l.length], N = guestCast.length, first = party % N, c = guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
-    if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, dressed(wears ? ch.wear[wears] : ch.tints), fade, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, true); return; }
+    const dressed = l => l[(id >>> 8) % l.length], N = guestCast.length, first = party % N, own = TRADE[wears], c = own ? own[id % own.length] : guestCast[id & 1 ? first : (first + 1 + (party >>> 3) % (N - 1)) % N], ch = chars[c], it = ((guestT + (id % 97) * .731) / ch.idle % 1) * IDLE_FRAMES, i0 = ch.row + CLIP.idle + Math.floor(it);
+    if (walked >= 0) { const ph = walked / ch.stride % 1, wt = ph * WALK_FRAMES, w0 = ch.row + CLIP.walk; draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, dressed(wears ? ch.wear[wears] : ch.tints), fade, w0 + Math.floor(wt) % WALK_FRAMES, w0 + (Math.floor(wt) + 1) % WALK_FRAMES, wt % 1, true, ph, guestCam, minLod, false, true, own ? 2 : true); return; }
     if (pose) {
       const u = it / IDLE_FRAMES * PHONE_FRAMES, r0 = ch.row + CLIP[pose], k = .95 + (id >>> 4) % 10 * .01, h = ch.hands[pose], s = Math.sin(yaw), e = Math.cos(yaw);
-      draw(X, y, z, yaw, c, k, dressed(wears ? ch.wear[wears] : ch.tints), 1, r0 + Math.floor(u), r0 + (Math.floor(u) + 1) % PHONE_FRAMES, u % 1, false, 0, guestCam, minLod, false, true, true, false, true);
+      draw(X, y, z, yaw, c, k, dressed(wears ? ch.wear[wears] : ch.tints), 1, r0 + Math.floor(u), r0 + (Math.floor(u) + 1) % PHONE_FRAMES, u % 1, false, 0, guestCam, minLod, false, true, own ? 2 : true, false, true);
       return [X + (h[0] * e + h[2] * s) * k, y + (h[1] - ch.foot) * k, z + (h[2] * e - h[0] * s) * k];
     }
-    draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, dressed(wears ? ch.wear[wears] : ch.tints), 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, true);
+    draw(X, y, z, yaw, c, .95 + (id >>> 4) % 10 * .01, dressed(wears ? ch.wear[wears] : ch.tints), 1, i0, ch.row + CLIP.idle + (Math.floor(it) + 1) % IDLE_FRAMES, it % 1, false, 0, guestCam, minLod, false, true, own ? 2 : true);
   }
 
   function send(a, from, len) { a.clearUpdateRanges(); a.addUpdateRange(from, len); a.needsUpdate = true; }

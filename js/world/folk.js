@@ -28,7 +28,7 @@ export function createFolk(P, seed) {
   const pick = p => { const l = goals.filter(o => !o.by && o !== p.goal); return l.length ? r.pick(l) : null; };
   function go(p, x, z, goal) { const w = W.way([p.x, p.z], [x, z]); if (!w) { p.rest = 3; return false; } if (p.goal) p.goal.by = null; p.goal = goal; if (goal) goal.by = p; p.path = w; p.seg = 0; return true; }
   const body = (x, z, a) => ({ x, z, a, v: 0, far: 0, path: null, seg: 0, rest: r.range(1, 14), goal: null, left: r.int(2, 5), fade: 1, id: r.int(1, 90000), pace: r.range(1, 1.25), stuck: 0, out: 0 });
-  P.staff.forEach(s => { const p = body(...s); p.post = s; all.push(p); });
+  const first = r.int(0, 9000) * 6; P.staff.forEach((s, k) => { const p = body(...s); p.post = s; p.id = first + k; all.push(p); });
   const most = P.most ?? P.spots.length + 1;
   function enter(inside) { const g = pick({}); if (!g) return; const p = body(g.x, g.z, g.a); if (inside || !P.door) { p.goal = g; g.by = p; } else { p.x = P.out[0]; p.z = P.out[1]; p.fade = 0; p.in = true; p.goal = g; g.by = p; p.path = [[p.x, p.z], [P.door[0] + r.range(-.25, .25), P.door[1]]]; p.a = Math.atan2(P.door[0] - p.x, P.door[1] - p.z); } all.push(p); }
   for (let i = 0; i < most; i++) enter(true);
@@ -57,13 +57,15 @@ export function createFolk(P, seed) {
     for (let i = all.length; i--;) if (all[i].gone) { if (all[i].goal) all[i].goal.by = null; all.splice(i, 1); }
   } };
 }
-/** Staff and customers of the shops in rooms (bay -> [{ x0, x1, y, side, door, staff, spots, solid, id, back }]): those of the nearest few. back: how far the
+/** What those behind the counter wear, by trade or by the name of the shop: a uniform of theirs (TRADES in systems/wardrobe-data.js), or the house black. */
+export const UNIFORM = { pharmacy: 'doctor', shifa: 'doctor', bakery: 'chef', 'khubz-crumb': 'chef', 'tabuk-table': 'chef' };
+/** Staff and customers of the shops in rooms (bay -> [{ x0, x1, y, side, door, staff, spots, solid, id, back, wears }]): those of the nearest few. back: how far the
  *  glass stands behind the usual line. */
 export const shopFolk = rooms => (stand, p, dt) => {
   const near = [], bay = Math.round(p.X / 140); for (let i = bay - 1; i <= bay + 1; i++) for (const q of rooms.get(i) || []) if (Math.abs(p.y - q.y) < 4 && q.side * p.z > 30) { const x = p.X - i * 140, d = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(0, 44 - Math.abs(p.z))); if (d < 22) near.push([d, i, q]); }
   near.sort((a, b) => a[0] - b[0]);
   for (const [, i, q] of near.slice(0, 3)) {
     const back = q.back || 0, F = q.folk ??= createFolk({ x0: q.x0 + .3, x1: q.x1 - .3, z0: q.side < 0 ? -54.8 - back : 44.4 + back, z1: q.side < 0 ? -44.4 - back : 54.8 + back, y: q.y, solid: q.solid, staff: q.staff, spots: q.spots, door: [q.door, q.side * (44.7 + back)], out: [q.door, q.side * 42.3] }, hash(i, q.id, 77) % 9000), x = p.X - i * 140; F.step(dt, x, p.z);
-    F.all.forEach((f, k) => { const e = Math.hypot(f.x - x, f.z - p.z); if (e > .55 && f.fade > .02) stand(i * 140 + f.x, q.y, f.z, f.a + (f.path ? 0 : .1 * Math.sin(k * 7 + f.far)), f.id, e < 3.5 ? 0 : e < 12 ? 1 : 2, (q.id + k * 3) % 11, f.v > .05 || f.path ? f.far : -1, null, f.fade, f.post ? 'house' : null); });
+    F.all.forEach((f, k) => { const e = Math.hypot(f.x - x, f.z - p.z); if (e > .55 && f.fade > .02) stand(i * 140 + f.x, q.y, f.z, f.a + (f.path ? 0 : .1 * Math.sin(k * 7 + f.far)), f.id, e < 3.5 ? 0 : e < 12 ? 1 : 2, (q.id + k * 3) % 11, f.v > .05 || f.path ? f.far : -1, null, f.fade, f.post ? q.wears || 'house' : null); });
   }
 };

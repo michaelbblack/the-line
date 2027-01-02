@@ -4,11 +4,13 @@
 // One thing at a time, one a frame at most. The frame of the window, its canopy, sign and lamps stay those of the facade.
 import * as THREE from 'three';
 import { BAY } from '../config.js';
+import { variantOf } from '../layout.js';
+import { inSeat, houseOf, LEVEL as SEAT_LEVEL } from './seat-plan.js';
 import { hash } from '../core/rng.js';
 import { M as MAT } from '../materials.js';
 import { Skin } from './luxury-kit.js';
 import { Boards } from './strip-ads.js';
-import { shopFolk } from './folk.js';
+import { shopFolk, UNIFORM } from './folk.js';
 import { buildShop, shopGeometry, glassGeometry, shopMaterial, DEPTH } from './shop-rooms.js';
 import { streetOf, shopsOf } from './street-plan.js';
 import { NAMES } from './names.js';
@@ -22,6 +24,8 @@ const half = ({ x0, x1, z0, z1, ...q }) => ({ ...q, x0: -x1, x1: -x0, z0: -z1, z
 /** The first front of every trade and every name, in one pass over the nearer bays and then those the rarest firms stand in. */
 const FIRST = (() => { const out = new Map(), put = (k, s) => { if (!out.has(k)) out.set(k, s); }, rare = NAMES.filter(q => q.sign !== -1).map(q => q.n); for (const [a, b] of [[14, 130], [600, 660]]) for (let i = a; i < b && !(a > 14 && rare.every(n => out.has(n))); i++) for (const s of shopsOf(i)) { if (s.level < 1 || s.level > 3 || s.x1 - s.x0 <= 6) continue; if (s.name !== undefined) put(s.name, s); else if (s.trade && s.high < 6 && s.x1 - s.x0 > 8) put(s.trade, s); } return out; })();
 const see = (s, id, group, name, note, z, hour, pitch) => { const t = s.side < 0 ? 1 : -1, m = (s.x0 + s.x1) / 2, off = z < 40 ? (m > 0 ? -3.4 : 3.4) : s.door - m; return { id, group, name, note, X: s.bay * BAY + t * (m + off), y: s.level * 100, z: s.side * z, yaw: z < 40 ? Math.atan2(s.side * (44 - z), -t * off) * 180 / Math.PI : s.side * 90, pitch, hour, fov: z < 40 ? 72 : undefined }; };
+/** The halls of Health and of the Ambulance are staffed by doctors. */
+const careAt = s => { if (s.level !== SEAT_LEVEL || !inSeat(s.bay)) return false; const h = houseOf(variantOf(s.bay), s.side); return h?.en === 'Health' || h?.en.startsWith('Ambulance'); };
 export const views = [...[['grocer', 'A grocer'], ['bakery', 'A bakery'], ['coffee', 'A coffee house'], ['books', 'A bookshop'], ['pharmacy', 'A pharmacy'], ['lobby', 'The lobby of a house']].flatMap(([trade, name], n) => { const s = FIRST.get(trade); return s ? [see(s, 'street-' + trade, 'Inside', name, 'An ordinary shop front, and a room one can walk into', 41.4, 11 + n * 2, 2)] : []; }),
   ...NAMES.flatMap(q => { if (q.sign === -1) return []; const s = FIRST.get(q.n); return s ? [see(s, 'shop-' + q.id, q.trade ? 'Finance' : 'Shops by name', q.name, undefined, 36.4, 15 + q.n % 4 * 1.7, 12)] : []; })];
 
@@ -37,7 +41,7 @@ export function create(ctx) {
     const put = q => ({ ...(south ? half(q) : q), room: true }), flip = ([x, z, t]) => south ? [-x, -z, t + Math.PI] : [x, z, t], solid = r.solid.map(put), f = put({ x0: s.x0 + JAMB + .02, x1: s.x1 - JAMB - .02, z0: -44 - s.rec - DEPTH + .1, z1: -43.4 });
     const meshes = [[skin, inside, 0], [g, MAT.glassRail, 4], ...(N.count ? [[(south && N.turn(0), N.geometry()), nameMaterial(), 0]] : [])].map(([geometry, material, order]) => { const o = new THREE.Mesh(geometry, material); o.renderOrder = order; o.matrixAutoUpdate = false; o.raycast = () => {}; o.userData = { mod: 'street', lod: 0, top: y + s.high, y0: y, y1: y + 5, reach: 75 }; return o; });
     const w = s.x1 - s.x0 - 2 * JAMB, veil = new THREE.Mesh(new THREE.PlaneGeometry(w, s.high), shade); veil.geometry.translate((south ? -1 : 1) * (s.x0 + s.x1) / 2, y + s.high / 2, s.side * (44 + s.rec)); veil.geometry.computeBoundingSphere(); veil.castShadow = true; veil.matrixAutoUpdate = false; veil.raycast = () => {}; veil.userData = { mod: 'street', lod: 0, top: y + s.high }; meshes.push(veil);      // unseen: the pane that was taken out kept the sun off the pavement
-    return { s, meshes, solid, box: boxOf(s), walk: { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, y }, chunk: null, folk: { y, side: s.side, level: s.level, back: s.rec, id: hash(s.seed, 5) % 997, x0: south ? -s.x1 : s.x0, x1: south ? -s.x0 : s.x1, door: south ? -s.door : s.door, staff: r.staff.map(flip), spots: r.spots.map(flip), solid } };
+    return { s, meshes, solid, box: boxOf(s), walk: { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, y }, chunk: null, folk: { y, wears: careAt(s) ? 'doctor' : UNIFORM[s.trade], side: s.side, level: s.level, back: s.rec, id: hash(s.seed, 5) % 997, x0: south ? -s.x1 : s.x0, x1: south ? -s.x0 : s.x1, door: south ? -s.door : s.door, staff: r.staff.map(flip), spots: r.spots.map(flip), solid } };
   }
   /** The part of geometry g outside the boxes: every vertex shared, only the index its own. Null if nothing falls away. */
   function without(g, boxes) {
@@ -68,9 +72,19 @@ export function create(ctx) {
     for (const s of list) { const a = S.p.length, b = N.count; nameFront(S, N, s); if (s.side > 0) { for (let k = a; k < S.p.length; k += 3) { S.p[k] *= -1; S.p[k + 2] *= -1; S.n[k] *= -1; S.n[k + 2] *= -1; } N.turn(b); } }
     return { meshes: [{ geometry: S.geometry(), material: worksMaterial(), cast: !lod }, { geometry: N.geometry(), material: nameMaterial(), cast: false }] };
   }
+  /** A guard beside the door of every bank, and two of the police at the middle doors of The Seat. */
+  function atDoors(stand) {
+    const level = Math.round(P.y / 100), c = Math.round(P.X / BAY); if (Math.abs(P.y - level * 100) > 12) return; const list = [];
+    const post = (i, x, z, yaw, id, wears) => { const X = i * BAY + x, d = Math.hypot(X - P.X, z - P.z); if (d < 42 && d > .6) list.push([d, X, z, yaw, id, wears]); };
+    for (let i = c - 1; i <= c + 1; i++) {
+      for (const s of shopsOf(i)) if (s.trade === 'bank' && s.level === level) { const t = s.side < 0 ? 1 : -1, m = (s.x0 + s.x1) / 2, e = s.door > m ? -1 : 1; post(i, t * (s.door + e * (s.half + .75)), s.side * 42.45, s.side < 0 ? 0 : Math.PI, s.seed * 8 + (s.seed >> 3) % 2, 'guard'); }
+      if (inSeat(i) && level === SEAT_LEVEL) for (const side of [-1, 1]) for (const w of [-1, 1]) for (const e of [-1, 1]) if (hash(i, side, w, 88) % 4) post(i, w * 41.95 + e * 6.9, side * 42.1, (side < 0 ? 0 : Math.PI) + e * side * .16, (i * 8 + w + 1) * 8 + (e > 0 ? 1 : 0), 'police');
+    }
+    list.sort((a, b) => a[0] - b[0]); for (const [d, X, z, yaw, id, wears] of list.slice(0, 4)) stand(X, level * 100, z, yaw, id, d < 4 ? 0 : d < 14 ? 1 : 2, 0, -1, null, 1, wears);
+  }
   const inShops = shopFolk(rooms); let job = null, hooked = false, passed = 0, tick = 0;
   function update(dt = 0) {
-    passed = dt; const people = ctx.systems.people; if (!hooked && people?.guests) { hooked = true; people.guests.push(stand => { const h = ctx.env.hour; if (h > 6.5 || h < .5) inShops(stand, P, passed); }); }
+    passed = dt; const people = ctx.systems.people; if (!hooked && people?.guests) { hooked = true; people.guests.unshift(atDoors); people.guests.push(stand => { const h = ctx.env.hour; if (h > 6.5 || h < .5) inShops(stand, P, passed); }); }
     // a bay that was put together anew has its painted panes back
     for (const o of open.values()) { const c = ctx.chunks.live.get(o.s.bay); if (c !== o.chunk && c && !c.lod) { for (const m of o.meshes) m.parent?.remove(m); fit(o.s.bay); return; } }
     if (tick++ & 3 && !job) return; for (const [k, o] of open) if (away(o.s) > FAR) { shut(k); return; }
